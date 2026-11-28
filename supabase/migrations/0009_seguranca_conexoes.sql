@@ -4,7 +4,9 @@
 -- 1) Quem aceita uma conexão só muda o status (não troca quem pediu).
 -- 2) Em itens compartilhados, ninguém troca o dono nem com quem é.
 -- 3) Funções internas não ficam abertas para quem não entrou.
+-- Tudo numa transação: ou aplica inteira, ou nada muda.
 -- =========================================================
+begin;
 
 -- 1) Conexões: aceitar = só status, e só para "aceita"
 revoke update on public.wallet_conexoes from authenticated, anon;
@@ -28,3 +30,4 @@ grant execute on function public.wallet_reivindicar() to authenticated;
 grant execute on function public.wallet_conectados(uuid, uuid) to authenticated;
 
 notify pgrst, 'reload schema';
+commit;
