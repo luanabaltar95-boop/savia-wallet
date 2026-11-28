@@ -29,7 +29,7 @@ grant create on database $DB to supabase_auth_admin;
 alter role supabase_auth_admin set search_path = auth;
 SQL
 export GOTRUE_DB_DRIVER=postgres DATABASE_URL="postgres://supabase_auth_admin:auth@127.0.0.1:${PGPORT:-5499}/$DB?sslmode=disable"
-export GOTRUE_DB_MIGRATIONS_PATH="$FERR/migrations" GOTRUE_JWT_SECRET="$SEGREDO" GOTRUE_JWT_EXP=3600 GOTRUE_JWT_AUD=authenticated
+export GOTRUE_DB_MIGRATIONS_PATH="$FERR/migrations" GOTRUE_JWT_SECRET="$SEGREDO" GOTRUE_JWT_EXP=${JWT_EXP:-3600} GOTRUE_JWT_AUD=authenticated
 export GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated GOTRUE_JWT_ADMIN_ROLES=service_role API_EXTERNAL_URL=http://127.0.0.1:9999
 export GOTRUE_SITE_URL=http://127.0.0.1:8765 GOTRUE_URI_ALLOW_LIST="http://127.0.0.1:8765/*" GOTRUE_API_HOST=127.0.0.1 PORT=9999
 export GOTRUE_MAILER_AUTOCONFIRM=true GOTRUE_EXTERNAL_EMAIL_ENABLED=true GOTRUE_SMTP_HOST=127.0.0.1 GOTRUE_SMTP_PORT=2525
@@ -40,8 +40,11 @@ psql -qd $DB -v ON_ERROR_STOP=1 >/dev/null <<SQL
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 grant usage on schema public to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to service_role;
-alter default privileges in schema public grant all on sequences to service_role;
+-- Como no Supabase hospedado: tudo novo no schema public já nasce liberado para os papéis da API
+-- (quem protege é a RLS e os revokes das migrações)
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 SQL
 for f in supabase/migrations/*.sql; do
   case "$f" in *PRIVADO*) continue;; esac
