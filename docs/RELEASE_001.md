@@ -17,9 +17,9 @@
 |---|---|---|---|
 | A. Backup e correção 0009 | ✅ concluída | 2026-11-28 | Aplicada e validada pela proprietária (verificações antes/depois `ok`; app publicado funcionando). |
 | B. Validação da versão publicada | ✅ concluída | 2026-11-28 | Produção estável e preview validado pela proprietária. |
-| C. Migração 0010 | ⏳ pronta (revisada), aguardando autorização | | 0010 revisada: transação, limite atômico, HMAC, privacidade só com conexão aceita, gatilho sem engolir erros, funções com search_path vazio. |
-| D. Edge Function `entrar` | ⏸ | | |
-| E. Auth e confirmação de e-mail | ⏸ | | |
+| C. Migração 0010 | ✅ concluída | 2026-11-28 | Aplicada e validada pela proprietária (`0010_depois.sql`: 22/22 `ok`). |
+| D. Edge Function `entrar` | ✅ concluída | 2026-11-28 | Publicada; `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados; Verify JWT desligado. |
+| E. Auth e confirmação de e-mail | 🔄 em andamento | 2026-11-28 | SMTP pelo Resend (domínio `gosavia.com` verificado, remetente "Savia Wallet"), entrega de convite confirmada. **Falha no aceite do convite** identificada e corrigida na branch (ver E.2); falta publicar o app (etapa G) e, opcionalmente, trocar os modelos de e-mail. |
 | F. Testes reais da função | ⏸ | | |
 | G. Aprovação e merge da `evolucao-001` | ⏸ | | |
 | H. Validação no domínio oficial | ⏸ | | |
@@ -31,7 +31,7 @@
 | Migração | Ambiente local (testes) | Produção |
 |---|---|---|
 | 0009_seguranca_conexoes | ✅ testada (app publicado, antes/depois, rollback, reaplicar) | ✅ aplicada em 2026-11-28 (commit `bbcee64`, branch `seguranca-0009`) |
-| 0010_login_seguro | ✅ revisada e testada (aditiva, app publicado continua; concorrência, privacidade, gatilho) | ⏸ |
+| 0010_login_seguro | ✅ revisada e testada (aditiva, app publicado continua; concorrência, privacidade, gatilho) | ✅ aplicada em 2026-11-28 (22/22 `ok`) |
 | 0011_fechar_consultas_publicas | ✅ testada (depois do app novo) | ⏸ |
 
 ---
@@ -93,6 +93,43 @@
 **Interromper se:** usuários atuais não conseguirem entrar.
 **Recuperação:** desligar "Confirm email" (volta ao comportamento atual).
 
+## E.2 Links de e-mail: convite, confirmação, recuperação, troca de e-mail
+**Problema (2026-11-28):** ao aceitar um convite enviado pelo Supabase, o app abria com `#access_token=…` na URL e mostrava o login comum, sem configurar a conta.
+
+**Causa:** o supabase-js estava com `flowType: "pkce"` e `detectSessionInUrl: true`, tanto na versão publicada (`main`) quanto na `evolucao-001`. Um convite enviado pelo painel ou pelo servidor não tem código PKCE: o Supabase devolve a sessão no fragmento (`#access_token`, formato "implícito"). O supabase-js recusa esse formato quando está em PKCE (`AuthPKCEGrantCodeExchangeError: Not a valid PKCE flow url`), engole o erro e não abre a sessão. O app então mostra o login e o token **fica na barra de endereço e no histórico**. O mesmo acontecia na `evolucao-001` com a recuperação de senha pela função `entrar`, que também é iniciada no servidor. Além disso:
+- o app não tinha tela de convite, só um aviso `PASSWORD_RECOVERY`;
+- uma conta sem `@` usava o começo do e-mail como `@` e como chave da cópia local da carteira. Dois e-mails com o mesmo começo podiam abrir, e até enviar ao banco, a cópia local de outra pessoa no mesmo aparelho;
+- `?code=` aberto em outro navegador falhava sem explicação.
+
+**Correção (branch `evolucao-001`, testada localmente, não publicada):**
+- `js/core/retornoLink.js` é o primeiro módulo carregado. Ele lê os 3 formatos (`#token_hash`, `?code`, `#access_token`) e os erros, e tira tudo da URL e do histórico antes do roteamento por hash e de qualquer requisição. O supabase-js não lê mais a URL (`detectSessionInUrl: false`).
+- Uma tela por link, com um toque para confirmar. A validação é sempre no Supabase (`verifyOtp`, `exchangeCodeForSession` ou `setSession` depois de conferir o token com `getUser`).
+- **Convite:** Aceitar → **Configurar minha conta** (escolher `@` com `wallet_completar_perfil` e definir a senha) → **Começar** (objetivos) → carteira vazia.
+- **Recuperação:** tela própria de nova senha. A sessão de recuperação não pede a senha antiga.
+- **Cadastro e troca de e-mail:** confirmação, com o aviso "falta um passo" na troca segura.
+- **Links expirados, já usados ou inválidos:** mensagens próprias. O texto de erro que vem na URL nunca é exibido.
+- **Outra conta aberta no aparelho:** o app avisa quem sai e de quem é o link, e oferece voltar.
+- **Cópia local da carteira:** guardada pelo id da conta, com o dono carimbado. Cópias antigas, guardadas pelo `@`, não são lidas.
+
+**Configuração no Supabase (você faz, sem compartilhar chaves):**
+1. **Redirect URLs** (Authentication → URL Configuration): Site URL `https://savia-wallet.vercel.app` (sem barra no fim); Redirect URLs `https://savia-wallet.vercel.app/**`. Se já estiver assim, nada muda.
+2. **Modelos de e-mail.** Recomendado, não obrigatório. A correção funciona com os modelos padrão. Em Authentication → Emails, trocar Invite user, Confirm signup, Reset password, Change email address, Magic link e Reauthentication pelos arquivos de `supabase/templates/` (assuntos no comentário de cada arquivo). Vantagens:
+   - o link vai direto para o app com `#token_hash` no fragmento, que não chega a servidores nem a logs;
+   - leitores automáticos de e-mail não gastam o convite;
+   - a confirmação funciona em outro aparelho;
+   - os e-mails ficam em português.
+
+   **Fazer só depois da etapa G**, porque a versão publicada hoje não entende esse formato.
+3. Senha: mínimo 12, "Prevent use of leaked passwords" e "Require current password" ligados são compatíveis (testado). "Secure password change" (reautenticação) também: Ajustes pede o código enviado por e-mail quando a sessão tem mais de 24 h.
+
+**Validação depois do merge (etapa H):**
+1. Convidar um e-mail de teste seu e aceitar no celular. Deve aparecer "Convite para a Savia Wallet", depois "Configurar minha conta", depois os objetivos e a carteira vazia, e a URL deve ficar sem token.
+2. Abrir o mesmo convite de novo: deve aparecer "expirou ou já foi usado".
+3. Testar "Esqueci minha senha": deve aparecer a tela "Nova senha".
+
+**Interromper se:** o token continuar na URL, aparecer a carteira de outra pessoa ou o login comum depois de aceitar.
+**Recuperação:** voltar os modelos de e-mail para o padrão (a correção aceita os dois formatos). O código volta com o rollback normal do deploy da Vercel. Nenhuma migração está envolvida.
+
 ## F. Testes reais da função
 **Objetivo:** provar a função no projeto real antes de o app depender dela.
 **Instruções:** os comandos `curl` de `docs/DEPLOY_SEGURANCA.md` (C.4), com uma conta de teste sua: @ certo, e-mail certo, senha errada, @ inexistente, recuperar; checar logs da função (Edge Functions → Logs) sem e-mail/senha/token; conferir em Authentication → Rate Limits se o limite de sign-in não está sendo consumido por todos ao mesmo tempo.
@@ -149,17 +186,22 @@
 | Interface do login e transição (`tests/e2e/ui_auth.test.py`) | 15/15 |
 | Isolamento SQL / API (`tests/rls`) | 32/32 · 11/11 |
 | 0009 × versão publicada (`tests/e2e/correcao_0009.test.py`) | 9/9 |
+| Links de e-mail com o Auth v2.199 configurado como a produção: convite (novo, com outra sessão, expirado, reutilizado), confirmação de cadastro (mesmo e outro navegador), recuperação, troca de senha com senha atual e reautenticação, troca de e-mail em 2 passos, links inválidos, isolamento, URL sem tokens, 320–430 px (`tests/e2e/links.test.py`, modelos padrão e da Savia) | 94/94 |
+| Leitura dos links e regra de senha (`tests/link.test.mjs`) | 13/13 |
+| Suítes de login acima repetidas com o Auth v2.199 | todas iguais |
 | Verificações 0009 antes/depois | todas `ok` |
 
 Nenhum teste toca o banco de produção: tudo roda em Postgres local, Auth local, PostgREST local e, na interface, em modo demonstração ou na pilha local. O preview sem variáveis de banco de teste roda em demonstração (dados no navegador).
 
 ## Problemas identificados
+- Convite aceito abria o login comum, com o token na URL. A causa está no app, não no Supabase. Corrigido na branch (E.2); em produção só depois da etapa G.
 - Diferença de tempo residual (~20 ms) entre conta existente e inexistente no login.
 - Cadastro revela @ em uso (inevitável) e, sem "Confirm email", e-mail em uso.
 - Limites do Auth hospedado com logins passando pela função: verificar na etapa F.
 - Preview protegido por login da Vercel (Deployment Protection): bom para privacidade; a faixa "Teste · dados fictícios" é conferida na etapa B, já logada na Vercel.
 
 ## Pendências
+- Publicar a correção dos links (etapa G) antes de mandar novos convites; depois, opcionalmente, os modelos de `supabase/templates/`.
 - `supabase/verificacao/0011_antes.sql`/`0011_depois.sql` (preparar antes de I).
 - Etapa J (remoção do código antigo) depois da I.
 

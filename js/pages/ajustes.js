@@ -14,6 +14,8 @@ import { pagamentoHtml, bindPagamento, resumoPagamento } from "./pagamentoAjuste
 import { objetivoHtml, bindObjetivo, objetivoResumo } from "./objetivoAjustes.js";
 import { ativo, blocoLiberado } from "../core/modulos.js";
 import { backend } from "../core/backend.js";
+import { avisar } from "../components/acesso.js";
+import { SENHA_MIN, conferirNovaSenha, mensagemSenha } from "../core/senha.js";
 import { dadosHtml, bindDados } from "./dados.js";
 import { conexoesHtml, bindConexoes } from "./conexoes.js";
 import { parte, salvarParte } from "../core/config.js";
@@ -414,14 +416,29 @@ export function renderAjustes(root, ctx) {
 
     ${grupo("Minha conta", `<details class="card sec" data-sec="perfil" ${ctx.openSec === "perfil" ? "open" : ""}>
       <summary class="sec-head"><h2>Meu perfil</h2><span class="total">@${esc(ctx.usuario || "")}</span></summary>
-      <form class="sec-body" id="form-perfil" novalidate autocomplete="off">
+      <div class="sec-body stack">
+      <form id="form-perfil" novalidate autocomplete="on">
+        <h3 class="sub-titulo">Trocar senha</h3>
+        <input type="text" name="conta" value="${esc(ctx.usuario || "")}" autocomplete="username" hidden>
         <div class="fields stack">
+          ${field({ id: "pf-atual", name: "atual", label: "Senha atual", type: "password", attrs: 'autocomplete="current-password"' })}
           ${field({ id: "pf-nova", name: "nova", label: "Nova senha", type: "password", attrs: 'autocomplete="new-password"' })}
           ${field({ id: "pf-nova2", name: "nova2", label: "Repetir nova senha", type: "password", attrs: 'autocomplete="new-password"' })}
+          ${ctx.pedirCodigo ? field({ id: "pf-codigo", name: "codigo", label: "Código que chegou no meu e-mail", type: "text", attrs: 'inputmode="numeric" autocomplete="one-time-code"' }) : ""}
         </div>
+        <p class="hint">Pelo menos ${SENHA_MIN} caracteres. Esqueci a atual? Saio e uso "Esqueci minha senha".</p>
         <p class="preview" id="pf-msg" aria-live="polite"></p>
-        <button class="btn primary block" type="submit">Salvar</button>
+        <button class="btn primary block" type="submit">Salvar senha</button>
       </form>
+      <form id="form-email" novalidate autocomplete="off">
+        <h3 class="sub-titulo">Trocar e-mail</h3>
+        <div class="fields stack">
+          ${field({ id: "pf-email", name: "email", label: "Novo e-mail", type: "email", attrs: 'autocapitalize="none" inputmode="email" autocomplete="email"' })}
+        </div>
+        <p class="preview" id="pe-msg" aria-live="polite"></p>
+        <button class="btn block" type="submit">Mandar confirmação</button>
+      </form>
+      </div>
     </details>
 
     ${dadosHtml(ctx)}`)}
@@ -660,17 +677,40 @@ export function renderAjustes(root, ctx) {
     ctx.abrirConta = null;
   }
 
-  // Meu perfil: trocar @ e senha (pede a senha atual)
+  // Meu perfil: trocar senha (o Supabase pede a senha atual e, se a sessão
+  // for antiga, um código de reautenticação mandado para o meu e-mail)
   const fp = root.querySelector("#form-perfil");
   fp.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const aviso = (t) => { fp.querySelector("#pf-msg").innerHTML = `<span class="status warn">${t}</span>`; };
-    if (fp.nova.value.length < 8) return aviso("Nova senha com pelo menos 8 caracteres.");
-    if (fp.nova.value !== fp.nova2.value) return aviso("As senhas não são iguais.");
-    try { await backend.trocarSenha(fp.nova.value); } catch (err) { return aviso(err.message); }
+    const aviso = (t, ok) => avisar(fp, "pf-msg", t, ok);
+    if (!fp.atual.value) return aviso("Digite a senha atual.");
+    const m = conferirNovaSenha(fp.nova.value, fp.nova2.value);
+    if (m) return aviso(m);
+    const dados = { nova: fp.nova.value, atual: fp.atual.value, codigo: fp.codigo ? fp.codigo.value.trim() : "" };
+    try { await backend.trocarSenha(dados); }
+    catch (err) {
+      if (err.code === "reauthentication_needed" && !ctx.pedirCodigo) {
+        try { await backend.pedirCodigo(); } catch (e2) { return aviso(mensagemSenha(e2)); }
+        ctx.pedirCodigo = true; ctx.openSec = "perfil"; ctx.rerender();
+        const f2 = document.querySelector("#form-perfil");
+        if (f2) { f2.atual.value = dados.atual; f2.nova.value = dados.nova; f2.nova2.value = dados.nova; avisar(f2, "pf-msg", mensagemSenha(err)); f2.codigo.focus(); }
+        return;
+      }
+      return aviso(mensagemSenha(err));
+    }
+    ctx.pedirCodigo = false;
     ctx.openSec = null;
     ctx.rerender();
-    toast("Salvo ✓");
+    toast("Senha trocada ✓");
+  });
+  const fe = root.querySelector("#form-email");
+  fe.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const novo = fe.email.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(novo)) return avisar(fe, "pe-msg", "Digite um e-mail válido.");
+    try { await backend.trocarEmail(novo); } catch (err) { return avisar(fe, "pe-msg", err.code === "email_exists" ? "Não consegui usar esse e-mail." : "Não consegui pedir a troca agora."); }
+    fe.email.value = "";
+    avisar(fe, "pe-msg", "Mandei a confirmação. A troca vale depois que eu abrir o link (talvez nos dois e-mails).", true);
   });
 
   bindDados(root, ctx);

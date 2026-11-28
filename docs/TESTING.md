@@ -59,3 +59,17 @@ python3 tests/ui/producao_indisponivel.test.py   # 22 verificações
 `supabase/verificacao/0009_*.sql` e `0010_*.sql` — colunas `item, esperado, atual, ok`.
 
 A pilha local simula as permissões padrão do Supabase hospedado (tudo novo no `public` nasce liberado para `anon`/`authenticated`; quem protege são a RLS e os revokes).
+
+## 10. Links de e-mail (convite, confirmação, recuperação, troca de e-mail)
+```
+node tests/link.test.mjs    # leitura dos links e regra de senha (13)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/links.test.py   # 94
+```
+- Use um Auth recente (testado com o v2.199.0 em `FERR`, com `migrations/`): ele tem "senha atual" e responde como a produção.
+- O teste sobe a pilha com `AUTH_PRODUCAO=1`, que configura confirmar e-mail, senha 12+, senha atual, reautenticação e troca de e-mail segura.
+- Ele roda três rodadas:
+  - `padrao`: os modelos de e-mail do Supabase, que a produção usa hoje;
+  - `savia`: os modelos de `supabase/templates`, com token_hash no `#`;
+  - `curto`: links que vencem em 4 s.
+- Senha vazada: o gateway de teste simula a resposta do HaveIBeenPwned do Supabase para a senha `Vazada-Teste-2026`. O serviço real não é acessível daqui.
+- Screenshots em `/tmp/shots/l*.png`, com dados fictícios.

@@ -710,3 +710,11 @@ details.cats .sub-head .total { margin-left: auto; }
 .cx-perfil { display: grid; gap: var(--s2); margin-top: var(--s2); }
 .cx-perfil .cx-busca { display: flex; gap: var(--s2); }
 .cx-perfil input { flex: 1; min-width: 0; }
+
+/* Telas de acesso: links de e-mail, convite, configurar conta */
+.login h1 { text-align: center; text-wrap: balance; }
+.login > .banner { width: 100%; margin-top: var(--s3); }
+.login .card.stack p { margin: 0; }
+.login > .btn.block { width: 100%; margin-top: var(--s2); }
+.sub-titulo { font-size: var(--t-sm); font-weight: 600; margin: 0 0 var(--s2); color: var(--ink-2); }
+#form-email { border-top: 1px solid var(--line, #e6e6e6); padding-top: var(--s4); }

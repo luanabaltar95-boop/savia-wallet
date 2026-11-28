@@ -28,10 +28,6 @@ export function conexoesHtml(ctx) {
         <button class="btn primary" type="submit">+ Adicionar</button>
       </form>
       <p class="preview" id="cx-msg" aria-live="polite"></p>
-      ${ctx.perfilStatus === "em_uso" || ctx.perfilStatus === "invalido" ? `<form class="cx-perfil" id="cx-perfil" novalidate>
-        <p class="hint">Meu @ ainda não está ativo${ctx.perfilStatus === "em_uso" ? " (o do cadastro já é de outra pessoa)" : ""}. Escolho um para poder me conectar:</p>
-        <div class="cx-busca"><input id="cx-novo-at" type="text" placeholder="@meu_usuario" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Meu @">
-        <button class="btn primary" type="submit">Salvar</button></div></form>` : ""}
       <label class="check-field cx-priv"><input type="checkbox" id="cx-encontravel" ${r.encontravel === false ? "" : "checked"}>
         <span>Pessoas que não estão conectadas comigo podem me encontrar pelo @</span></label>
     </div>
@@ -39,16 +35,6 @@ export function conexoesHtml(ctx) {
 }
 
 export function bindConexoes(root, ctx) {
-  const fp = root.querySelector("#cx-perfil");
-  if (fp) fp.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const v = fp.querySelector("#cx-novo-at").value;
-    try {
-      const r = await backend.completarPerfil(v);
-      if (r === "ok" || r === "ja_tem") { ctx.perfilStatus = "ok"; toast("Pronto, meu @ está ativo ✓"); ctx.rerender(); }
-      else toast(r === "em_uso" ? "Esse @ já é de outra pessoa." : "Use 3 a 30 letras, números, ponto ou _.");
-    } catch (err) { toast(err.message); }
-  });
   const priv = root.querySelector("#cx-encontravel");
   if (priv) {
     if (ctx.rede && ctx.rede.encontravel === undefined) backend.encontravel().then((v) => { ctx.rede.encontravel = v; priv.checked = v; }).catch(() => {});

@@ -1,5 +1,24 @@
 # Changelog
 
+## Release 001 — links de e-mail (branch `evolucao-001`, não publicada)
+- **Convite aceito abria o login comum, com o token na URL.** O supabase-js estava em PKCE e recusava o formato `#access_token` dos convites e da recuperação feita pela função; o token ficava na URL. Agora `js/core/retornoLink.js` lê e limpa a URL antes do roteamento, e `js/core/link.js` valida no Supabase com um toque.
+- **Novas telas:**
+  - aceitar convite → "Configurar minha conta" (@ + senha) → objetivos → carteira vazia;
+  - nova senha;
+  - confirmação de cadastro e de troca de e-mail;
+  - link expirado, já usado ou inválido;
+  - link aberto em outro navegador;
+  - aviso quando outra conta está aberta no aparelho.
+- Cópia local da carteira passa a ser guardada pelo id da conta, com o dono carimbado. O `@` nunca vem do começo do e-mail.
+- Senha: mínimo de 12. Ajustes pede a senha atual e o código de reautenticação quando o Supabase exigir. Também dá para trocar o e-mail em Ajustes. Mensagens claras para senha vazada, igual ou errada.
+- Modelos de e-mail em português em `supabase/templates/`, com token_hash no `#`. Opcionais; aplicar só depois do merge.
+- Testes: `tests/e2e/links.test.py` (94) e `tests/link.test.mjs` (13). O gateway de teste repassa o cabeçalho de versão da API do Auth, e `subir.sh` ganhou `AUTH_PRODUCAO=1` e `MODELOS=savia`.
+
+## 2026-11-28 — Produção: 0010, função `entrar` e e-mails
+- `0010_login_seguro.sql` aplicada e validada pela proprietária (22/22 `ok`).
+- Edge Function `entrar` publicada, com `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados e Verify JWT desligado.
+- SMTP pelo Resend (domínio `gosavia.com` verificado). Entrega de convite confirmada; o aceite do convite falhava na versão publicada (correção acima, ainda não publicada).
+
 ## 2026-11-28 — Produção: correção de segurança 0009 aplicada
 - `0009_seguranca_conexoes.sql` aplicada e validada em produção pela proprietária (branch `seguranca-0009`, commit `bbcee64`). Preview validado.
 

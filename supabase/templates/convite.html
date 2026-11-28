@@ -1,0 +1,9 @@
+<!-- Savia Wallet · modelo de e-mail do Supabase Auth (convite).
+     Colar em Authentication → Emails → Invite user. Assunto: Convite para a Savia Wallet
+     O link leva o token_hash no fragmento (#), que não vai para servidores
+     nem logs; o app confirma com um toque (leitores de e-mail não gastam o link). -->
+<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#2b2b2b">
+  <p style="font-size:20px;font-weight:700;margin:0 0 16px">Savia Wallet</p>
+  <p>Você foi convidada(o) para a Savia Wallet, uma carteira para organizar pagamentos, dívidas e objetivos.</p><p style="margin:24px 0"><a href="{{ .SiteURL }}/#token_hash={{ .TokenHash }}&type=invite" style="background:#3fbfa9;color:#fff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600;display:inline-block">Aceitar convite</a></p><p>No app você escolhe seu @, cria sua senha e seus objetivos.</p>
+  <p style="font-size:12px;color:#777;margin:24px 0 0">O convite vale uma vez e por pouco tempo. Se não esperava este e-mail, pode ignorar.</p>
+</div>

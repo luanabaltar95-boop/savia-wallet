@@ -37,7 +37,7 @@ Sem mexer em dados; pode rodar mais de uma vez.
 - **Senhas:** só no Supabase Auth. **Logs:** só evento + 8 caracteres do hash; nada de senha, e-mail, @, IP ou token.
 - **Cadastro:** disponibilidade do @ pela função (com limite); mensagem única quando o e-mail já existe; perfil criado por gatilho junto com o usuário (funciona com "Confirm email").
 - **@ para conexões:** busca só para quem entrou, devolve só `user_id` + `@`; quem desligou `encontravel` só é achado por conexão **aceita** (pedido pendente, enviado ou recebido, não contorna).
-- **Perfil e cadastro:** perfil criado na mesma transação do usuário; @ de outra pessoa cancela o cadastro inteiro (testado com 8 cadastros simultâneos: 1 conta, 1 perfil, nenhuma órfã); cadastro sem @ válido pode ser completado pela própria pessoa (`wallet_completar_perfil`, tela em Conexões).
+- **Perfil e cadastro:** perfil criado na mesma transação do usuário; @ de outra pessoa cancela o cadastro inteiro (testado com 8 cadastros simultâneos: 1 conta, 1 perfil, nenhuma órfã); cadastro sem @ válido pode ser completado pela própria pessoa (`wallet_completar_perfil`, tela "Configurar minha conta", a mesma do convite).
 - **Funções SECURITY DEFINER:** todas com `search_path` vazio e nomes qualificados; nenhuma executável por PUBLIC; internas só `service_role`.
 - **Transição segura:** 0010 é aditiva (app publicado continua); 0011 fecha `wallet_email_do_usuario` e `wallet_usuario_livre` depois que o app novo e a função estiverem no ar. Ordem e rollback em `DEPLOY_SEGURANCA.md`.
 
@@ -54,7 +54,33 @@ Sem mexer em dados; pode rodar mais de uma vez.
 - O cadastro revela se um **e-mail** já tem conta enquanto "Confirm email" estiver desligado no Supabase (recomendado ligar).
 - Diferença de tempo residual: ~20 ms medidos localmente entre os casos (abaixo do ruído de rede); não é zero.
 - Limites do próprio Supabase Auth: confirmar no projeto que contam o IP da pessoa (repassado pela função) e não o da função.
-- Os testes usam o **binário oficial** do Supabase Auth v2.164.0 local; a versão hospedada pode ter pequenas diferenças de resposta (a função trata qualquer falha como "incorretos").
+- Os testes usam o **binário oficial** do Supabase Auth local (v2.164.0 e v2.199.0, o mais recente em 2026-11-28); a versão hospedada pode ter pequenas diferenças de resposta (a função trata qualquer falha como "incorretos").
+
+## Links de e-mail: convite, confirmação, recuperação, troca de e-mail (Release 001, E.2)
+- **Antes do roteamento:** `js/core/retornoLink.js` é o primeiro módulo carregado. Ele lê `#token_hash`/`?token_hash`, `?code`, `#access_token` e erros, guarda só na memória e tira tudo da URL e do histórico (`history.replaceState`) antes do roteamento por hash e de qualquer requisição. Um link colado na mesma aba (só o `#` muda) recarrega a página e passa pelo mesmo caminho.
+- **Validação no Supabase:**
+  - `verifyOtp` (token_hash);
+  - `exchangeCodeForSession` (PKCE);
+  - formato `#access_token`: primeiro `getUser(token)` confere de quem é a conta sem salvar nada; só depois do toque é feito o `setSession`.
+  - O tipo informado na URL é conferido com a conta: um convite exige `invited_at`, uma recuperação exige `recovery_sent_at`.
+- **Um toque para confirmar:** leitores automáticos de e-mail não gastam o link nos modelos da Savia. O texto `error_description` da URL nunca é exibido; o app só usa o código de erro.
+- **Sessões que não se misturam:** com outra conta aberta, o app mostra quem sai e de quem é o link, e oferece voltar. A troca sai só deste aparelho. Cópia local da carteira:
+  - guardada por **id da conta**, com o dono carimbado (`savia-wallet:u:<id>`), e nunca carregada para outra conta;
+  - cópias antigas, guardadas pelo `@`, não são lidas, porque o app antigo podia usar o começo do e-mail como `@`;
+  - o `@` vem do perfil no banco, nunca do e-mail.
+  - Teste: convidada no navegador da @ana não vê nem envia dados da @ana; a @ana volta e encontra os seus.
+- **Sem vazamento de tokens:**
+  - nenhum token em URLs de requisições do app nem no console (testado);
+  - `referrer` desligado (`no-referrer`);
+  - sem analytics no app;
+  - logs só com `err.message`.
+  - Nos modelos da Savia, o `token_hash` vai no fragmento (`#`), que o navegador não envia ao servidor.
+- **Senha:**
+  - mínimo de 12 no app (`js/core/senha.js`) e no Supabase;
+  - senha vazada, senha igual, senha atual errada e reautenticação recebem mensagens próprias, sem repetir o texto do servidor;
+  - convite e recuperação usam a sessão do link: o Supabase não pede a senha atual nessas sessões;
+  - Ajustes pede a senha atual e, para sessões com mais de 24 h, o código de reautenticação.
+- **Sem chaves privilegiadas:** convites são enviados pelo painel do Supabase; o app usa só a chave publishable/anon.
 
 ## Outras verificações
 - Chaves no frontend: só a **publishable/anon** (pública por definição). Nenhuma `service_role`/`sb_secret`/JWT de serviço no repositório nem no histórico.

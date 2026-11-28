@@ -10,8 +10,9 @@ import { backend, configurado, restaurarDemo } from "../core/backend.js";
 import { ehDemo } from "../config/ambiente.js";
 import { SENHA_DEMO } from "../demo/perfis.js";
 import { abrirCarteira } from "../core/sync.js";
-
-const LOGO = `<img class="login-logo" src="icons/icon-192.png" alt="" width="72" height="72">`;
+import { LOGO, telaAcesso, avisar } from "../components/acesso.js";
+import { SENHA_MIN, conferirNovaSenha, mensagemSenha } from "../core/senha.js";
+import { esc } from "../components/ui.js";
 const ehEmail = (t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
 const TITULO = { entrar: "Entrar", criar: "Criar usuário", esqueci: "Esqueci minha senha" };
 
@@ -29,7 +30,8 @@ export function renderLogin(root, ctx) {
       ${field({ id: "lg-user", name: "usuario", label: "Usuário", type: "text", prefix: "@", value: "", attrs: 'autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"' })}
       ${field({ id: "lg-email", name: "email", label: "E-mail", type: "email", attrs: 'autocapitalize="none" autocomplete="email" inputmode="email"' })}
       ${field({ id: "lg-pass", name: "senha", label: "Senha", type: "password", attrs: 'autocomplete="new-password"' })}
-      ${field({ id: "lg-pass2", name: "senha2", label: "Repetir senha", type: "password", attrs: 'autocomplete="new-password"' })}`,
+      ${field({ id: "lg-pass2", name: "senha2", label: "Repetir senha", type: "password", attrs: 'autocomplete="new-password"' })}
+      <p class="hint">Senha com pelo menos ${SENHA_MIN} caracteres.</p>`,
     esqueci: `
       ${field({ id: "lg-user", name: "usuario", label: "@usuário ou e-mail", type: "text", value: ctx.ultimoUsuario ? `@${ctx.ultimoUsuario}` : "", attrs: 'autocapitalize="none" autocorrect="off" spellcheck="false"' })}`,
   }[modo];
@@ -75,8 +77,8 @@ export function renderLogin(root, ctx) {
         const email = form.email.value.trim().toLowerCase();
         if (!usuarioValido(usuario)) throw new Error("Usuário: 3 a 30 letras, números, ponto ou _.");
         if (!ehEmail(email)) throw new Error("Digite um e-mail válido.");
-        if (form.senha.value.length < 8) throw new Error("Senha com pelo menos 8 caracteres.");
-        if (form.senha.value !== form.senha2.value) throw new Error("As senhas não são iguais.");
+        const m = conferirNovaSenha(form.senha.value, form.senha2.value);
+        if (m) throw new Error(m);
         s = await backend.criar(usuario, email, form.senha.value);
       } else {
         if (!login) throw new Error("Digite o usuário ou e-mail.");
@@ -96,31 +98,36 @@ export function renderLogin(root, ctx) {
   foco.focus();
 }
 
-// Tela de nova senha (chegou pelo link do e-mail)
+// Tela de nova senha: chegou pelo link de recuperação (sessão de
+// recuperação do Supabase, que não pede a senha antiga)
 export function renderNovaSenha(root, ctx) {
-  root.innerHTML = `
-    <section class="login">
-      ${LOGO}
-      <h1>Nova senha</h1>
-      <p class="hint">${MARCA}</p>
+  const email = (ctx.recuperar && ctx.recuperar.email) || "";
+  root.innerHTML = telaAcesso({
+    titulo: "Nova senha",
+    sub: email ? esc(email) : undefined,
+    corpo: `
       <form class="card" id="nova" novalidate>
+        ${email ? `<input type="email" name="email" value="${esc(email)}" autocomplete="username" hidden>` : ""}
         <div class="fields stack">
           ${field({ id: "ns-1", name: "nova", label: "Nova senha", type: "password", attrs: 'autocomplete="new-password"' })}
           ${field({ id: "ns-2", name: "nova2", label: "Repetir nova senha", type: "password", attrs: 'autocomplete="new-password"' })}
         </div>
+        <p class="hint">Pelo menos ${SENHA_MIN} caracteres. Não preciso da senha antiga.</p>
         <p class="preview" id="ns-msg" aria-live="polite"></p>
         <button class="btn primary block" type="submit">Salvar e entrar</button>
-      </form>
-    </section>`;
+      </form>`,
+  });
   const f = root.querySelector("#nova");
+  const btn = f.querySelector("button[type=submit]");
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const aviso = (t) => { root.querySelector("#ns-msg").innerHTML = `<span class="status warn">${t}</span>`; };
-    if (f.nova.value.length < 8) return aviso("Senha com pelo menos 8 caracteres.");
-    if (f.nova.value !== f.nova2.value) return aviso("As senhas não são iguais.");
-    try { await backend.trocarSenha(f.nova.value); } catch (err) { return aviso(err.message); }
+    const aviso = (t) => { btn.disabled = false; avisar(root, "ns-msg", t); };
+    const m = conferirNovaSenha(f.nova.value, f.nova2.value);
+    if (m) return aviso(m);
+    btn.disabled = true;
+    try { await backend.definirSenha(f.nova.value); } catch (err) { return aviso(mensagemSenha(err)); }
     ctx.recuperar = false;
-    history.replaceState(null, "", location.pathname + "#home");
+    history.replaceState(null, "", location.pathname + location.search + "#home");
     const s = await backend.sessao();
     if (s) await abrirCarteira(ctx, s); else ctx.rerender();
   });
