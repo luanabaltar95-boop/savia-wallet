@@ -33,10 +33,12 @@ Sem mexer em dados; pode rodar mais de uma vez.
 ## Login seguro por @ ou e-mail (opção B — implementada, aguardando aplicação)
 - **Edge Function `entrar`** (`supabase/functions/entrar/`): recebe @ ou e-mail + senha; resolve @ → e-mail **no servidor** (`wallet_email_para_login`, só `service_role`); chama o **Supabase Auth oficial** (password grant) e devolve só a sessão. O navegador nunca vê o e-mail do @.
 - **Sem enumeração:** mesma mensagem e status para senha errada, @ inexistente e e-mail inexistente; o Auth é consultado nos três casos; tempo mínimo de 700 ms (+ruído) em todas as respostas; "esqueci a senha" responde igual com ou sem conta; bloqueio por limite é igual para @ que existe ou não.
-- **Contra robôs:** no máximo 5 falhas por @/e-mail e 30 por IP em 15 min (recuperar: 3 e 10; consultar @ no cadastro: 40 por IP). Guardado só como hash em `wallet_login_tentativas` (invisível para o navegador), limpo após 1 dia.
+- **Contra robôs:** conta+IP 5, IP 30, conta 50 falhas em 15 min (recuperar: 3/10/10; consultar @ no cadastro: 40 por IP). **Atômico:** `wallet_login_tentar` verifica e reserva na mesma transação com trava por chave — 20 pedidos simultâneos deixam passar exatamente 5. Chaves em **HMAC-SHA256 com segredo do servidor** (`SAVIA_HMAC_SEGREDO`), não hash simples: sem o segredo não dá para testar @, e-mails ou IPs contra a tabela. Tabela invisível para o navegador, limpa após 1 dia.
 - **Senhas:** só no Supabase Auth. **Logs:** só evento + 8 caracteres do hash; nada de senha, e-mail, @, IP ou token.
 - **Cadastro:** disponibilidade do @ pela função (com limite); mensagem única quando o e-mail já existe; perfil criado por gatilho junto com o usuário (funciona com "Confirm email").
-- **@ para conexões:** busca só para quem entrou, devolve só `user_id` + `@`; cada pessoa escolhe em Conexões se pode ser encontrada por quem não está conectado (`encontravel`).
+- **@ para conexões:** busca só para quem entrou, devolve só `user_id` + `@`; quem desligou `encontravel` só é achado por conexão **aceita** (pedido pendente, enviado ou recebido, não contorna).
+- **Perfil e cadastro:** perfil criado na mesma transação do usuário; @ de outra pessoa cancela o cadastro inteiro (testado com 8 cadastros simultâneos: 1 conta, 1 perfil, nenhuma órfã); cadastro sem @ válido pode ser completado pela própria pessoa (`wallet_completar_perfil`, tela em Conexões).
+- **Funções SECURITY DEFINER:** todas com `search_path` vazio e nomes qualificados; nenhuma executável por PUBLIC; internas só `service_role`.
 - **Transição segura:** 0010 é aditiva (app publicado continua); 0011 fecha `wallet_email_do_usuario` e `wallet_usuario_livre` depois que o app novo e a função estiverem no ar. Ordem e rollback em `DEPLOY_SEGURANCA.md`.
 
 ### Transição e sessões (Release 001)

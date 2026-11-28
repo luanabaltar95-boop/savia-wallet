@@ -66,7 +66,7 @@ nohup "$FERR/postgrest" /tmp/e2e-pgrst.conf > /tmp/e2e-pgrst.log 2>&1 &
 CHAVES=$(python3 tests/e2e/chaves.py "$SEGREDO")
 ANON=$(echo "$CHAVES" | sed -n 1p); SERV=$(echo "$CHAVES" | sed -n 2p)
 SUPABASE_URL=http://127.0.0.1:3999 SAVIA_AUTH_URL=http://127.0.0.1:9999 SAVIA_REST_URL=http://127.0.0.1:3999 \
-SUPABASE_ANON_KEY="$ANON" SUPABASE_SERVICE_ROLE_KEY="$SERV" SAVIA_ORIGENS="http://127.0.0.1:8765" DENO_DIR=/tmp/denodir DENO_NO_UPDATE_CHECK=1 \
+SUPABASE_ANON_KEY="$ANON" SUPABASE_SERVICE_ROLE_KEY="$SERV" SAVIA_ORIGENS="http://127.0.0.1:8765" SAVIA_HMAC_SEGREDO="segredo-hmac-so-para-testes-locais-0123456789" DENO_DIR=/tmp/denodir DENO_NO_UPDATE_CHECK=1 \
 nohup "$FERR/deno" run --allow-net --allow-env supabase/functions/entrar/index.ts > /tmp/e2e-funcao.log 2>&1 &
 sleep 4
 echo "auth :9999 · api :3999 · função :8000 · logs em /tmp/e2e-*.log"

@@ -7,9 +7,9 @@
 | `wallet_carteiras` | `dados jsonb` = state inteiro | só o dono |
 | `wallet_conexoes` | pedidos de conexão por @ | as duas pontas |
 | `wallet_compartilhados` | contas divididas entre usuários | dono e convidado (dono/com não mudam — 0009) |
-| `wallet_login_tentativas` | tentativas de login (só hash) — 0010 | só o servidor |
+| `wallet_login_tentativas` | tentativas de login (chaves HMAC; `ok` null = reservada) — 0010 | só o servidor |
 
-`wallet_perfis.encontravel` (0010): se quem não está conectado pode me achar pelo @. Funções só do servidor: `wallet_email_para_login`, `wallet_login_permitido`, `wallet_login_registrar` (e, depois da 0011, `wallet_email_do_usuario`, `wallet_usuario_livre`).
+`wallet_perfis.encontravel` (0010): se quem não tem conexão aceita comigo pode me achar pelo @. Funções só do servidor: `wallet_email_para_login`, `wallet_login_tentar`, `wallet_login_concluir` (e, depois da 0011, `wallet_email_do_usuario`, `wallet_usuario_livre`). Para a pessoa logada: `wallet_completar_perfil` (cadastro incompleto). Gatilho `wallet_novo_usuario` em `auth.users`.
 
 ## `state` (um por usuário)
 - `config` — partes editáveis: `semanais`, `mensais`, `parcelas`, `pontuais`, `cartoes`, `outras`, `pedidos`, `categorias`, `ciclo`, `metas` (piso), `entradas`, `modulos`, `moeda`, **`objetivos`**, legado `objetivo` e `colchaoSemanal`.

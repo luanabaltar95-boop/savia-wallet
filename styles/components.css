@@ -707,3 +707,6 @@ details.cats .sub-head .total { margin-left: auto; }
 .cam-mais > summary::-webkit-details-marker { display: none; }
 .cam-acoes { display: flex; gap: var(--s4); }
 .txt-acao.perigo { color: var(--terra); }
+.cx-perfil { display: grid; gap: var(--s2); margin-top: var(--s2); }
+.cx-perfil .cx-busca { display: flex; gap: var(--s2); }
+.cx-perfil input { flex: 1; min-width: 0; }

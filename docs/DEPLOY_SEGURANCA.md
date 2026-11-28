@@ -42,16 +42,25 @@ As migrações A, B e E **não alteram dados** (só permissões, funções, uma 
 **Depois:** `supabase/verificacao/0009_depois.sql` (todas `ok = true`) e, no app, Conexões e Dividir funcionando.
 **Se algo quebrar:** liberar só a coluna necessária (nunca `dono`, `com`, `de`, `para`) ou deixar Conexões/Dividir indisponíveis enquanto corrigimos. Último recurso, com decisão sua: `supabase/rollback/0009_reverter.sql` (reabre as falhas).
 
-## B — 0010 (aditiva)
-**Cria:** `wallet_email_para_login` (só servidor), tabela `wallet_login_tentativas` (só servidor), `wallet_login_permitido`/`wallet_login_registrar` (só servidor), gatilho que cria o perfil junto com o usuário, coluna `wallet_perfis.encontravel` (padrão `true`) com política para cada um mudar só a sua, e `wallet_buscar_usuario` respeitando a privacidade.
-**Impacto:** nenhum para o app publicado (login antigo continua). Usuários existentes ficam "encontráveis" (como hoje).
-**Voltar atrás:** `supabase/rollback/0010_reverter.sql` (não apaga a tabela nem a coluna; só tira o que foi acrescentado).
+## B — 0010 (aditiva, revisada)
+**Cria/muda (numa transação):**
+- Funções SECURITY DEFINER do app (antigas e novas) com `search_path` vazio, nomes qualificados e EXECUTE mínimo; nenhuma executável por PUBLIC.
+- `wallet_email_para_login` (só servidor).
+- Limite **atômico**: `wallet_login_tentar` verifica e reserva na mesma transação, com trava por chave (pedidos simultâneos não passam do limite); `wallet_login_concluir` fecha a tentativa. Reserva não concluída conta como falha.
+- Tabela `wallet_login_tentativas` (só servidor; chaves em HMAC).
+- Gatilho do perfil: @ válido → perfil na mesma transação do usuário; @ de outra pessoa → cadastro cancelado inteiro; sem @ válido → conta sem perfil, completada depois por `wallet_completar_perfil` (só a própria pessoa logada). Nenhum erro é engolido.
+- Privacidade: `encontravel` (padrão `true`); quem desligou só é achado por conexão **aceita** (pendente não conta).
+- `wallet_perfis`: UPDATE só da coluna `encontravel` (o app publicado nunca faz UPDATE em perfis; antes já era bloqueado pela RLS).
+**Compatível com o app publicado:** login antigo por @ e consulta de @ livre continuam até a 0011; cadastro publicado continua (o insert repetido do app é ignorado por ele).
+**Verificar:** `supabase/verificacao/0010_antes.sql` e `0010_depois.sql`.
+**Voltar atrás:** `supabase/rollback/0010_reverter.sql` (transação; mantém tabela e coluna sem uso; não reabre falhas).
 
 ## C — Edge Function `entrar`
 1. Supabase → Edge Functions → Deploy new function → nome `entrar` → colar `supabase/functions/entrar/index.ts` e `logica.ts` (ou, com o CLI no seu computador: `supabase functions deploy entrar --no-verify-jwt`).
 2. **Desligar "Verify JWT"** dessa função (ela é a porta de entrada; valida e limita sozinha).
 3. Secrets da função (Edge Functions → Secrets):
    - `SAVIA_ORIGENS` = `https://savia-wallet.vercel.app`
+   - `SAVIA_HMAC_SEGREDO` = valor aleatório de 32+ caracteres gerado por você (ex.: `openssl rand -base64 48`). Protege @, e-mail e IP nos contadores. Trocar o segredo zera os contadores (não afeta contas). Sem ele: "Login indisponível".
    - Se o projeto usa as chaves novas (`sb_publishable_…`/`sb_secret_…`) e as variáveis `SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` não estiverem disponíveis na função: `SAVIA_ANON_KEY` (publishable) e `SAVIA_SERVICE_KEY` (secret). **Ficam só no Supabase**, nunca no app nem no GitHub.
 4. Teste rápido (do seu computador): `curl -X POST https://<projeto>.supabase.co/functions/v1/entrar -H "apikey: <publishable>" -H "Content-Type: application/json" -d '{"acao":"entrar","login":"@naoexiste","senha":"x"}'` → deve responder `{"erro":"Usuário ou senha incorretos."}` depois de ~0,7 s.
 **Voltar atrás:** apagar a função. O app novo volta sozinho para o login antigo (enquanto a 0011 não estiver aplicada).

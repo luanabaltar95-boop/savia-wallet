@@ -15,9 +15,9 @@
 ## Status das etapas
 | Etapa | Status | Data | Observações |
 |---|---|---|---|
-| A. Backup e correção 0009 | ⏳ aguardando autorização | | |
-| B. Validação da versão publicada | ⏸ bloqueada por A | | |
-| C. Migração 0010 | ⏸ | | |
+| A. Backup e correção 0009 | ✅ concluída | 2026-11-28 | Aplicada e validada pela proprietária (verificações antes/depois `ok`; app publicado funcionando). |
+| B. Validação da versão publicada | ✅ concluída | 2026-11-28 | Produção estável e preview validado pela proprietária. |
+| C. Migração 0010 | ⏳ pronta (revisada), aguardando autorização | | 0010 revisada: transação, limite atômico, HMAC, privacidade só com conexão aceita, gatilho sem engolir erros, funções com search_path vazio. |
 | D. Edge Function `entrar` | ⏸ | | |
 | E. Auth e confirmação de e-mail | ⏸ | | |
 | F. Testes reais da função | ⏸ | | |
@@ -30,8 +30,8 @@
 ## Migrações
 | Migração | Ambiente local (testes) | Produção |
 |---|---|---|
-| 0009_seguranca_conexoes | ✅ testada (app publicado, antes/depois, rollback, reaplicar) | ⏳ |
-| 0010_login_seguro | ✅ testada (aditiva, app publicado continua) | ⏸ |
+| 0009_seguranca_conexoes | ✅ testada (app publicado, antes/depois, rollback, reaplicar) | ✅ aplicada em 2026-11-28 (commit `bbcee64`, branch `seguranca-0009`) |
+| 0010_login_seguro | ✅ revisada e testada (aditiva, app publicado continua; concorrência, privacidade, gatilho) | ⏸ |
 | 0011_fechar_consultas_publicas | ✅ testada (depois do app novo) | ⏸ |
 
 ---
@@ -67,15 +67,21 @@
 **Recuperação:** preview errado → não avançar; produção com erro ligado à 0009 → recuperação da etapa A.
 
 ## C. Migração 0010
-**Objetivo:** preparar o banco para o login seguro (só acrescenta).
-**Instruções:** snapshot de permissões (A.1) → colar `0010_login_seguro.sql` → Run → verificação `supabase/verificacao/0010_depois.sql` (a preparar antes desta etapa).
-**Esperado:** login antigo continua funcionando no app publicado; perfis existentes intactos.
-**Interromper se:** erro ao rodar; login no app publicado falhar.
-**Recuperação segura:** `supabase/rollback/0010_reverter.sql` (não reabre nenhuma falha; só tira o que foi acrescentado).
+**Objetivo:** preparar o banco para o login seguro, sem afetar o app publicado.
+**Arquivos:** `supabase/verificacao/0010_antes.sql`, `supabase/migrations/0010_login_seguro.sql`, `supabase/verificacao/0010_depois.sql`, `supabase/rollback/0010_reverter.sql`.
+**Instruções exatas** (SQL Editor, uma consulta por passo):
+1. Backup das permissões: `supabase/rollback/snapshot_permissoes.sql` → Export CSV.
+2. Conferência: `0010_antes.sql` → todas as linhas `ok = true`. A última linha (contas sem perfil) é informativa.
+3. Aplicar: `0010_login_seguro.sql` (transação única: aplica inteira ou nada).
+4. Conferência: `0010_depois.sql` → todas as linhas `ok = true`.
+5. No app publicado: entrar com @ e com e-mail; Conexões e Dividir; criar um usuário de teste.
+**Esperado:** passos 2 e 4 todos `ok`; app publicado igual (login antigo, cadastro, conexões).
+**Interromper se:** algum `false` em 2 (não aplicar) ou em 4; erro no passo 3 (nada muda — transação); login/cadastro do app publicado falhar.
+**Recuperação segura:** `supabase/rollback/0010_reverter.sql` (transação; não reabre nenhuma falha da 0009; não apaga dados).
 
 ## D. Edge Function `entrar`
 **Objetivo:** publicar a função de login no Supabase.
-**Instruções:** Edge Functions → Deploy new function `entrar` → colar `index.ts` e `logica.ts` → **Verify JWT desligado** → Secrets: `SAVIA_ORIGENS=https://savia-wallet.vercel.app` (e `SAVIA_ANON_KEY`/`SAVIA_SERVICE_KEY` só se o projeto usar as chaves novas e a função não tiver as padrão). As chaves ficam **só no Supabase**.
+**Instruções:** Edge Functions → Deploy new function `entrar` → colar `index.ts` e `logica.ts` → **Verify JWT desligado** → Secrets: `SAVIA_ORIGENS=https://savia-wallet.vercel.app` e **`SAVIA_HMAC_SEGREDO`** (gerado no seu computador, ex.: `openssl rand -base64 48`; 32+ caracteres; colado só no Supabase; nunca no chat, no app ou no GitHub). Sem ele a função responde "Login indisponível" (falha fechada). `SAVIA_ANON_KEY`/`SAVIA_SERVICE_KEY` só se o projeto usar as chaves novas e a função não tiver as padrão.
 **Esperado:** função ativa; o app publicado não muda (ele ainda não usa a função).
 **Interromper se:** erro no deploy.
 **Recuperação:** apagar a função (nada depende dela ainda).
@@ -135,7 +141,9 @@
 | Regras financeiras (`tests/goals.test.mjs`) | 23/23 |
 | Ambientes (`tests/ambiente.test.mjs`) | 17/17 |
 | Produção indisponível no domínio oficial (`tests/ui/producao_indisponivel.test.py`) | 22/22 |
-| Lógica da função de login (`logica.test.ts`) | 13/13 |
+| Lógica da função de login (`logica.test.ts`) | 14/14 |
+| 0010 revisada: concorrência, bloqueio malicioso, privacidade, gatilho, HMAC, compatibilidade (`tests/e2e/login_0010.test.py`) | 22/22 |
+| Verificações 0010 antes/depois | 13/13 · 22/22 `ok` |
 | Login de ponta a ponta com o Auth oficial (`tests/e2e/auth.test.py`) | 33/33 |
 | Sessões: expiração, renovação, logout, revogação, recuperação, CORS (`tests/e2e/sessoes.test.py`) | 14/14 |
 | Interface do login e transição (`tests/e2e/ui_auth.test.py`) | 15/15 |
@@ -152,14 +160,14 @@ Nenhum teste toca o banco de produção: tudo roda em Postgres local, Auth local
 - Preview protegido por login da Vercel (Deployment Protection): bom para privacidade; a faixa "Teste · dados fictícios" é conferida na etapa B, já logada na Vercel.
 
 ## Pendências
-- `supabase/verificacao/0010_depois.sql` e `0011_depois.sql` (preparar antes de C e I).
+- `supabase/verificacao/0011_antes.sql`/`0011_depois.sql` (preparar antes de I).
 - Etapa J (remoção do código antigo) depois da I.
 
 ## Procedimentos de recuperação (resumo)
 | Situação | Primeiro | Último recurso (com decisão sua) |
 |---|---|---|
 | 0009 quebrou algo | liberar só a coluna necessária / função indisponível temporariamente | `0009_reverter.sql` |
-| 0010 com problema | `0010_reverter.sql` (seguro) | — |
+| 0010 com problema | `0010_reverter.sql` (transação, seguro, não reabre falhas) | — |
 | Função com problema | corrigir/apagar a função (antes de G nada depende dela) | — |
 | App novo com problema | Vercel → promover o deploy anterior | — |
 | 0011 com problema | conferir a função e o app | `0011_reverter.sql` |

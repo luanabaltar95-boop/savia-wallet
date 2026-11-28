@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-28 — Produção: correção de segurança 0009 aplicada
+- `0009_seguranca_conexoes.sql` aplicada e validada em produção pela proprietária (branch `seguranca-0009`, commit `bbcee64`). Preview validado.
+
+## Release 001 — 0010 revisada (branch `evolucao-001`, não publicada)
+- 0010 numa transação; limite de tentativas atômico (`wallet_login_tentar`/`wallet_login_concluir`) no lugar de verificar e registrar separados; HMAC com `SAVIA_HMAC_SEGREDO`; busca por @ só com conexão aceita para quem desligou "encontrável"; gatilho do perfil sem `when others` (conflito cancela o cadastro, incompleto se completa com `wallet_completar_perfil`); todas as funções SECURITY DEFINER com `search_path` vazio; 0011 também em transação.
+- Verificações `0010_antes.sql`/`0010_depois.sql`; rollback da 0010 revisado.
+- App: completa o perfil ao entrar; em Conexões, escolher o @ se o do cadastro não estiver disponível.
+- Teste novo `tests/e2e/login_0010.test.py` (22).
+
 ## Release 001 — correções finais antes da publicação (não publicado)
 - Domínio oficial: falha de configuração → tela "temporariamente indisponível" com "Tentar de novo"; nunca demonstração; nada apagado.
 - Login: transição por `LOGIN_TRANSICAO` (só 404 usa o antigo; falha da função nunca); limites com três chaves (evita bloqueio malicioso); normalização NFKC; CORS recusa outras origens.

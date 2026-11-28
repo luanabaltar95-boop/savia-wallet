@@ -33,8 +33,9 @@ Binários em uma pasta (`FERR`): `auth` (github.com/supabase/auth/releases, com 
 python3 tests/e2e/smtp.py &                                        # e-mails de recuperação
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.test.py          # 33 verificações
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/sessoes.test.py       # 14 (token de 5 s)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/login_0010.test.py    # 22 (concorrência, privacidade, gatilho, HMAC, compatibilidade)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/correcao_0009.test.py # 0009 × app publicado
-deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (13)
+deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (14)
 ```
 `tests/e2e/subir.sh [0009|0010|0011]` sobe a pilha até a migração escolhida.
 
@@ -55,6 +56,6 @@ python3 tests/ui/producao_indisponivel.test.py   # 22 verificações
 ```
 
 ## 9. Verificações de permissões (rodar também em produção, só leitura)
-`supabase/verificacao/0009_antes.sql` e `0009_depois.sql` — cada linha diz `ok = true/false`.
+`supabase/verificacao/0009_*.sql` e `0010_*.sql` — colunas `item, esperado, atual, ok`.
 
 A pilha local simula as permissões padrão do Supabase hospedado (tudo novo no `public` nasce liberado para `anon`/`authenticated`; quem protege são a RLS e os revokes).

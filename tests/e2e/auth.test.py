@@ -60,8 +60,8 @@ check(s == 200 and "access_token" in (b.get("sessao") or {}), "0010: usuária ex
 s, b = http("POST", f"{AUTH}/signup", {"email": "nova@teste.local", "password": "senhaNova123", "data": {"usuario": "nova"}})
 check(sql("select count(*) from wallet_perfis where usuario='nova'") == "1", "cadastro: perfil nasce junto com o usuário (gatilho)")
 http("POST", f"{AUTH}/signup", {"email": "outra@teste.local", "password": "senhaOutra123", "data": {"usuario": "nova"}})
-check(sql("select count(*) from auth.users where email='outra@teste.local'") == "1" and sql("select count(*) from wallet_perfis where usuario='nova'") == "1",
-      "cadastro com @ repetido: conta criada, @ não é roubado")
+check(sql("select count(*) from auth.users where email='outra@teste.local'") == "0" and sql("select count(*) from wallet_perfis where usuario='nova'") == "1",
+      "cadastro com @ repetido: cadastro cancelado inteiro (sem conta órfã), @ não é roubado")
 
 # ---------- 3. Aplica 0011: fecha as consultas públicas ----------
 aplicar("0011_fechar_consultas_publicas.sql")

@@ -4,7 +4,9 @@
 // Variáveis (o Supabase já fornece as três primeiras nas funções):
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY  (nunca no navegador)
 //   ou SAVIA_ANON_KEY / SAVIA_SERVICE_KEY se o projeto usar as chaves novas
-//   SAVIA_ORIGENS  ex.: "https://savia-wallet.vercel.app"  (CORS)
+//   SAVIA_ORIGENS       ex.: "https://savia-wallet.vercel.app"  (CORS)
+//   SAVIA_HMAC_SEGREDO  segredo aleatório (32+ caracteres) só do servidor, para
+//                       proteger @, e-mail e IP nos contadores. Sem ele: 503.
 //   SAVIA_AUTH_URL / SAVIA_REST_URL  (só para testes locais)
 // Publicar: supabase functions deploy entrar --no-verify-jwt
 // (a função é pública de propósito: é a porta de entrada; ela mesma valida e limita)
@@ -22,6 +24,9 @@ const SERVICO = env("SAVIA_SERVICE_KEY") || env("SUPABASE_SERVICE_ROLE_KEY");
 // Chave antiga (JWT) vai também no Authorization; chave nova só no apikey
 const auth = (k: string): Record<string, string> => (k.startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const ORIGENS = env("SAVIA_ORIGENS").split(",").map((s) => s.trim()).filter(Boolean);
+const SEGREDO = env("SAVIA_HMAC_SEGREDO");
+let chaveHmac: Promise<CryptoKey> | null = null;
+const hmacKey = () => (chaveHmac ??= crypto.subtle.importKey("raw", new TextEncoder().encode(SEGREDO), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]));
 
 const cors = (origem: string | null) => ({
   "Access-Control-Allow-Origin": origem && ORIGENS.includes(origem) ? origem : ORIGENS[0] || "null",
@@ -56,8 +61,8 @@ function deps(ip: string): Deps {
       const r = await fetch(url, { method: "POST", headers: { apikey: ANON, "Content-Type": "application/json", "X-Forwarded-For": ip }, body: JSON.stringify({ email }) });
       await r.body?.cancel();
     },
-    async hash(texto) {
-      const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+    async hmac(texto) {
+      const b = await crypto.subtle.sign("HMAC", await hmacKey(), new TextEncoder().encode(texto));
       return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
     },
     agora: () => Date.now(),
@@ -74,7 +79,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { erro: "Método não permitido." });
   // Navegador de outra origem: recusa (CORS só autoriza as origens da Savia)
   if (origem && !ORIGENS.includes(origem)) return json(403, { erro: "Origem não autorizada." });
-  if (!BASE || !ANON || !SERVICO) return json(503, { erro: "Login indisponível agora." });
+  // Configuração incompleta: falha fechada (sem segredo não há contadores seguros)
+  if (!BASE || !ANON || !SERVICO || SEGREDO.length < 32 || !ORIGENS.length) return json(503, { erro: "Login indisponível agora." });
   let corpo: Record<string, unknown> = {};
   try { corpo = await req.json(); } catch { return json(400, { erro: "Confira os dados e tente de novo." }); }
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || "";

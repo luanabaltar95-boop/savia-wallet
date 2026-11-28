@@ -106,6 +106,19 @@ const real = {
     const email = await emailDoLoginAntigo(c, login);
     if (email) await c.auth.resetPasswordForEmail(email, { redirectTo: voltarPara() });
   },
+  // Cadastro incompleto (conta sem perfil): cria o perfil com o @ do cadastro.
+  // Resposta do banco: ok | ja_tem | invalido | em_uso (sem 0010: "ja_tem", nada a fazer)
+  async garantirPerfil(usuario) {
+    const c = await cliente();
+    const { data, error } = await c.rpc("wallet_completar_perfil", { p_usuario: usuario || "" });
+    return error ? "ja_tem" : data;
+  },
+  async completarPerfil(usuario) {
+    const c = await cliente();
+    const { data, error } = await c.rpc("wallet_completar_perfil", { p_usuario: usuario });
+    if (error) throw new Error("Não consegui salvar agora.");
+    return data;
+  },
   // Privacidade do @: outras pessoas podem me encontrar para conectar?
   async encontravel() {
     const c = await cliente();
@@ -203,6 +216,8 @@ const mock = {
   async criar(u, e, s) { const d = mdb(); if (d.users[u]) throw new Error("Esse usuário já existe."); d.users[u] = s; d.sessao = u; mput(d); return { usuario: u, id: u }; },
   async reivindicar() {},
   async esqueci() {},
+  async garantirPerfil() { return "ja_tem"; },
+  async completarPerfil() { return "ok"; },
   async encontravel() { const d = mdb(); return !(d.privacidade || {})[d.sessao]; },
   async definirEncontravel(v) { const d = mdb(); d.privacidade = { ...(d.privacidade || {}), [d.sessao]: !v }; mput(d); },
   async aoRecuperar() {},

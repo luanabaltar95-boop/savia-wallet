@@ -6,7 +6,8 @@
 //  · o e-mail ligado a um @ nunca sai do servidor
 //  · mesma resposta, mesma mensagem e tempo mínimo para @/e-mail
 //    existente ou não (sem enumeração)
-//  · limite de tentativas por @/e-mail e por IP (hash, sem dado em claro)
+//  · limite de tentativas atômico (verifica e reserva numa só chamada ao banco),
+//    por conta+IP, IP e conta; chaves = HMAC com segredo só do servidor
 //  · senha só passa para o Supabase Auth; nada de senha/token em log
 // =========================================================
 export type Sessao = Record<string, unknown>;
@@ -14,7 +15,7 @@ export type Deps = {
   rpc: (nome: string, args: Record<string, unknown>) => Promise<unknown>; // com service_role
   senha: (email: string, senha: string) => Promise<{ ok: boolean; sessao?: Sessao }>; // Supabase Auth (password grant)
   recuperar: (email: string, redirectTo?: string) => Promise<void>; // Supabase Auth (recover)
-  hash: (texto: string) => Promise<string>;
+  hmac: (texto: string) => Promise<string>; // HMAC-SHA256 com o segredo do servidor
   agora: () => number;
   esperar: (ms: number) => Promise<void>;
   log: (evento: Record<string, unknown>) => void;
@@ -63,16 +64,19 @@ export async function tratar(p: Pedido, ip: string, d: Deps): Promise<Resposta> 
   };
   const acao = String(p.acao || "");
   if (!LIMITES[acao]) return fim({ status: 400, body: { erro: MSG.dados } });
-  const ipHash = "ip:" + (await d.hash("ip|" + (ip || "?")));
+  const ipHash = "ip:" + (await d.hmac("ip|" + (ip || "?")));
+  // Verifica e reserva de uma vez (o banco trava as chaves): sem corrida entre pedidos simultâneos
+  const reservar = async (chaves: string[], limites: (number | undefined)[]) =>
+    (await d.rpc("wallet_login_tentar", { p_chaves: chaves, p_acao: acao, p_limites: limites.map((x) => x ?? null), p_janela_min: 15 })) as number[] | null;
+  const concluir = (ids: number[], ok: boolean) => d.rpc("wallet_login_concluir", { p_ids: ids, p_ok: ok });
 
   if (acao === "disponivel") {
     const u = String(p.usuario || "").trim().toLowerCase().replace(/^@+/, "");
     if (!USUARIO.test(u)) return fim({ status: 400, body: { erro: MSG.dados } });
-    if (!(await d.rpc("wallet_login_permitido", { p_chaves: [ipHash], p_acao: acao, p_limites: [LIMITES.disponivel.ip] }))) {
-      return fim({ status: 429, body: { erro: MSG.muitas } });
-    }
-    await d.rpc("wallet_login_registrar", { p_chaves: [ipHash], p_acao: acao, p_ok: null });
+    const ids = await reservar([ipHash], [LIMITES.disponivel.ip]);
+    if (!ids) return fim({ status: 429, body: { erro: MSG.muitas } });
     const livre = await d.rpc("wallet_usuario_livre", { p_usuario: u });
+    await concluir(ids, false); // toda consulta conta para o limite do IP
     return fim({ status: 200, body: { livre: livre === true } });
   }
 
@@ -81,11 +85,12 @@ export async function tratar(p: Pedido, ip: string, d: Deps): Promise<Resposta> 
   if (acao === "entrar" && (!p.senha || String(p.senha).length > 200)) return fim({ status: 400, body: { erro: MSG.dados } });
 
   const n = normalizar(login);
-  const idHash = "id:" + (await d.hash("id|" + n.valor));
-  const idIpHash = "ii:" + (await d.hash("ii|" + n.valor + "|" + (ip || "?")));
+  const idHash = "id:" + (await d.hmac("id|" + n.valor));
+  const idIpHash = "ii:" + (await d.hmac("ii|" + n.valor + "|" + (ip || "?")));
   const chaves = [idIpHash, ipHash, idHash];
   const lim = LIMITES[acao];
-  if (!(await d.rpc("wallet_login_permitido", { p_chaves: chaves, p_acao: acao, p_limites: [lim.idIp, lim.ip, lim.id] }))) {
+  const ids = await reservar(chaves, [lim.idIp, lim.ip, lim.id]);
+  if (!ids) {
     d.log({ evento: "limite", acao, chave: idHash.slice(3, 11) });
     return fim({ status: 429, body: { erro: acao === "recuperar" ? MSG.muitas : MSG.muitas } });
   }
@@ -95,7 +100,7 @@ export async function tratar(p: Pedido, ip: string, d: Deps): Promise<Resposta> 
 
   if (acao === "recuperar") {
     if (email) { try { await d.recuperar(email, p.redirectTo); } catch { /* mesma resposta */ } }
-    await d.rpc("wallet_login_registrar", { p_chaves: chaves, p_acao: acao, p_ok: null });
+    await concluir(ids, false); // todo pedido de recuperação conta para o limite
     d.log({ evento: "recuperar", chave: idHash.slice(3, 11) });
     return fim({ status: 200, body: { ok: true, mensagem: MSG.recuperar } });
   }
@@ -105,7 +110,7 @@ export async function tratar(p: Pedido, ip: string, d: Deps): Promise<Resposta> 
   let r: { ok: boolean; sessao?: Sessao } = { ok: false };
   try { r = await d.senha(alvo, String(p.senha)); } catch { r = { ok: false }; }
   const ok = !!(email && r.ok && r.sessao);
-  await d.rpc("wallet_login_registrar", { p_chaves: chaves, p_acao: acao, p_ok: ok });
+  await concluir(ids, ok);
   d.log({ evento: ok ? "entrou" : "falhou", chave: idHash.slice(3, 11) });
   return fim(ok ? { status: 200, body: { sessao: r.sessao } } : { status: 401, body: { erro: MSG.invalido } });
 }

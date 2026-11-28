@@ -39,6 +39,8 @@ export async function abrirCarteira(ctx, sessao) {
   ctx.state = load(sessao.usuario);
   ctx.payday = null;
   try {
+    // Conta sem perfil (cadastro incompleto): tenta completar com o @ do cadastro
+    try { ctx.perfilStatus = await backend.garantirPerfil(sessao.usuario); } catch { ctx.perfilStatus = null; }
     await backend.reivindicar();
     const remoto = await backend.carregar();
     if (remoto && (remoto.updatedAt || 0) >= (ctx.state.updatedAt || 0)) { ctx.state = { ...ctx.state, ...remoto }; save(ctx.state, ctx.usuario); }

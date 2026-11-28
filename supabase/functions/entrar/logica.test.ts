@@ -11,13 +11,17 @@ function fake() {
     async rpc(nome, a: any) {
       if (nome === "wallet_email_para_login") return usuarios[a.p_usuario]?.email || null;
       if (nome === "wallet_usuario_livre") return !usuarios[a.p_usuario];
-      if (nome === "wallet_login_registrar") { a.p_chaves.forEach((c: string) => tent.push({ chave: c, acao: a.p_acao, ok: a.p_ok })); return null; }
-      if (nome === "wallet_login_permitido") return a.p_chaves.every((c: string, i: number) => tent.filter((t) => t.chave === c && t.acao === a.p_acao && !t.ok).length < a.p_limites[i]);
+      if (nome === "wallet_login_tentar") {
+        const pode = a.p_chaves.every((c: string, i: number) => a.p_limites[i] == null || tent.filter((t) => t.chave === c && t.acao === a.p_acao && t.ok !== true).length < a.p_limites[i]);
+        if (!pode) return null;
+        return a.p_chaves.map((c: string) => tent.push({ chave: c, acao: a.p_acao, ok: null }) - 1);
+      }
+      if (nome === "wallet_login_concluir") { a.p_ids.forEach((i: number) => { if (tent[i].ok === null) tent[i].ok = !!a.p_ok; }); return null; }
       throw new Error(nome);
     },
     async senha(email, s) { consultas.push(email); const u = Object.values(usuarios).find((x) => x.email === email); return u && u.senha === s ? { ok: true, sessao: { access_token: "t", refresh_token: "r" } } : { ok: false }; },
     async recuperar(email) { recuperados.push(email); },
-    async hash(t) { return Array.from(t).reduce((h, c) => ((h * 31 + c.charCodeAt(0)) >>> 0), 7).toString(16).padStart(16, "0"); },
+    async hmac(t) { return Array.from("segredo|" + t).reduce((h, c) => ((h * 31 + c.charCodeAt(0)) >>> 0), 7).toString(16).padStart(16, "0"); },
     agora: () => relogio,
     async esperar(ms) { esperas.push(ms); relogio += ms; },
     log: (e) => logs.push(JSON.stringify(e)),
@@ -106,7 +110,7 @@ Deno.test("logs sem e-mail, @, senha ou token", async () => {
   for (const s of ["ana", "certa123", "access_token", "8.8.8.8"]) if (t.includes(s)) throw new Error("log contém " + s);
 });
 
-Deno.test("tentativas guardam só hash (nada em claro)", async () => {
+Deno.test("tentativas guardam só HMAC (nada em claro)", async () => {
   const f = fake();
   await tratar({ acao: "entrar", login: "@ana", senha: "x" }, "9.9.9.9", f.d);
   if (f.tent.some((t) => t.chave.includes("ana") || t.chave.includes("9.9.9.9"))) throw new Error("chave em claro");
@@ -119,4 +123,11 @@ Deno.test("dados inválidos e ação desconhecida", async () => {
   igual((await tratar({ acao: "entrar", login: "a", senha: "x" }, "1", f.d)).status, 400);
   igual((await tratar({ acao: "disponivel", usuario: "Ana" }, "1", f.d)).body, { livre: false });
   igual((await tratar({ acao: "disponivel", usuario: "nova_pessoa" }, "1", f.d)).body, { livre: true });
+});
+
+Deno.test("tentativa reservada e não concluída conta como falha (função caiu no meio)", async () => {
+  const f = fake();
+  const quebra = { ...f.d, senha: async () => { throw new Error("rede"); } };
+  for (let i = 0; i < 5; i++) await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "7.7.7.7", quebra);
+  igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "7.7.7.7", f.d)).status, 429);
 });
