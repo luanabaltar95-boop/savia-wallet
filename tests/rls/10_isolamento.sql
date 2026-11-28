@@ -87,7 +87,12 @@ do $$ begin perform pg_temp.ok((select count(*) from wallet_carteiras) = 0, 'An�
 do $$ begin perform pg_temp.ok((select count(*) from wallet_perfis) = 0, 'Anônimo não lê perfis'); exception when others then perform pg_temp.ok(true, 'Anônimo não lê perfis'); end $$;
 do $$ begin insert into wallet_carteiras values ('aaaaaaaa-0000-0000-0000-00000000000a', '{}', now()); perform pg_temp.ok(false, 'Anônimo não grava carteira');
   exception when others then perform pg_temp.ok(true, 'Anônimo não grava carteira'); end $$;
-do $$ begin perform pg_temp.ok(wallet_usuario_livre('usuario_a') = false, 'Anônimo só sabe se um @ está livre (sim/não)'); end $$;
+do $$ begin perform wallet_usuario_livre('usuario_a'); perform pg_temp.ok(false, 'Anônimo não consulta @ direto (só pela função de login, com limite)');
+  exception when others then perform pg_temp.ok(true, 'Anônimo não consulta @ direto (só pela função de login, com limite)'); end $$;
+do $$ begin perform wallet_email_para_login('usuario_a'); perform pg_temp.ok(false, 'Anônimo não chama a função interna @→e-mail');
+  exception when others then perform pg_temp.ok(true, 'Anônimo não chama a função interna @→e-mail'); end $$;
+do $$ begin perform count(*) from wallet_login_tentativas; perform pg_temp.ok(false, 'Anônimo não lê tentativas de login');
+  exception when others then perform pg_temp.ok(true, 'Anônimo não lê tentativas de login'); end $$;
 do $$ begin perform pg_temp.ok(wallet_email_do_usuario('usuario_a') is null, 'Anônimo NÃO descobre o e-mail de um @ (login por @)'); exception when others then perform pg_temp.ok(true, 'Anônimo NÃO descobre o e-mail de um @ (login por @)'); end $$;
 do $$ begin perform wallet_buscar_usuario('usuario_a'); perform pg_temp.ok(false, 'Anônimo não busca usuários');
   exception when others then perform pg_temp.ok(true, 'Anônimo não busca usuários'); end $$;

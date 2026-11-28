@@ -13,6 +13,8 @@ Site estático: HTML + JavaScript com módulos nativos, **sem build e sem framew
 | `js/components/` | peças de tela reutilizadas (`ui.js`, `objetivos.js`, `weekNav.js`, `scene.js`, ícones) |
 | `styles/` | `tokens.css` (design system), `global.css`, `components.css`, `pagamentos.css`, `objetivos.css` |
 | `supabase/migrations/` | tabelas, RLS e funções (sem dados pessoais) |
+| `supabase/rollback/` | como desfazer cada migração de segurança + foto das permissões |
+| `supabase/functions/entrar/` | Edge Function de login seguro (`logica.ts` testável, `index.ts` servidor) |
 | `tests/` | regras (`goals.test.mjs`), ambientes (`ambiente.test.mjs`), RLS (`rls/`) — ver `TESTING.md` |
 | `api/` | Vercel Function `config.js` (ambiente e Supabase por variável) |
 | `js/demo/` | perfis fictícios do modo demonstração |
@@ -67,5 +69,7 @@ Camada comum: provedores, conexões, consentimentos, contas externas (id externo
 - **ADR-007 — Planejamento unificado (001.1).** Objetivos entram no plano depois das obrigações (camada 3,5), em ordem de prioridade; não existe plano por objetivo. `goals/recursos.js` só lê esse plano.
 - **ADR-009 — Trajetória como componente (001.1).** `components/scene.js` só recebe progresso e etapas `{ok, quando, frac}`; nenhuma regra financeira. Estados: alcançada, atual, futura, sem previsão.
 - **ADR-010 — Segurança testada com evidência (001.1).** `tests/rls` roda as migrações num Postgres com a estrutura do Supabase e testa A×B×C por SQL e pela API (PostgREST). Ver `SECURITY.md`.
+- **ADR-012 — Login pela Edge Function `entrar` (opção B).** @ → e-mail só no servidor; Auth oficial; respostas e tempos iguais; limite por @ e IP com hash; transição em duas migrações (0010 aditiva, 0011 fecha). Ver `SECURITY.md` e `DEPLOY_SEGURANCA.md`.
+- **ADR-013 — Banco real só no domínio oficial.** Produção exige `VERCEL_ENV=production` **e** host em `PRODUCAO_HOSTS` (ou função fora do ar no próprio domínio oficial). Qualquer dúvida → demo.
 - **ADR-011 — Integrações alimentam entidades, não módulos (Integration Hub).** Tokens e sincronização só no servidor; somente leitura; cada dado com origem; reconciliação em vez de sobrescrever o que a pessoa digitou; nada de scraping nem senha bancária. Pontos e scores ficam fora do dinheiro. Só documentado; nada implementado.
 - **ADR-008 — Ambientes por variável (001.1).** `/api/config` (Vercel Function) informa o ambiente; preview sem banco de teste roda em demo com dados fictícios. Ver `ENVIRONMENTS.md`.

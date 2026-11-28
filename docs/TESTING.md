@@ -3,7 +3,7 @@
 ## 1. Regras (Node 18+, sem instalar nada)
 ```
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
-node tests/ambiente.test.mjs   # matriz de ambientes (9 casos)
+node tests/ambiente.test.mjs   # matriz de ambientes (14 casos)
 ```
 
 ## 2. App no navegador (modo demonstração)
@@ -27,5 +27,22 @@ python3 tests/rls/api.py
 ```
 Gera tokens de A, B e anônimo e tenta ler, alterar, excluir e criar dados do outro pela API REST.
 
-## 5. Supabase local completo
+## 5. Login seguro de ponta a ponta (Auth oficial do Supabase, sem Docker)
+Binários em uma pasta (`FERR`): `auth` (github.com/supabase/auth/releases, com a pasta `migrations/`), `postgrest`, `deno`. Caixa de e-mail falsa: `pip install aiosmtpd`.
+```
+python3 tests/e2e/smtp.py &                                        # e-mails de recuperação
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.test.py          # 32 verificações
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/correcao_0009.test.py # 0009 × app publicado
+deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (10)
+```
+`tests/e2e/subir.sh [0009|0010|0011]` sobe a pilha até a migração escolhida.
+
+## 6. Interface do login (navegador)
+```
+npm install @supabase/supabase-js@2 && (cat node_modules/@supabase/supabase-js/dist/umd/supabase.js; echo ";window.supabase = supabase;") > /tmp/sbjs/umd-global.js
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/ui_auth.test.py      # 12 verificações
+```
+Sobe a pilha, um gateway que imita o endereço único do Supabase (`tests/e2e/gateway.py`) e abre o app no Chrome.
+
+## 7. Supabase local completo
 Ver `docs/ENVIRONMENTS.md` → "Supabase local".

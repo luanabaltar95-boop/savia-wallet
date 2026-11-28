@@ -6,8 +6,9 @@
 // A resposta vem de /api/config (variáveis de ambiente da Vercel).
 // Regras de segurança:
 //   · Preview nunca usa o banco de produção (nem se copiarem a variável).
-//   · Sem resposta da Vercel → demo (estado seguro), exceto nos endereços
-//     de produção listados em PRODUCAO_HOSTS.
+//   · Banco real SÓ no domínio oficial (PRODUCAO_HOSTS) — com a Vercel
+//     dizendo "production", ou sem resposta da Vercel (função fora do ar).
+//   · "production" num endereço que não está na lista → demo (estado seguro).
 //   · Em produção, ?mock é ignorado: o modo demo não existe lá.
 // =========================================================
 import { SUPABASE_URL, SUPABASE_ANON_KEY, PRODUCAO_HOSTS } from "./backend.js";
@@ -25,8 +26,11 @@ export async function detectar(buscar = fetch) {
     clearTimeout(t);
     if (r.ok) j = await r.json();
   } catch { j = null; }
-  if (j && j.ambiente === "production") return { ...PROD, url: j.supabaseUrl || SUPABASE_URL, key: j.supabaseKey || SUPABASE_ANON_KEY };
-  if (!j && ehHostProducao()) return PROD; // função fora do ar no domínio de produção
+  if (j && j.ambiente === "production") {
+    // Só o domínio oficial usa o banco real; outro endereço sem configuração confiável → demo
+    return ehHostProducao() ? { ...PROD, url: j.supabaseUrl || SUPABASE_URL, key: j.supabaseKey || SUPABASE_ANON_KEY } : { ...DEMO, semHostOficial: true };
+  }
+  if (!j && ehHostProducao()) return PROD; // função fora do ar no domínio oficial
   if (j && j.supabaseUrl && j.supabaseKey && j.supabaseUrl !== SUPABASE_URL) return { nome: "preview", url: j.supabaseUrl, key: j.supabaseKey };
   return { ...DEMO, semApi: !j };
 }

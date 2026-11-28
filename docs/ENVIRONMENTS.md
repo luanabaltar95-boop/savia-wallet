@@ -16,13 +16,14 @@ O app chama `/api/config` (Vercel Function `api/config.js`), que devolve `VERCEL
 | `preview`/`development` sem variáveis | **demo** |
 | `preview` com a URL de produção copiada por engano | **demo** (nunca o banco real) |
 | `preview` com banco de teste | preview → banco de teste |
-| sem resposta, endereço em `PRODUCAO_HOSTS` | banco real |
+| `production` fora do domínio oficial | **demo** (estado seguro) |
+| sem resposta, domínio oficial | banco real |
 | sem resposta, qualquer outro endereço | **demo** (estado seguro) |
 | `?mock` em produção | ignorado |
 
-Testado em `tests/ambiente.test.mjs` (9 casos). Fora de produção aparece a faixa "Teste · dados fictícios" (com "sem /api" quando a função não respondeu).
+Testado em `tests/ambiente.test.mjs` (14 casos). Fora de produção aparece a faixa "Teste · dados fictícios" (com "sem /api" quando a função não respondeu).
 
-> **Antes do merge:** preencha `PRODUCAO_HOSTS` em `js/config/backend.js` com o domínio de produção (ex.: `savia-wallet.vercel.app`). Assim, se a função `/api/config` falhar em produção, o app continua no banco real em vez de abrir em demonstração.
+**Domínio oficial:** `https://savia-wallet.vercel.app` (`PRODUCAO_HOSTS` em `js/config/backend.js`). O banco real **só** é usado nesse domínio. Domínio novo (ex.: próprio) → acrescentar na lista antes de apontar o DNS; até lá ele abre em demonstração.
 
 ## Modo demonstração
 - Perfis (senha `demo1234`): `@ana` dívidas · `@bruno` economia + organizar · `@carla` moedas + família · `@dani` renda variável quinzenal · `@eva` objetivo concluído · `@novo` vazio. Ficam em `js/demo/perfis.js`; nenhum dado real.

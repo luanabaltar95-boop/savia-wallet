@@ -1,6 +1,6 @@
 // Matriz de ambientes (node tests/ambiente.test.mjs): preview nunca vai para o banco real,
 // falta de variáveis cai em estado seguro, ?mock não liga demo em produção.
-globalThis.location = { hostname: "savia-wallet-git-teste.vercel.app", search: "" };
+globalThis.location = { hostname: "savia-wallet.vercel.app", search: "" };
 globalThis.fetch = async () => { throw new Error("sem rede"); };
 const { detectar } = await import("../js/config/ambiente.js");
 const { SUPABASE_URL } = await import("../js/config/backend.js");
@@ -16,8 +16,14 @@ await t("preview sem variáveis → demo", async () => eq((await detectar(resp({
 await t("preview com a URL de produção copiada → demo (nunca o banco real)", async () => eq((await detectar(resp({ ambiente: "preview", supabaseUrl: SUPABASE_URL, supabaseKey: "k" }))).nome, "demo"));
 await t("preview com banco de teste → preview", async () => { const a = await detectar(resp({ ambiente: "preview", supabaseUrl: TESTE, supabaseKey: "k" })); eq(a.nome, "preview"); eq(a.url, TESTE); });
 await t("development (vercel dev) sem variáveis → demo", async () => eq((await detectar(resp({ ambiente: "development" }))).nome, "demo"));
-await t("/api/config fora do ar num endereço qualquer → demo", async () => eq((await detectar(async () => { throw new Error("x"); })).nome, "demo"));
-await t("/api/config 404 (servidor local) → demo", async () => eq((await detectar(resp(null, 404))).nome, "demo"));
+await t("/api/config fora do ar no domínio oficial → banco real", async () => eq((await detectar(async () => { throw new Error("x"); })).nome, "production"));
+const noHost = async (h, fn) => { const ant = location.hostname; location.hostname = h; try { await fn(); } finally { location.hostname = ant; } };
+await t("/api/config fora do ar num preview → demo", () => noHost("savia-wallet-git-x-time.vercel.app", async () => eq((await detectar(async () => { throw new Error("x"); })).nome, "demo")));
+await t("Vercel diz production, mas o endereço não é o oficial → demo", () => noHost("savia-wallet-abc123-time.vercel.app", async () => eq((await detectar(resp({ ambiente: "production" }))).nome, "demo")));
+await t("preview com variáveis de teste continua no banco de teste", () => noHost("savia-wallet-git-x-time.vercel.app", async () => eq((await detectar(resp({ ambiente: "preview", supabaseUrl: TESTE, supabaseKey: "k" }))).nome, "preview")));
+await t("localhost sem /api → demo", () => noHost("localhost", async () => eq((await detectar(resp(null, 404))).nome, "demo")));
+await t("domínio oficial está na lista", async () => { const { PRODUCAO_HOSTS } = await import("../js/config/backend.js"); eq(PRODUCAO_HOSTS.includes("savia-wallet.vercel.app"), true); });
+await t("/api/config 404 no domínio oficial → banco real (não derruba a produção)", async () => eq((await detectar(resp(null, 404))).nome, "production"));
 await t("?mock em produção é ignorado", async () => { location.search = "?mock"; eq((await detectar(resp({ ambiente: "production" }))).nome, "production"); location.search = ""; });
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);

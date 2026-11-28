@@ -1,5 +1,12 @@
 # Changelog
 
+## Finalização da Product Foundation (branch `evolucao-001`)
+- Domínio oficial `savia-wallet.vercel.app` em `PRODUCAO_HOSTS`; banco real só nesse domínio (ADR-013); 14 testes de ambiente.
+- Login seguro (opção B): Edge Function `entrar`, migrações `0010` (aditiva) e `0011` (fecha consultas públicas), rollbacks, privacidade do @ em Conexões, cadastro sem revelar e-mail existente.
+- 0009 validada contra a versão publicada e preparada como correção isolada (branch `seguranca-0009`), com backup (`snapshot_permissoes.sql`) e rollback.
+- `docs/DEPLOY_SEGURANCA.md` (ordem A→E, backup, aplicar, voltar atrás, configurações do Supabase).
+- Testes novos: login de ponta a ponta com o Auth oficial (32), 0009 × app publicado (9), interface do login (12), lógica da função (10).
+
 ## Evolução 001.1 — 5.7 Integration Hub (só documentação)
 - Novo `docs/INTEGRATIONS.md`: mercados (EUA e Brasil), categorias, camada de provedores, entidades compartilhadas, Banking & Open Finance, Credit Health, Travel & Rewards, segurança, central em Ajustes, encaixe na arquitetura e fases.
 - Atualizados PRODUCT_VISION, ARCHITECTURE (ADR-011), DATA_MODEL, BUSINESS_RULES, ROADMAP; novo `CLAUDE.md` na raiz.

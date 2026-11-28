@@ -40,6 +40,9 @@ Escolha em Ajustes; cada uma = ordem das categorias + destino do livre (`js/goal
 | Nomes internos | id `citibank` da conta principal, `lyft` no Extra Money | ids neutros com migração |
 | Jornada de dívidas | etapas fixas por tipo (atrasados → futuras → em dia → cartões → parcelas → outras) | ordem pela estratégia escolhida |
 
+## Requisitos permanentes do futuro Financial Core
+O Financial Core (não iniciado) será desenhado para: Banking & Open Finance (bancos dos EUA e do Brasil), Credit Karma e Serasa (onde houver acesso oficial), Travel & Rewards, **independência de fornecedores** (camada de provedores, nada preso a um agregador), **sincronização automática**, **cadastro manual e importação de extratos** sempre disponíveis, **reconciliação** de registros, **consentimento e segurança** (só leitura, tokens no servidor) e **fonte única** de informações financeiras. Ver `INTEGRATIONS.md`.
+
 ## Integration Hub (evoluções futuras — ver `INTEGRATIONS.md`)
 | Fase | Entrega |
 |---|---|

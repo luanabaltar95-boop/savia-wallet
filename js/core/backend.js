@@ -12,8 +12,24 @@ const ehEmail = (t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
 const usuarioDe = (user) => (user && (user.user_metadata?.usuario || String(user.email || "").split("@")[0])) || null;
 const voltarPara = () => location.origin + location.pathname;
 
-// @usuario ou e-mail → e-mail
-async function emailDoLogin(c, login) {
+// Login seguro: a Edge Function "entrar" resolve @ → e-mail no servidor e
+// devolve a sessão do Supabase Auth. O e-mail do @ nunca chega ao navegador.
+// Transição: se a função ainda não foi publicada (404), usa o caminho antigo
+// (que a migração 0011 fecha depois que a função estiver no ar).
+async function funcao(corpo) {
+  try {
+    const r = await fetch(`${AMBIENTE.url}/functions/v1/entrar`, {
+      method: "POST",
+      headers: { apikey: AMBIENTE.key, Authorization: `Bearer ${AMBIENTE.key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(corpo),
+    });
+    let body = {};
+    try { body = await r.json(); } catch { body = {}; }
+    return { status: r.status, body };
+  } catch { return { status: 0, body: {} }; }
+}
+const semFuncao = (r) => r.status === 404 || r.status === 0;
+async function emailDoLoginAntigo(c, login) {
   const t = String(login || "").trim();
   if (ehEmail(t)) return t.toLowerCase();
   const { data } = await c.rpc("wallet_email_do_usuario", { p_usuario: t.replace(/^@+/, "").toLowerCase() });
@@ -42,34 +58,59 @@ const real = {
   },
   async entrar(login, senha) {
     const c = await cliente();
-    const email = await emailDoLogin(c, login);
+    const r = await funcao({ acao: "entrar", login, senha });
+    if (r.status === 200 && r.body.sessao) {
+      const { data, error } = await c.auth.setSession({ access_token: r.body.sessao.access_token, refresh_token: r.body.sessao.refresh_token });
+      if (error || !data.user) throw new Error("Não consegui entrar agora. Tente de novo.");
+      return { usuario: usuarioDe(data.user), id: data.user.id };
+    }
+    if (!semFuncao(r)) throw new Error(r.body.erro || "Usuário ou senha incorretos.");
+    // Caminho antigo (só enquanto a função não estiver publicada)
+    const email = await emailDoLoginAntigo(c, login);
     if (!email) throw new Error("Usuário ou senha incorretos.");
     const { data, error } = await c.auth.signInWithPassword({ email, password: senha });
-    if (error) { console.error("signIn", error); throw new Error(/invalid/i.test(error.message) ? "Usuário ou senha incorretos." : `Não consegui entrar (${error.status || ""} ${error.message}).`); }
+    if (error) throw new Error("Usuário ou senha incorretos.");
     return { usuario: usuarioDe(data.user), id: data.user.id };
   },
   async criar(usuario, email, senha) {
     const c = await cliente();
-    const livre = await c.rpc("wallet_usuario_livre", { p_usuario: usuario });
-    if (livre.error) throw new Error("Não consegui verificar o usuário agora.");
-    if (!livre.data) throw new Error("Esse usuário já existe.");
+    const r = await funcao({ acao: "disponivel", usuario });
+    let livre;
+    if (r.status === 200) livre = r.body.livre;
+    else if (r.status === 429) throw new Error(r.body.erro || "Muitas tentativas. Espere alguns minutos.");
+    else if (semFuncao(r)) { const x = await c.rpc("wallet_usuario_livre", { p_usuario: usuario }); if (x.error) throw new Error("Não consegui verificar o usuário agora."); livre = x.data; }
+    else throw new Error("Não consegui verificar o usuário agora.");
+    if (!livre) throw new Error("Esse usuário já existe.");
     const { data, error } = await c.auth.signUp({ email, password: senha, options: { data: { usuario }, emailRedirectTo: voltarPara() } });
-    if (error) {
-      console.error("signUp", error);
-      if (/registered|exists/i.test(error.message)) throw new Error("Esse e-mail já tem usuário. Toque em Entrar.");
-      throw new Error(`Não consegui criar o usuário (${error.status || ""} ${error.message}).`);
+    // Mensagem única: não confirma se o e-mail já tem conta
+    if (error) throw new Error("Não consegui criar com esses dados. Se eu já tenho conta, toco em Entrar ou em Esqueci a senha.");
+    if (!data.user || !data.session) {
+      const e = new Error("Pronto! Mandei um e-mail para confirmar. Depois é só entrar."); e.ok = true; throw e;
     }
-    if (!data.user) throw new Error("Não consegui criar o usuário.");
-    if (!data.session) throw new Error("Usuário criado. Peça para desligar 'Confirm email' no Supabase.");
-    await c.from("wallet_perfis").insert({ user_id: data.user.id, usuario });
+    // O perfil nasce junto (gatilho da 0010); o insert abaixo cobre bancos sem a 0010
+    try { await c.from("wallet_perfis").insert({ user_id: data.user.id, usuario }); } catch { /* já existe */ }
     return { usuario, id: data.user.id };
   },
   // Carteira importada esperando este @ (vira minha)
   async reivindicar() { const c = await cliente(); try { await c.rpc("wallet_reivindicar"); } catch { /* nada */ } },
   async esqueci(login) {
+    const r = await funcao({ acao: "recuperar", login, redirectTo: voltarPara() });
+    if (r.status === 429) throw new Error(r.body.erro);
+    if (!semFuncao(r)) return;
     const c = await cliente();
-    const email = await emailDoLogin(c, login);
+    const email = await emailDoLoginAntigo(c, login);
     if (email) await c.auth.resetPasswordForEmail(email, { redirectTo: voltarPara() });
+  },
+  // Privacidade do @: outras pessoas podem me encontrar para conectar?
+  async encontravel() {
+    const c = await cliente();
+    const { data, error } = await c.from("wallet_perfis").select("encontravel").maybeSingle();
+    return error || !data || data.encontravel !== false;
+  },
+  async definirEncontravel(v) {
+    const c = await cliente(); const id = await meuId(c);
+    const r = await c.from("wallet_perfis").update({ encontravel: !!v }).eq("user_id", id);
+    if (r.error) throw new Error("Não consegui salvar agora.");
   },
   // Avisa quando a pessoa chega pelo link de recuperação do e-mail
   async aoRecuperar(fn) {
@@ -157,6 +198,8 @@ const mock = {
   async criar(u, e, s) { const d = mdb(); if (d.users[u]) throw new Error("Esse usuário já existe."); d.users[u] = s; d.sessao = u; mput(d); return { usuario: u, id: u }; },
   async reivindicar() {},
   async esqueci() {},
+  async encontravel() { const d = mdb(); return !(d.privacidade || {})[d.sessao]; },
+  async definirEncontravel(v) { const d = mdb(); d.privacidade = { ...(d.privacidade || {}), [d.sessao]: !v }; mput(d); },
   async aoRecuperar() {},
   async email() { return "teste@exemplo.com"; },
   async conexoes() {

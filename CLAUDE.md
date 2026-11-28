@@ -21,6 +21,8 @@ Leia antes de mudar qualquer coisa. A documentação completa está em `docs/` e
 - **Nunca** versionar dados pessoais. Arquivos `*PRIVADO*` e exports de carteira ficam fora do Git.
 - Migrações: reexecutáveis, sem apagar dados. Testar com `tests/rls/rodar.sh` antes de propor; a aplicação em produção é feita pela dona do projeto.
 - Isolamento entre usuários se prova com teste (`docs/SECURITY.md`), não só com RLS ligada.
+- Login: sempre pela Edge Function `entrar`; nunca expor @ → e-mail no navegador; mensagens e tempos iguais para conta que existe ou não; nada de senha, e-mail ou token em log.
+- Banco real só no domínio oficial (`PRODUCAO_HOSTS`); na dúvida, demo. Ordem de produção em `docs/DEPLOY_SEGURANCA.md`.
 - Integrações externas: ver `docs/INTEGRATIONS.md` (só leitura, consentimento, tokens só no servidor, sem senha bancária, sem scraping). **Nenhuma está implementada.**
 
 ## Fluxo de trabalho

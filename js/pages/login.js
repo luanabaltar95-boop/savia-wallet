@@ -65,7 +65,7 @@ export function renderLogin(root, ctx) {
     try {
       if (modo === "esqueci") {
         if (!login) throw new Error("Digite o usuário ou e-mail.");
-        await backend.esqueci(login);
+        try { await backend.esqueci(login); } catch (e) { return msg(e.message || "Muitas tentativas. Espere alguns minutos."); }
         btn.disabled = false;
         return msg("Se existir um usuário com esses dados, mandei um link para o e-mail cadastrado.", true);
       }
@@ -89,7 +89,7 @@ export function renderLogin(root, ctx) {
       await abrirCarteira(ctx, s);
     } catch (err) {
       btn.disabled = false;
-      msg(err.message || "Não deu certo. Tente de novo.");
+      msg(err.message || "Não deu certo. Tente de novo.", !!err.ok);
     }
   });
   const foco = form.usuario.value && form.senha ? form.senha : form.usuario;

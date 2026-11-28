@@ -78,3 +78,9 @@ Cada objetivo declara o que precisa (`pagamento`, `bancos`, `contas`, `dividas`,
 - **Crédito:** cada score com país, bureau, modelo, escala e data; nunca misturar séries; nunca inventar score nem prometer aumento; o que a Savia calcula (ex.: utilização = saldo ÷ limite) aparece como "calculado pela Savia".
 - **Pontos e milhas:** unidade própria; nunca somados a saldo, dinheiro disponível ou patrimônio; valor em dinheiro só como estimativa com fonte e data.
 - Central de integrações mostra só o que está implementado e validado.
+
+## Entrar, cadastro e privacidade do @
+- Entro com @ ou e-mail. Erro é sempre "Usuário ou senha incorretos." (não diz o que existe).
+- 5 erros no mesmo @/e-mail ou 30 no mesmo IP em 15 min → espera.
+- Esqueci a senha: sempre "Se existir uma conta…"; o link só vai para quem existe.
+- O @ é público só para quem entrou e quer conectar; posso desligar ser encontrada por quem não está conectado.
