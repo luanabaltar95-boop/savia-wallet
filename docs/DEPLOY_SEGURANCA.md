@@ -1,5 +1,7 @@
 # Aplicar as correções de segurança em produção
 
+> Passo a passo da publicação, com status: `docs/RELEASE_001.md`.
+> Em falha, **não** voltar automaticamente para permissões vulneráveis: primeiro liberar só o necessário ou deixar a função afetada indisponível; rollback só como último recurso, com decisão da dona.
 > Nada aqui foi executado em produção. Cada passo precisa da autorização da dona do projeto e é feito por ela no painel do Supabase/Vercel. Nunca compartilhe a chave secreta (service_role/sb_secret) nem a senha do banco.
 
 ## Visão geral
@@ -35,9 +37,10 @@ As migrações A, B e E **não alteram dados** (só permissões, funções, uma 
 
 **Impacto nos usuários:** nenhum no uso normal. O app publicado só atualiza `status` em conexões e `dados`/`pagamentos`/`atualizado_em` em contas divididas — tudo continua permitido (teste `tests/e2e/correcao_0009.test.py`).
 **Dependências:** tabelas e funções da 0006 (já em produção).
+**Antes:** `supabase/verificacao/0009_antes.sql` (todas as linhas `ok = true`; se não, parar).
 **Aplicar:** SQL Editor → colar `supabase/migrations/0009_seguranca_conexoes.sql` → Run (pode rodar de novo sem problema).
-**Conferir:** entrar no app, abrir Conexões e Dividir, aceitar/ver/pagar uma conta dividida de teste.
-**Voltar atrás (se algo quebrar):** colar `supabase/rollback/0009_reverter.sql` → Run. Volta exatamente às permissões da 0006.
+**Depois:** `supabase/verificacao/0009_depois.sql` (todas `ok = true`) e, no app, Conexões e Dividir funcionando.
+**Se algo quebrar:** liberar só a coluna necessária (nunca `dono`, `com`, `de`, `para`) ou deixar Conexões/Dividir indisponíveis enquanto corrigimos. Último recurso, com decisão sua: `supabase/rollback/0009_reverter.sql` (reabre as falhas).
 
 ## B — 0010 (aditiva)
 **Cria:** `wallet_email_para_login` (só servidor), tabela `wallet_login_tentativas` (só servidor), `wallet_login_permitido`/`wallet_login_registrar` (só servidor), gatilho que cria o perfil junto com o usuário, coluna `wallet_perfis.encontravel` (padrão `true`) com política para cada um mudar só a sua, e `wallet_buscar_usuario` respeitando a privacidade.

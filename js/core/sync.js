@@ -2,6 +2,7 @@
 // SINCRONIZAÇÃO — carrega e salva a carteira no Supabase.
 // Vale a versão mais recente (updatedAt). Cópia local para abrir rápido.
 // =========================================================
+import { AMBIENTE } from "../config/ambiente.js";
 import { backend, configurado } from "./backend.js";
 import { load, save } from "./store.js";
 
@@ -62,7 +63,11 @@ export async function iniciar(ctx) {
     const s = await backend.sessao();
     if (s) await abrirCarteira(ctx, s);
     setStatus(ctx, "cloud");
-  } catch { setStatus(ctx, "error"); }
+  } catch {
+    setStatus(ctx, "error");
+    // Produção sem o serviço de login: tela de indisponível (nada de demo, nada apagado)
+    if (AMBIENTE.nome === "production" && !ctx.usuario) ctx.indisponivel = true;
+  }
   ctx.rerender();
 }
 

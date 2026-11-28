@@ -22,7 +22,8 @@ Leia antes de mudar qualquer coisa. A documentação completa está em `docs/` e
 - Migrações: reexecutáveis, sem apagar dados. Testar com `tests/rls/rodar.sh` antes de propor; a aplicação em produção é feita pela dona do projeto.
 - Isolamento entre usuários se prova com teste (`docs/SECURITY.md`), não só com RLS ligada.
 - Login: sempre pela Edge Function `entrar`; nunca expor @ → e-mail no navegador; mensagens e tempos iguais para conta que existe ou não; nada de senha, e-mail ou token em log.
-- Banco real só no domínio oficial (`PRODUCAO_HOSTS`); na dúvida, demo. Ordem de produção em `docs/DEPLOY_SEGURANCA.md`.
+- Banco real só no domínio oficial (`PRODUCAO_HOSTS`); fora dele, na dúvida, demo. **No domínio oficial nunca há demo**: falha → tela de indisponível.
+- Publicação em etapas: `docs/RELEASE_001.md`. Em falha, não voltar para permissões vulneráveis sem decisão da dona.
 - Integrações externas: ver `docs/INTEGRATIONS.md` (só leitura, consentimento, tokens só no servidor, sem senha bancária, sem scraping). **Nenhuma está implementada.**
 
 ## Fluxo de trabalho

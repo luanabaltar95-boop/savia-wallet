@@ -22,10 +22,16 @@ export type Deps = {
 export type Pedido = { acao?: string; login?: string; senha?: string; usuario?: string; redirectTo?: string };
 export type Resposta = { status: number; body: Record<string, unknown> };
 
-// Falhas permitidas em 15 min: por @/e-mail e por IP
-export const LIMITES: Record<string, { id?: number; ip: number }> = {
-  entrar: { id: 5, ip: 30 },
-  recuperar: { id: 3, ip: 10 },
+// Falhas permitidas em 15 min. Três chaves:
+//   idIp  = esta conta + este IP  → para quem tenta senhas de um lugar só
+//   ip    = este IP (qualquer conta) → para robôs que testam várias contas
+//   id    = esta conta (qualquer IP) → teto alto contra ataque espalhado
+// Assim, um terceiro que erra a minha senha do IP dele NÃO me bloqueia
+// (meu IP tem a minha própria chave idIp); só um ataque com muitos IPs
+// chega ao teto da conta (e mesmo assim só por 15 min).
+export const LIMITES: Record<string, { idIp?: number; id?: number; ip: number }> = {
+  entrar: { idIp: 5, id: 50, ip: 30 },
+  recuperar: { idIp: 3, id: 10, ip: 10 },
   disponivel: { ip: 40 },
 };
 export const TEMPO_MINIMO_MS = 700;
@@ -40,8 +46,9 @@ export const MSG = {
 const ehEmail = (t: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
 const USUARIO = /^[a-z0-9._]{3,30}$/;
 
+// Normaliza: forma Unicode padrão, sem espaços/caracteres invisíveis, minúsculas.
 export function normalizar(login: string) {
-  const t = String(login || "").trim().toLowerCase();
+  const t = String(login || "").normalize("NFKC").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "").toLowerCase();
   if (ehEmail(t)) return { tipo: "email" as const, valor: t };
   return { tipo: "usuario" as const, valor: t.replace(/^@+/, "") };
 }
@@ -75,9 +82,10 @@ export async function tratar(p: Pedido, ip: string, d: Deps): Promise<Resposta> 
 
   const n = normalizar(login);
   const idHash = "id:" + (await d.hash("id|" + n.valor));
-  const chaves = [idHash, ipHash];
+  const idIpHash = "ii:" + (await d.hash("ii|" + n.valor + "|" + (ip || "?")));
+  const chaves = [idIpHash, ipHash, idHash];
   const lim = LIMITES[acao];
-  if (!(await d.rpc("wallet_login_permitido", { p_chaves: chaves, p_acao: acao, p_limites: [lim.id, lim.ip] }))) {
+  if (!(await d.rpc("wallet_login_permitido", { p_chaves: chaves, p_acao: acao, p_limites: [lim.idIp, lim.ip, lim.id] }))) {
     d.log({ evento: "limite", acao, chave: idHash.slice(3, 11) });
     return fim({ status: 429, body: { erro: acao === "recuperar" ? MSG.muitas : MSG.muitas } });
   }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Release 001 — correções finais antes da publicação (não publicado)
+- Domínio oficial: falha de configuração → tela "temporariamente indisponível" com "Tentar de novo"; nunca demonstração; nada apagado.
+- Login: transição por `LOGIN_TRANSICAO` (só 404 usa o antigo; falha da função nunca); limites com três chaves (evita bloqueio malicioso); normalização NFKC; CORS recusa outras origens.
+- 0009: verificações `supabase/verificacao/0009_antes.sql` e `0009_depois.sql`; recuperação sem voltar a políticas vulneráveis.
+- Testes: sessões (expiração, renovação, logout, revogação, recuperação completa), produção indisponível, transição na interface; pilha local com as permissões padrão do Supabase.
+- `docs/RELEASE_001.md`: etapas A–K com objetivo, instruções, esperado, validação, interrupção e recuperação.
+
 ## Finalização da Product Foundation (branch `evolucao-001`)
 - Domínio oficial `savia-wallet.vercel.app` em `PRODUCAO_HOSTS`; banco real só nesse domínio (ADR-013); 14 testes de ambiente.
 - Login seguro (opção B): Edge Function `entrar`, migrações `0010` (aditiva) e `0011` (fecha consultas públicas), rollbacks, privacidade do @ em Conexões, cadastro sem revelar e-mail existente.

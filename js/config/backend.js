@@ -4,3 +4,9 @@ export const SUPABASE_ANON_KEY = "sb_publishable_oFpmOcH5DwPCR-Jhm7mN2g_rhEg6-UO
 // Domínio(s) oficial(is) de produção: o banco real só é usado aqui.
 // Domínio novo (ex.: próprio)? Acrescente aqui antes de apontar o DNS.
 export const PRODUCAO_HOSTS = ["savia-wallet.vercel.app"];
+
+// Transição do login (Release 001). true SÓ até a migração 0011:
+// se a Edge Function "entrar" ainda não existir (404), usa o login antigo.
+// Etapa J da release: passar para false e remover o caminho antigo.
+// Falha da função (rede, 5xx) NUNCA usa o login antigo.
+export const LOGIN_TRANSICAO = true;

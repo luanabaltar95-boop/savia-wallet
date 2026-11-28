@@ -55,12 +55,32 @@ Deno.test("tempo mínimo igual em sucesso e falha", async () => {
   if (!f.esperas.every((ms) => ms >= TEMPO_MINIMO_MS)) throw new Error("esperas " + f.esperas);
 });
 
-Deno.test("limite: 5 falhas por @ bloqueiam, inclusive com a senha certa; @ inexistente bloqueia igual", async () => {
+Deno.test("limite: 5 falhas no mesmo @ e IP bloqueiam esse IP, inclusive com a senha certa; @ inexistente igual", async () => {
   const f = fake();
-  for (let i = 0; i < 5; i++) await tratar({ acao: "entrar", login: "@ana", senha: "errada" }, "3.3.3." + i, f.d);
-  igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "3.3.3.9", f.d)).status, 429);
-  for (let i = 0; i < 5; i++) await tratar({ acao: "entrar", login: "@ninguem", senha: "errada" }, "4.4.4." + i, f.d);
-  igual((await tratar({ acao: "entrar", login: "@ninguem", senha: "x" }, "4.4.4.9", f.d)).status, 429, "mesmo comportamento");
+  for (let i = 0; i < 5; i++) await tratar({ acao: "entrar", login: "@ana", senha: "errada" }, "3.3.3.3", f.d);
+  igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "3.3.3.3", f.d)).status, 429);
+  for (let i = 0; i < 5; i++) await tratar({ acao: "entrar", login: "@ninguem", senha: "errada" }, "4.4.4.4", f.d);
+  igual((await tratar({ acao: "entrar", login: "@ninguem", senha: "x" }, "4.4.4.4", f.d)).status, 429, "mesmo comportamento");
+});
+
+Deno.test("bloqueio malicioso: um terceiro errando a minha senha não me impede de entrar do meu IP", async () => {
+  const f = fake();
+  for (let i = 0; i < 20; i++) await tratar({ acao: "entrar", login: "@ana", senha: "chute" + i }, "6.6.6.6", f.d);
+  igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "6.6.6.6", f.d)).status, 429, "o atacante fica bloqueado");
+  igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "1.2.3.4", f.d)).status, 200, "eu entro do meu IP");
+});
+
+Deno.test("ataque espalhado (muitos IPs) chega ao teto da conta: 50 falhas em 15 min", async () => {
+  const f = fake();
+  for (let i = 0; i < 50; i++) await tratar({ acao: "entrar", login: "@ana", senha: "x" }, "10.0." + Math.floor(i / 4) + "." + i, f.d);
+  igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "1.2.3.4", f.d)).status, 429);
+});
+
+Deno.test("normalização: maiúsculas, espaços, @ e caracteres invisíveis", async () => {
+  const f = fake();
+  igual((await tratar({ acao: "entrar", login: "  @ANA\u200b ", senha: "certa123" }, "1.1.1.1", f.d)).status, 200);
+  igual((await tratar({ acao: "entrar", login: " Ana@Teste.LOCAL ", senha: "certa123" }, "1.1.1.1", f.d)).status, 200);
+  igual((await tratar({ acao: "entrar", login: "＠ａｎａ", senha: "certa123" }, "1.1.1.1", f.d)).status, 200, "letras de largura total (NFKC)");
 });
 
 Deno.test("limite por IP: 30 falhas com @ diferentes bloqueiam o IP", async () => {
@@ -90,6 +110,7 @@ Deno.test("tentativas guardam só hash (nada em claro)", async () => {
   const f = fake();
   await tratar({ acao: "entrar", login: "@ana", senha: "x" }, "9.9.9.9", f.d);
   if (f.tent.some((t) => t.chave.includes("ana") || t.chave.includes("9.9.9.9"))) throw new Error("chave em claro");
+  igual(new Set(f.tent.map((t) => t.chave.slice(0, 3))).size, 3, "três chaves: conta+IP, IP, conta");
 });
 
 Deno.test("dados inválidos e ação desconhecida", async () => {

@@ -72,6 +72,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origem) });
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors(origem), "Content-Type": "application/json", "Cache-Control": "no-store" } });
   if (req.method !== "POST") return json(405, { erro: "Método não permitido." });
+  // Navegador de outra origem: recusa (CORS só autoriza as origens da Savia)
+  if (origem && !ORIGENS.includes(origem)) return json(403, { erro: "Origem não autorizada." });
   if (!BASE || !ANON || !SERVICO) return json(503, { erro: "Login indisponível agora." });
   let corpo: Record<string, unknown> = {};
   try { corpo = await req.json(); } catch { return json(400, { erro: "Confira os dados e tente de novo." }); }

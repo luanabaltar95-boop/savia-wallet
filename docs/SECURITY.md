@@ -21,7 +21,7 @@ Ambiente de teste: Postgres 16 local + **Supabase Auth oficial** (binário `supa
 | **Anônimo descobre o e-mail de um @ (`wallet_email_do_usuario`)** | **FALHA** | bloqueado (com 0010 + 0011) |
 | Migrações reexecutadas | sem erro | sem erro |
 
-Totais atuais (todas as migrações até 0011): SQL 32 OK; API 11 OK; login de ponta a ponta 32 OK; correção 0009 contra o app publicado 9 OK; interface do login 12 OK.
+Totais atuais (com as permissões padrão do Supabase hospedado simuladas): SQL 32; API 11; login de ponta a ponta 33; sessões 14; correção 0009 × app publicado 9; interface do login 15; lógica da função 13 — todos OK.
 
 ## Correção: `supabase/migrations/0009_seguranca_conexoes.sql`
 Sem mexer em dados; pode rodar mais de uma vez.
@@ -38,6 +38,14 @@ Sem mexer em dados; pode rodar mais de uma vez.
 - **Cadastro:** disponibilidade do @ pela função (com limite); mensagem única quando o e-mail já existe; perfil criado por gatilho junto com o usuário (funciona com "Confirm email").
 - **@ para conexões:** busca só para quem entrou, devolve só `user_id` + `@`; cada pessoa escolhe em Conexões se pode ser encontrada por quem não está conectado (`encontravel`).
 - **Transição segura:** 0010 é aditiva (app publicado continua); 0011 fecha `wallet_email_do_usuario` e `wallet_usuario_livre` depois que o app novo e a função estiverem no ar. Ordem e rollback em `DEPLOY_SEGURANCA.md`.
+
+### Transição e sessões (Release 001)
+- O login antigo só é usado se a função **não existir** (404) **e** `LOGIN_TRANSICAO = true`. Erro da função (5xx) ou rede fora → "Não consegui entrar agora", nunca o caminho antigo. Depois da 0011 o caminho antigo já não funciona; na etapa J ele é apagado do código.
+- **Bloqueio malicioso:** os limites usam três chaves — conta+IP (5), IP (30) e conta (50 em 15 min). Quem erra a minha senha de outro IP não me bloqueia; só um ataque com muitos IPs chega ao teto da conta, por 15 min.
+- **Normalização:** NFKC, sem espaços e caracteres invisíveis, minúsculas (e-mail e @).
+- **CORS:** só `SAVIA_ORIGENS`; navegador de outra origem recebe 403.
+- **Sessões (Auth oficial, testado):** token expira (API e Auth recusam), renovação gera novo acesso, logout encerra, "sair das outras sessões" derruba as demais, recuperação completa (e-mail → link oficial → nova senha; a antiga deixa de valer).
+- **Chaves da função:** só nas variáveis/segredos do Supabase; nunca na resposta nem no log; chave nova (`sb_secret`) vai só no cabeçalho `apikey`.
 
 ### Limitações
 - O cadastro ainda revela se um **@** está em uso (inevitável: o @ é público para conexões) — com limite por IP.

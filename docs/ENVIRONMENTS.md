@@ -17,11 +17,14 @@ O app chama `/api/config` (Vercel Function `api/config.js`), que devolve `VERCEL
 | `preview` com a URL de produção copiada por engano | **demo** (nunca o banco real) |
 | `preview` com banco de teste | preview → banco de teste |
 | `production` fora do domínio oficial | **demo** (estado seguro) |
-| sem resposta, domínio oficial | banco real |
+| domínio oficial com a Vercel dizendo `preview`/`development` | **indisponível** |
+| domínio oficial sem chaves | **indisponível** |
+| domínio oficial e serviço de login fora do ar | **indisponível** (tela "Volto já" + tentar de novo) |
+| sem resposta da Vercel, domínio oficial | banco real (chaves públicas do código) |
 | sem resposta, qualquer outro endereço | **demo** (estado seguro) |
 | `?mock` em produção | ignorado |
 
-Testado em `tests/ambiente.test.mjs` (14 casos). Fora de produção aparece a faixa "Teste · dados fictícios" (com "sem /api" quando a função não respondeu).
+Testado em `tests/ambiente.test.mjs` (17 casos) e `tests/ui/producao_indisponivel.test.py` (22). Fora de produção aparece a faixa "Teste · dados fictícios" (com "sem /api" quando a função não respondeu).
 
 **Domínio oficial:** `https://savia-wallet.vercel.app` (`PRODUCAO_HOSTS` em `js/config/backend.js`). O banco real **só** é usado nesse domínio. Domínio novo (ex.: próprio) → acrescentar na lista antes de apontar o DNS; até lá ele abre em demonstração.
 

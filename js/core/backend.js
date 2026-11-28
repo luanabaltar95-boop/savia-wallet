@@ -6,6 +6,7 @@
 // usa um backend falso no navegador, com perfis fictícios.
 // =========================================================
 import { AMBIENTE, ehDemo } from "../config/ambiente.js";
+import { LOGIN_TRANSICAO } from "../config/backend.js";
 import { perfisDemo, SENHA_DEMO } from "../demo/perfis.js";
 
 const ehEmail = (t) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
@@ -14,8 +15,9 @@ const voltarPara = () => location.origin + location.pathname;
 
 // Login seguro: a Edge Function "entrar" resolve @ → e-mail no servidor e
 // devolve a sessão do Supabase Auth. O e-mail do @ nunca chega ao navegador.
-// Transição: se a função ainda não foi publicada (404), usa o caminho antigo
-// (que a migração 0011 fecha depois que a função estiver no ar).
+// Transição controlada (LOGIN_TRANSICAO): só se a função ainda NÃO existe
+// (404) usa o caminho antigo. Rede fora ou erro da função → "indisponível",
+// nunca o caminho antigo. Depois da 0011 a flag vai para false (etapa J).
 async function funcao(corpo) {
   try {
     const r = await fetch(`${AMBIENTE.url}/functions/v1/entrar`, {
@@ -28,7 +30,8 @@ async function funcao(corpo) {
     return { status: r.status, body };
   } catch { return { status: 0, body: {} }; }
 }
-const semFuncao = (r) => r.status === 404 || r.status === 0;
+const semFuncao = (r) => LOGIN_TRANSICAO && r.status === 404;
+const INDISPONIVEL = "Não consegui entrar agora. Tente de novo em alguns minutos.";
 async function emailDoLoginAntigo(c, login) {
   const t = String(login || "").trim();
   if (ehEmail(t)) return t.toLowerCase();
@@ -64,7 +67,8 @@ const real = {
       if (error || !data.user) throw new Error("Não consegui entrar agora. Tente de novo.");
       return { usuario: usuarioDe(data.user), id: data.user.id };
     }
-    if (!semFuncao(r)) throw new Error(r.body.erro || "Usuário ou senha incorretos.");
+    if (r.status === 401 || r.status === 429 || r.status === 400) throw new Error(r.body.erro || "Usuário ou senha incorretos.");
+    if (!semFuncao(r)) throw new Error(INDISPONIVEL);
     // Caminho antigo (só enquanto a função não estiver publicada)
     const email = await emailDoLoginAntigo(c, login);
     if (!email) throw new Error("Usuário ou senha incorretos.");
@@ -79,7 +83,7 @@ const real = {
     if (r.status === 200) livre = r.body.livre;
     else if (r.status === 429) throw new Error(r.body.erro || "Muitas tentativas. Espere alguns minutos.");
     else if (semFuncao(r)) { const x = await c.rpc("wallet_usuario_livre", { p_usuario: usuario }); if (x.error) throw new Error("Não consegui verificar o usuário agora."); livre = x.data; }
-    else throw new Error("Não consegui verificar o usuário agora.");
+    else throw new Error("Não consegui verificar o usuário agora. Tente de novo em alguns minutos.");
     if (!livre) throw new Error("Esse usuário já existe.");
     const { data, error } = await c.auth.signUp({ email, password: senha, options: { data: { usuario }, emailRedirectTo: voltarPara() } });
     // Mensagem única: não confirma se o e-mail já tem conta
@@ -96,7 +100,8 @@ const real = {
   async esqueci(login) {
     const r = await funcao({ acao: "recuperar", login, redirectTo: voltarPara() });
     if (r.status === 429) throw new Error(r.body.erro);
-    if (!semFuncao(r)) return;
+    if (r.status === 200) return;
+    if (!semFuncao(r)) throw new Error(INDISPONIVEL);
     const c = await cliente();
     const email = await emailDoLoginAntigo(c, login);
     if (email) await c.auth.resetPasswordForEmail(email, { redirectTo: voltarPara() });

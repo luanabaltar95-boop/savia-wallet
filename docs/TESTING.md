@@ -3,7 +3,7 @@
 ## 1. Regras (Node 18+, sem instalar nada)
 ```
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
-node tests/ambiente.test.mjs   # matriz de ambientes (14 casos)
+node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
 ```
 
 ## 2. App no navegador (modo demonstração)
@@ -31,18 +31,30 @@ Gera tokens de A, B e anônimo e tenta ler, alterar, excluir e criar dados do ou
 Binários em uma pasta (`FERR`): `auth` (github.com/supabase/auth/releases, com a pasta `migrations/`), `postgrest`, `deno`. Caixa de e-mail falsa: `pip install aiosmtpd`.
 ```
 python3 tests/e2e/smtp.py &                                        # e-mails de recuperação
-PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.test.py          # 32 verificações
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.test.py          # 33 verificações
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/sessoes.test.py       # 14 (token de 5 s)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/correcao_0009.test.py # 0009 × app publicado
-deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (10)
+deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (13)
 ```
 `tests/e2e/subir.sh [0009|0010|0011]` sobe a pilha até a migração escolhida.
 
 ## 6. Interface do login (navegador)
 ```
 npm install @supabase/supabase-js@2 && (cat node_modules/@supabase/supabase-js/dist/umd/supabase.js; echo ";window.supabase = supabase;") > /tmp/sbjs/umd-global.js
-PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/ui_auth.test.py      # 12 verificações
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/ui_auth.test.py      # 15 verificações
 ```
 Sobe a pilha, um gateway que imita o endereço único do Supabase (`tests/e2e/gateway.py`) e abre o app no Chrome.
 
 ## 7. Supabase local completo
 Ver `docs/ENVIRONMENTS.md` → "Supabase local".
+
+## 8. Produção indisponível (nunca demo no domínio oficial)
+```
+python3 -m http.server 8765 &
+python3 tests/ui/producao_indisponivel.test.py   # 22 verificações
+```
+
+## 9. Verificações de permissões (rodar também em produção, só leitura)
+`supabase/verificacao/0009_antes.sql` e `0009_depois.sql` — cada linha diz `ok = true/false`.
+
+A pilha local simula as permissões padrão do Supabase hospedado (tudo novo no `public` nasce liberado para `anon`/`authenticated`; quem protege são a RLS e os revokes).

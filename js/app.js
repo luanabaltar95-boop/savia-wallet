@@ -24,6 +24,7 @@ import { renderNav, PAGINAS } from "./components/nav.js";
 import { paginaLiberada } from "./core/modulos.js";
 import { renderComecar, precisaComecar } from "./pages/comecar.js";
 import { AMBIENTE } from "./config/ambiente.js";
+import { renderIndisponivel } from "./pages/indisponivel.js";
 
 // Usuário logado (Supabase) e a carteira dele — preenchidos em iniciar()
 let ultimo = "";
@@ -38,7 +39,7 @@ ctx.persist = () => {
 
 const main = document.getElementById("main");
 // Fora da produção, uma faixa deixa claro que os dados são de teste
-if (AMBIENTE.nome !== "production") {
+if (AMBIENTE.nome !== "production" && AMBIENTE.nome !== "indisponivel") {
   const f = document.createElement("div");
   f.className = "faixa-ambiente";
   f.textContent = AMBIENTE.nome === "demo" ? `Teste · dados fictícios${AMBIENTE.semApi ? " · sem /api" : ""}` : "Preview · banco de teste";
@@ -57,6 +58,8 @@ function current() {
 }
 
 function render(opts = {}) {
+  // Produção sem configuração ou sem serviço: tela segura, sem operações
+  if (AMBIENTE.nome === "indisponivel" || ctx.indisponivel) return renderIndisponivel(main, nav);
   // Cadeado: carregando a conta → espera; sem usuário → criar; sem sessão → entrar
   if (ctx.recuperar) { nav.hidden = true; return renderNovaSenha(main, ctx); }
   if (!ctx.usuario) {
@@ -132,4 +135,4 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ctx.menuAberto) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); } });
 render();
-iniciar(ctx);
+if (AMBIENTE.nome !== "indisponivel") iniciar(ctx);
