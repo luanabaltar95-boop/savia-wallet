@@ -10,7 +10,7 @@
 | Versão publicada hoje | `main` (antes da release) |
 | Commit da release | preencher no merge (etapa G) |
 | Domínio oficial | https://savia-wallet.vercel.app |
-| Preview da branch | https://savia-wallet-git-evolucao-001-the-pickle-open-edition-01.vercel.app *(padrão da Vercel; confirmar na etapa B)* |
+| Preview da branch | https://savia-wallet-git-evolucao-001-the-pickle-open-edition-01.vercel.app — existe e está protegido pela Vercel (pede login na Vercel antes de abrir; só a dona vê). Conferir a faixa na etapa B. |
 
 ## Status das etapas
 | Etapa | Status | Data | Observações |
@@ -149,7 +149,7 @@ Nenhum teste toca o banco de produção: tudo roda em Postgres local, Auth local
 - Diferença de tempo residual (~20 ms) entre conta existente e inexistente no login.
 - Cadastro revela @ em uso (inevitável) e, sem "Confirm email", e-mail em uso.
 - Limites do Auth hospedado com logins passando pela função: verificar na etapa F.
-- Link exato do preview: confirmar na etapa B.
+- Preview protegido por login da Vercel (Deployment Protection): bom para privacidade; a faixa "Teste · dados fictícios" é conferida na etapa B, já logada na Vercel.
 
 ## Pendências
 - `supabase/verificacao/0010_depois.sql` e `0011_depois.sql` (preparar antes de C e I).
