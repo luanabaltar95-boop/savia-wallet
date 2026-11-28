@@ -68,3 +68,13 @@ Cada objetivo declara o que precisa (`pagamento`, `bancos`, `contas`, `dividas`,
 
 ## Origem dos números
 `confirmado` (dado conferido/marcado) · `projeção` (plano e ritmo) · `estimativa` (valor sugerido pelo app) · `falta dado`.
+
+## Integrações externas (regras para quando existirem)
+- Integração alimenta a **mesma entidade** (um cartão é um registro só); não cria cópia por módulo.
+- Somente leitura no início; nada de pagamento ou transferência pela Savia.
+- Todo dado sincronizado tem origem e data; divergência com o que a pessoa digitou vira **reconciliação**, não sobrescrita.
+- Sem consentimento válido não há sincronização; revogar para na hora.
+- Nunca guardar ou pedir senha bancária; nunca usar scraping de área logada.
+- **Crédito:** cada score com país, bureau, modelo, escala e data; nunca misturar séries; nunca inventar score nem prometer aumento; o que a Savia calcula (ex.: utilização = saldo ÷ limite) aparece como "calculado pela Savia".
+- **Pontos e milhas:** unidade própria; nunca somados a saldo, dinheiro disponível ou patrimônio; valor em dinheiro só como estimativa com fonte e data.
+- Central de integrações mostra só o que está implementado e validado.

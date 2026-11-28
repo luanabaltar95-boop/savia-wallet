@@ -16,5 +16,14 @@ sair das dívidas · organizar as finanças · economizar · reserva de emergên
 4. **Honesta com os números.** Todo valor diz se é confirmado, projeção, estimativa ou se falta dado. Sem dado, o app diz o que falta.
 5. **Leve.** Mobile primeiro, poucas telas, configuração aos poucos.
 
+## Mercados
+Estados Unidos e Brasil primeiro, com a arquitetura aberta a outros países. Uma pessoa pode ter contas, cartões e compromissos em mais de um país ao mesmo tempo; país, moeda e idioma são dados, nunca regras fixas.
+
+## Evoluções futuras (Integration Hub)
+Ver `INTEGRATIONS.md`. Todas alimentam as mesmas entidades que a pessoa já cadastra (um cartão é um registro só):
+- **Banking & Open Finance:** contas, cartões, saldos e transações por APIs oficiais/provedores autorizados (EUA e Open Finance Brasil), só leitura no início.
+- **Credit Health:** saúde de crédito por país e bureau, sem misturar escalas e sem inventar score; objetivos como reduzir utilização e regularizar atrasos.
+- **Travel & Rewards:** pontos e milhas com unidade própria, expirações, benefícios de cartão e viagens — nunca somados ao dinheiro.
+
 ## Fora do escopo agora
-Conexão automática com bancos; IA calculando valores (a IA pode explicar, nunca inventar números).
+Integrações reais com bancos, bureaus ou programas (só arquitetura); IA calculando valores (a IA pode explicar, nunca inventar números).

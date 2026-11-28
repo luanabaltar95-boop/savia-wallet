@@ -40,6 +40,17 @@ Escolha em Ajustes; cada uma = ordem das categorias + destino do livre (`js/goal
 | Nomes internos | id `citibank` da conta principal, `lyft` no Extra Money | ids neutros com migração |
 | Jornada de dívidas | etapas fixas por tipo (atrasados → futuras → em dia → cartões → parcelas → outras) | ordem pela estratégia escolhida |
 
+## Integration Hub (evoluções futuras — ver `INTEGRATIONS.md`)
+| Fase | Entrega |
+|---|---|
+| I1 | Core pronto: conta e cartão com país, moeda e instituição; bloco `origem`; cadastro manual de score e de programas de pontos |
+| I2 | Tabelas de integração com RLS e testes; central de integrações em Ajustes (só o que existir) |
+| I3 | Avaliação de provedores EUA/Brasil em sandbox; decisão documentada (cobertura, custo, consentimento, segurança, regulação) |
+| I4 | **Banking & Open Finance:** piloto só leitura de contas e cartões em um país |
+| I5 | **Credit Health:** onde houver acesso oficial; senão manual/importação de relatório |
+| I6 | **Travel & Rewards:** programas de pontos e benefícios onde houver acesso oficial; senão manual |
+Nenhum fornecedor escolhido; nada contratado.
+
 ## Próximo
 1. **Futuras automáticas:** distribuir o valor pelas semanas até a data conforme a folga de cada semana; avisar quanto falta e sugerir extra.
 2. **Carteira familiar:** tabela `wallet_workspaces` + `wallet_membros (papel: dono|editor|leitor)`; objetivos com `workspace_id`; RLS por membro.

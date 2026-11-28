@@ -1,5 +1,10 @@
 # Changelog
 
+## Evolução 001.1 — 5.7 Integration Hub (só documentação)
+- Novo `docs/INTEGRATIONS.md`: mercados (EUA e Brasil), categorias, camada de provedores, entidades compartilhadas, Banking & Open Finance, Credit Health, Travel & Rewards, segurança, central em Ajustes, encaixe na arquitetura e fases.
+- Atualizados PRODUCT_VISION, ARCHITECTURE (ADR-011), DATA_MODEL, BUSINESS_RULES, ROADMAP; novo `CLAUDE.md` na raiz.
+- Nenhum código, fornecedor, credencial ou infraestrutura alterados.
+
 ## Evolução 001.1 — parte 2 (branch `evolucao-001`)
 - Ambientes: `?mock` ignorado em produção; sem resposta de `/api` → demo (exceto `PRODUCAO_HOSTS`); preview com URL de produção → demo; "restaurar dados de teste"; perfis `@dani` (renda variável) e `@eva` (objetivo concluído).
 - Segurança: `tests/rls` (SQL + API). Encontradas 3 falhas de isolamento em conexões/compartilhados/funções → `0009_seguranca_conexoes.sql` (não aplicada em produção). Pendente: e-mail exposto no login por @.

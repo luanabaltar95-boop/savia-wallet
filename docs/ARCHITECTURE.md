@@ -45,6 +45,11 @@ Nada do Goal Engine é gravado além da definição do objetivo e do histórico 
 - `goals/recomendacoes.js` → `engine.js`, `caixa.js`, `plan.js`.
 - `core/objetivo.js` é só compatibilidade (primeiro objetivo em dinheiro).
 
+## Integration Hub (futuro — só arquitetura)
+Camada no **servidor** (funções do Supabase + tabelas com RLS) entre provedores externos e o Financial Core:
+`Provedor → Conector (tokens só no servidor) → Normalizador da categoria → Reconciliação → entidades do Core (com origem) → Goal Engine/Plano/Home`.
+Camada comum: provedores, conexões, consentimentos, contas externas (id externo ↔ id interno), execuções de sincronização, reconciliações, log de eventos. Cada categoria (bancos, cartões, investimentos, crédito, pontos, benefícios) tem modelo e regras próprios. Detalhes em `INTEGRATIONS.md`.
+
 ## Segurança e multiusuário
 - Supabase Auth; RLS em todas as tabelas (`user_id = auth.uid()`); conexões e compartilhados só entre as duas pontas.
 - A chave no código é a **publishable/anon** (pública por definição). Chaves secretas e senha do banco nunca entram no repositório.
@@ -62,4 +67,5 @@ Nada do Goal Engine é gravado além da definição do objetivo e do histórico 
 - **ADR-007 — Planejamento unificado (001.1).** Objetivos entram no plano depois das obrigações (camada 3,5), em ordem de prioridade; não existe plano por objetivo. `goals/recursos.js` só lê esse plano.
 - **ADR-009 — Trajetória como componente (001.1).** `components/scene.js` só recebe progresso e etapas `{ok, quando, frac}`; nenhuma regra financeira. Estados: alcançada, atual, futura, sem previsão.
 - **ADR-010 — Segurança testada com evidência (001.1).** `tests/rls` roda as migrações num Postgres com a estrutura do Supabase e testa A×B×C por SQL e pela API (PostgREST). Ver `SECURITY.md`.
+- **ADR-011 — Integrações alimentam entidades, não módulos (Integration Hub).** Tokens e sincronização só no servidor; somente leitura; cada dado com origem; reconciliação em vez de sobrescrever o que a pessoa digitou; nada de scraping nem senha bancária. Pontos e scores ficam fora do dinheiro. Só documentado; nada implementado.
 - **ADR-008 — Ambientes por variável (001.1).** `/api/config` (Vercel Function) informa o ambiente; preview sem banco de teste roda em demo com dados fictícios. Ver `ENVIRONMENTS.md`.

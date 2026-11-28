@@ -30,3 +30,46 @@ Valor atual, progresso, etapas calculadas, previsão e o que falta **não são g
 
 ## Migração
 Carteira sem `config.objetivos`: dívidas cadastradas → objetivo `dividas` (principal); `config.objetivo` com valor/nome ou `colchaoSemanal > 0` → objetivo `reserva`/`compra`. Gravado na primeira abertura da Home; campos antigos mantidos.
+
+## Futuro: Integration Hub (não implementado)
+Proposta; nomes provisórios. Ver `INTEGRATIONS.md`.
+
+### Bloco de origem (em qualquer entidade do Core)
+```js
+origem: { fonte: "manual" | "importacao" | "integracao", provedor, conexao, idExterno, sincronizadoEm }
+```
+
+### Pré-requisitos nas entidades atuais
+- Conta bancária: + `pais`, `moeda`, `instituicao`.
+- Cartão: + `pais`, `moeda`, `instituicao`, `programa` (id do programa de pontos), `beneficios[]`.
+- Transação como entidade própria (hoje: gastos, pagamentos marcados e extrato importado).
+
+### Tabelas de integração (servidor, RLS por dono/workspace)
+| Tabela | Campos principais |
+|---|---|
+| `int_provedores` (catálogo) | id, nome, categorias[], paises[], capacidades[], tipo_acesso, status_catalogo |
+| `int_instituicoes` (catálogo) | id, nome, pais, tipos (banco, emissor, programa), provedores[] |
+| `int_conexoes` | id, dono/workspace, provedor, status, ultima_sync, proxima_sync, erro, criado_em |
+| `int_consentimentos` | id, conexao, escopos[], finalidade, concedido_em, expira_em, revogado_em |
+| `int_contas_externas` | id, conexao, id_externo, tipo, entidade_interna (tipo + id), vinculado_por |
+| `int_sincronizacoes` | id, conexao, inicio, fim, resultado, novos, alterados, ignorados, erros |
+| `int_reconciliacoes` | id, conexao, entidade, divergencia, decisao, decidido_por, em |
+| `int_eventos` | id, dono, tipo (conectou, consentiu, sincronizou, falhou, revogou), em — sem dados sensíveis |
+| segredos | tokens criptografados, acessíveis só às funções do servidor |
+
+### Saúde de crédito
+```js
+relatorioCredito: { id, pais, provedor, modelo, escala: { min, max }, score, data, origem,
+  utilizacao, pagamentosEmDia, atrasos, cobrancas, consultas, idadeHistoricoMeses, alertas[] }
+// série = mesmo pais + provedor + modelo. Nunca combinar séries.
+```
+
+### Pontos e milhas
+```js
+programa: { id, nome, pais, unidade, saldo, nivel, atualizadoEm, origem,
+  expiracoes: [{ quantidade, data }], movimentos: [{ tipo, quantidade, data }],
+  transferencias: [{ destino, proporcao, taxa, condicoes }],
+  avaliacao: { valorPorMil, moeda, fonte, data, tipo: "estimativa" } }
+beneficio: { id, cartao, tipo, valor, periodo, usado }
+```
+`saldo` de programa nunca entra em bancos, recursos do período ou patrimônio.
