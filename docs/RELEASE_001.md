@@ -8,7 +8,8 @@
 | Branch da release | `evolucao-001` |
 | Correção isolada | `seguranca-0009` (só SQL + verificações + guia) |
 | Versão publicada hoje | `main` (antes da release) |
-| Commit da release | preencher no merge (etapa G) |
+| Commit da release | preencher no merge (etapa G). Último commit com código: `c252bf0`; os seguintes mudam só `docs/`. |
+| Pull Request | #2 `evolucao-001` → `main`: https://github.com/luanabaltar95-boop/savia-wallet/pull/2 |
 | Domínio oficial | https://savia-wallet.vercel.app |
 | Preview da branch | https://savia-wallet-git-evolucao-001-the-pickle-open-edition-01.vercel.app — existe e está protegido pela Vercel (pede login na Vercel antes de abrir; só a dona vê). Conferir a faixa na etapa B. |
 
@@ -20,8 +21,8 @@
 | C. Migração 0010 | ✅ concluída | 2026-11-28 | Aplicada e validada pela proprietária (`0010_depois.sql`: 22/22 `ok`). |
 | D. Edge Function `entrar` | ✅ concluída | 2026-11-28 | Publicada; `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados; Verify JWT desligado. |
 | E. Auth e confirmação de e-mail | 🔄 em andamento | 2026-11-28 | SMTP pelo Resend (domínio `gosavia.com` verificado, remetente "Savia Wallet"), entrega de convite confirmada. **Falha no aceite do convite** identificada e corrigida na branch (ver E.2); falta publicar o app (etapa G) e, opcionalmente, trocar os modelos de e-mail. |
-| F. Testes reais da função | ⏳ pronta para você rodar | 2026-11-28 | Roteiro `tests/producao/testar_entrar.sh` (credenciais digitadas localmente, nada no histórico). Testado contra a pilha local (13 ✅; a origem foi conferida direto na função). |
-| G. Aprovação e merge da `evolucao-001` | ⏸ aguardando F | | Validação pré-merge feita (seção abaixo): 3 problemas de integridade encontrados e corrigidos na branch. |
+| F. Testes reais da função | ✅ concluída | 2026-11-28 | Função atualizada com o código do `c252bf0` e testada no Supabase hospedado: **14/14, zero alertas**. Logs conferidos pela proprietária, sem dados sensíveis. |
+| G. Aprovação e merge da `evolucao-001` | ⏳ preparada, aguardando o GO da proprietária | 2026-11-28 | PR #2 sem conflitos; regressão final, rollback e demonstração no celular ok. Faltam: preview validado por você, variáveis da Vercel, backup de hoje, aparelhos sincronizados (ver checklist GO/NO-GO). |
 | H. Validação no domínio oficial | ⏸ | | |
 | I. Migração 0011 | ⏸ | | |
 | J. Desativar o login antigo | ⏸ | | |
@@ -169,11 +170,97 @@ Depois: Edge Functions → `entrar` → **Logs**. Só podem aparecer linhas como
 **Esperado:** todas as linhas ✅.
 **Se o passo 1 der 401 com os cabeçalhos do app e 200 só com `apikey`:** o projeto usa chave nova e o app precisa mudar o cabeçalho antes do merge. Me avise.
 **Se o IP inventado escapar no passo 6:** publique a função da branch (abaixo, passo 1 da sequência) e repita o passo 6 depois de 15 min.
+
+**Resultado real (2026-11-28, Supabase hospedado):** a função `entrar` foi atualizada com o código do commit `c252bf0` e o script deu **14/14, zero alertas**:
+- **Chaves e Secrets:** os Secrets funcionam e a nova chave publishable é compatível.
+- **Login:** por @ e por e-mail funcionando; as sessões de teste foram encerradas.
+- **Origem:** origens não autorizadas são recusadas; CORS validado.
+- **Respostas genéricas:** credenciais inválidas recebem resposta genérica; a recuperação de senha também responde de forma genérica.
+- **Limite de tentativas:** 5 por conta e IP em 15 min, com HTTP 429; falsificar o `X-Forwarded-For` **não** contorna o bloqueio.
+- **Logs:** conferidos pela proprietária, sem informação sensível.
+- **E-mails:** SMTP (Resend) funcionando; confirmação de cadastro recebida e conta de teste criada.
+
+## Preparação da etapa G (2026-11-28)
+| # | Verificação | Resultado |
+|---|---|---|
+| 2 | `evolucao-001` sincronizada com o GitHub | ✅ local = `origin/evolucao-001`, sem nada pendente. Último código: `c252bf0`; os commits depois dele mudam só `docs/`. |
+| 3 | Pull Request #2 | ✅ aberto, não é rascunho, `evolucao-001` → `main`, "mergeable: clean". |
+| 4 | Conflitos com a `main` | ✅ nenhum: a `main` (`ca59997`) já está inteira dentro da branch (0 commits atrás). |
+| 5 | Preview da Vercel × commit | ✅ status "Vercel: Deployment has completed" no próprio `c252bf0` (deploy `D4GbwkuZHXe56219kDSpLtNCnuun`). Cada commit de docs gera um preview novo, com o mesmo código: conferir o check verde no último commit do PR. |
+| 6 | Preview, celular, sem dados reais | ⏳ **falta você abrir o preview** (pede login na Vercel). O mesmo código foi validado aqui em modo demonstração a 320, 375 e 430 px: telas cabem, a faixa aparece e não houve erros (33/33). Por desenho, o preview não usa o banco real: se as variáveis de Preview apontarem para o projeto de produção, o app cai no modo demonstração. |
+| 7 | Regressão final no `c252bf0` | ✅ tudo passou (tabela "Testes realizados"). |
+| 7b | Rollback: versão publicada × carteira gravada pela nova | ✅ 7/7: a `main` abre a conta criada pela nova, mostra os dados e grava sem apagar os objetivos novos; a nova volta a ler tudo. Mesmo aparelho, mesma cópia local. |
+| 8 | Backup do banco de produção | ⏳ **falta você fazer hoje** (procedimento abaixo). No plano gratuito do Supabase não há backup automático para restaurar. |
+| 9 | Risco residual dos dados locais | revisado abaixo. Mitigação antes do merge: sincronizar os aparelhos. |
+
+### Backup antes do merge (você faz; nada vai para o Git nem para o chat)
+1. Supabase → **Database → Backups**. Se houver backup diário de hoje (planos pagos), anote a data e a hora. Se não houver (plano gratuito), siga o passo 2.
+2. **SQL Editor**, uma consulta por vez, **Download → CSV**. Guarde numa pasta sua, fora do repositório, com o nome `PRIVADO-backup-2026-11-28-<tabela>.csv`:
+   - `select * from public.wallet_carteiras;`
+   - `select * from public.wallet_perfis;`
+   - `select * from public.wallet_conexoes;`
+   - `select * from public.wallet_compartilhados;`
+   - `select * from public.wallet_importacoes;`
+3. Conferência só com números (pode me mandar o resultado):
+```sql
+select 'carteiras' as tabela, count(*) as linhas, max(updated_at)::text as ultima from public.wallet_carteiras
+union all select 'perfis', count(*), null from public.wallet_perfis
+union all select 'conexoes', count(*), null from public.wallet_conexoes
+union all select 'compartilhados', count(*), null from public.wallet_compartilhados
+union all select 'importacoes', count(*), null from public.wallet_importacoes;
+```
+4. Opcional e mais completo: `supabase db dump` no seu computador. A senha do banco é digitada só ali, nunca no chat.
+
+### Risco residual: cópia local antiga e dados mais novos em outro aparelho
+- **Quando a importação acontece:** só no aparelho que tem a cópia antiga, e só se as três provas valerem: a chave é da conta; há registros em comum com a carteira do banco; e a cópia é **mais nova** que a do banco, pelo relógio do aparelho.
+- **Risco 1, sobrescrita:** a carteira é gravada inteira (vence a mais nova). Exemplo:
+  - o aparelho A ficou com mudanças sem sincronizar;
+  - depois você usou o aparelho B, mas a última mudança feita no A é mais recente que a do B;
+  - ao abrir a versão nova no A, a cópia do A substitui a do banco, e as mudanças feitas no B depois da última sincronização do A somem do banco.
+
+  A versão publicada hoje faria exatamente o mesmo ao abrir no A. A nova acrescenta um backup da versão substituída, mas **só no aparelho A**.
+- **Risco 2, relógio adiantado:** num aparelho com o relógio adiantado, a cópia parece mais nova. A versão publicada tem o mesmo comportamento.
+- **Risco 3, cópia de outra pessoa:** exigiria a mesma chave e 2 registros pessoais em comum. É desprezível.
+- **Mitigação antes do merge:** em **cada aparelho** onde você usou o app, abrir a versão publicada hoje, com internet, esperar ficar "Salvo" e só então fechar. Assim nenhuma cópia antiga fica mais nova que o banco e a importação não acontece. Se, mesmo assim, aparecer "Recuperei alterações deste aparelho…", não edite nada, confira e me avise: o backup local permite voltar.
+- **Contas de outras pessoas:** ficam protegidas pelas três provas; o risco 1 vale para elas igual a hoje.
+
+### Rollback
+| O que | Como | Efeito nos dados |
+|---|---|---|
+| App | Vercel → Deployments → deploy de produção anterior ao merge (anotar a URL antes) → ⋯ → **Promote to Production** (Instant Rollback) | Nenhum. A versão publicada lê e grava as carteiras gravadas pela nova (testado, 7/7). Os objetivos novos ficam guardados para quando a nova voltar. |
+| Código no Git | se o rollback precisar durar: PR "Revert" do merge no GitHub (sem reescrever a `main`) | Nenhum |
+| Função `entrar` | publicar de novo a versão anterior | Nenhum. Só se a função falhar. |
+| Banco | **nada a desfazer**: este merge não tem migração. A 0009 e a 0010 são compatíveis com as duas versões. A 0011 **não** foi aplicada. | — |
+| Dados (último recurso) | restaurar a partir do backup do passo 8, uma carteira por vez, com um roteiro que eu preparo na hora | Só a carteira restaurada |
+
+**Quando voltar:**
+- aparece o login comum depois de aceitar um convite;
+- aparece a tela de indisponível ou a faixa de teste no domínio oficial;
+- aparecem dados de outra conta;
+- dá erro ao abrir a carteira principal.
+
+### Checklist GO / NO-GO
+Todos os itens precisam estar ✅ para GO. Um único ❌ significa NO-GO.
+| # | Item | Status |
+|---|---|---|
+| 1 | Etapas A–D concluídas e F com 14/14 | ✅ |
+| 2 | `evolucao-001` igual no GitHub; último código `c252bf0`, depois só docs | ✅ |
+| 3 | PR #2 aberto, "clean", 0 commits atrás da `main` | ✅ |
+| 4 | Check da Vercel verde no **último** commit do PR | ✅ no `c252bf0`; conferir no último commit de docs |
+| 5 | Regressão final e rollback | ✅ |
+| 6 | Preview aberto por você: faixa "Teste · dados fictícios", entrar como `@ana`/`demo1234`, Home e Ajustes no celular sem rolagem lateral | ⏳ você |
+| 7 | Variáveis da Vercel: em **Production**, `SUPABASE_URL`/`SUPABASE_ANON_KEY` ausentes ou exatamente as do projeto real; em **Preview**, ausentes ou de um projeto de teste | ⏳ você (só olhar) |
+| 8 | Backup de hoje feito e contagens anotadas | ⏳ você |
+| 9 | Aparelhos sincronizados na versão publicada (mitigação do risco residual) | ⏳ você |
+| 10 | Conta de teste pronta e janela anônima para o teste pós-merge | ✅ (F) |
+| 11 | URL do deploy de produção atual anotada (para o rollback) | ⏳ você |
+| 12 | Nada fora do escopo: sem 0011, login antigo mantido (`LOGIN_TRANSICAO = true`), modelos de e-mail padrão, sem Financial Core | ✅ |
+
 **Interromper se:** qualquer diferença entre os erros, e-mail aparecendo em resposta/log, ou erro 5xx.
 **Recuperação:** corrigir a função; o app publicado não é afetado.
 
 ## Sequência de publicação (depois de F aprovada)
-1. **Função `entrar` (recomendado, mesmo se F passar).** Edge Functions → `entrar` → atualizar `index.ts` e `logica.ts` com os da `evolucao-001`. Verify JWT continua **desligado**; os Secrets não mudam. A versão nova usa `CF-Connecting-IP` e só aceita destinos de `SAVIA_ORIGENS`, e é compatível com o app publicado. Depois, rodar o script de novo (pode responder N ao passo 6).
+1. ✅ 2026-11-28 · **Função `entrar` (recomendado, mesmo se F passar).** Edge Functions → `entrar` → atualizar `index.ts` e `logica.ts` com os da `evolucao-001`. Verify JWT continua **desligado**; os Secrets não mudam. A versão nova usa `CF-Connecting-IP` e só aceita destinos de `SAVIA_ORIGENS`, e é compatível com o app publicado. Depois, rodar o script de novo (pode responder N ao passo 6).
 2. **Preview da branch na Vercel:** abrir o último deploy de preview da `evolucao-001`. Deve mostrar a faixa "Teste · dados fictícios", entrar como `@ana` / `demo1234` e não mostrar erros.
 3. **Merge (G), com sua aprovação:** no GitHub, Pull request `evolucao-001` → `main`, revisar e **Merge**. Anotar o commit no Controle.
 4. **Vercel:** esperar o deploy de produção ficar "Ready" (Deployments). Anotar a URL do deploy anterior para o rollback.
@@ -226,11 +313,25 @@ O Site URL precisa ser `https://savia-wallet.vercel.app`, **sem barra no fim**.
 **Interromper se:** algum dado da carteira principal aparecer na conta de teste, a URL guardar token, ou aparecer o login comum depois de aceitar um convite. **Recuperação:** promover o deploy anterior (Sequência, "Voltar atrás").
 
 ## G. Aprovação e merge
-**Objetivo:** publicar o app novo.
-**Instruções:** com sua aprovação, merge da `evolucao-001` na `main`; anotar o commit no Controle.
-**Esperado:** Vercel publica; faixa de teste **não** aparece no domínio oficial.
-**Interromper se:** tela de indisponível no domínio oficial, ou faixa de teste no domínio oficial.
-**Recuperação:** Vercel → Deployments → deploy anterior → **Promote to Production** (volta o app antigo; o banco segue compatível porque a 0011 ainda não foi aplicada).
+**Objetivo:** publicar o app novo. **Só depois do GO** (checklist acima).
+
+**Passos exatos:**
+1. Vercel → Deployments: copiar a URL do deploy **Production** atual (para o rollback).
+2. GitHub → PR #2:
+   - aba **Checks**, ou o ✓ ao lado do último commit: tudo verde;
+   - **Files changed**: só código do `c252bf0` e docs.
+3. **Merge pull request** → **Create a merge commit** → **Confirm merge**. Não apague a branch ainda.
+4. Anotar no Controle o commit do merge (aparece no PR).
+5. Vercel → Deployments: aparece um deploy **Production** novo, do commit do merge. Esperar **Ready** (1–2 min). Se der **Error**, não mexa em nada: a produção continua na versão anterior. Me avise.
+6. **Teste rápido (2 min) em janela anônima:** abrir `https://savia-wallet.vercel.app`.
+   - Deve aparecer o login da Savia, **sem** faixa de teste e sem "indisponível".
+   - DevTools → Console: sem erros vermelhos.
+   - DevTools → Network: `api/config` responde com `"ambiente":"production"`.
+7. **Teste pós-merge** com a conta de teste (seção acima), itens A a L.
+8. Se tudo der ✅: etapa H concluída. Me avise para eu atualizar o CHANGELOG e o RELEASE_001. Os modelos de e-mail só entram depois disso, com sua autorização (passo 7 da sequência).
+
+**Interromper se:** algum item dos passos 5 a 7 falhar.
+**Recuperação:** rollback (tabela acima), promovendo o deploy anotado no passo 1.
 
 ## H. Validação no domínio oficial
 **Objetivo:** usar o login novo de verdade.
@@ -278,6 +379,9 @@ O Site URL precisa ser `https://savia-wallet.vercel.app`, **sem barra no fim**.
 | Leitura dos links e regra de senha (`tests/link.test.mjs`) | 13/13 |
 | Pré-merge: cópia antiga com prova de dono, sem prova, troca de conta, gravação antes da leitura, redirecionamentos, token do histórico (`tests/e2e/dados_locais.test.py`) | 28/28 |
 | Regras da cópia antiga (`tests/legado.test.mjs`) | 10/10 |
+| **Regressão final no `c252bf0` (preparação da G):** unitários 23 + 17 + 13 + 10; função 16; RLS 32 + 11; links 94; dados locais 28; login/sessões/0010/0009/interface 33 + 14 + 22 + 9 + 15 nas duas versões do Auth; indisponível 22; demonstração 9 | ✅ tudo |
+| Demonstração no celular (320/375/430 px: 7 telas, Meu perfil e link) | 33/33 |
+| Rollback: versão publicada (`main`) lê e grava a carteira da nova, no mesmo aparelho | 7/7 |
 | Lógica da função com IP confiável e destino seguro (`logica.test.ts`) | 16/16 |
 | Roteiro da etapa F contra a pilha local (`tests/producao/testar_entrar.sh`) | 13 ✅ + origem conferida direto na função (o gateway local não repassa `Origin`) |
 | Suítes de login acima repetidas com o Auth v2.199 | todas iguais |
@@ -295,6 +399,7 @@ Nenhum teste toca o banco de produção: tudo roda em Postgres local, Auth local
 - Preview protegido por login da Vercel (Deployment Protection): bom para privacidade; a faixa "Teste · dados fictícios" é conferida na etapa B, já logada na Vercel.
 
 ## Pendências
+- GO da etapa G: preview validado, variáveis da Vercel conferidas, backup de hoje, aparelhos sincronizados, URL do deploy atual anotada.
 - Publicar a correção dos links (etapa G) antes de mandar novos convites; depois, opcionalmente, os modelos de `supabase/templates/`.
 - `supabase/verificacao/0011_antes.sql`/`0011_depois.sql` (preparar antes de I).
 - Etapa J (remoção do código antigo) depois da I.
