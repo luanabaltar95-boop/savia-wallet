@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29 — Produção: Release 001 publicada (etapa G)
+- PR #2 (`evolucao-001` → `main`) mergeado no `fcae0a9`, com a autorização da proprietária. Deploy de produção concluído na Vercel.
+- No ar: login pela função `entrar` (login legado mantido até a 0011), links de e-mail (convite, confirmação, recuperação, troca de e-mail), Goal Engine, cópia local pelo id da conta e proteção na troca de conta.
+- Sem migração neste deploy; a 0011 não foi aplicada e os modelos de e-mail continuam os padrão. Release **não encerrada**: faltam os testes pós-merge (etapa H).
+
 ## 2026-11-28 — Produção: etapa F concluída
 - Edge Function `entrar` atualizada com o código do commit `c252bf0` (IP pelo `CF-Connecting-IP`; destino só nas origens da Savia) e testada no Supabase hospedado: 14/14, zero alertas. Logs conferidos pela proprietária.
 - Preparação da etapa G registrada no `RELEASE_001.md`: PR #2 sem conflitos, regressão final, rollback compatível e checklist GO/NO-GO. O app novo ainda não foi publicado.

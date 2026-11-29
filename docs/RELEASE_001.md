@@ -7,8 +7,10 @@
 |---|---|
 | Branch da release | `evolucao-001` |
 | Correção isolada | `seguranca-0009` (só SQL + verificações + guia) |
-| Versão publicada hoje | `main` em `ca59997` até o merge da etapa G |
-| Commit da release | preencher no merge (etapa G). Último commit com código: `c252bf0`; os seguintes mudam só `docs/`. |
+| Versão publicada hoje | `main` em `fcae0a9` (Release 001), desde 2026-11-29 |
+| Commit da release | `fcae0a9` (merge do PR #2, 2026-11-29). Último commit com código: `c252bf0`. |
+| Deploy de produção | Vercel `Cto9AAEK24pybifknvzjRHtDEWht` (status "Deployment has completed" no `fcae0a9`) |
+| Rollback | commit `ca59997` · deploy `https://savia-wallet-f3caphxp6-the-pickle-open-edition-01.vercel.app` → Promote to Production |
 | Pull Request | #2 `evolucao-001` → `main`: https://github.com/luanabaltar95-boop/savia-wallet/pull/2 |
 | Domínio oficial | https://savia-wallet.vercel.app |
 | Preview da branch | https://savia-wallet-git-evolucao-001-the-pickle-open-edition-01.vercel.app — existe e está protegido pela Vercel (pede login na Vercel antes de abrir; só a dona vê). Conferir a faixa na etapa B. |
@@ -22,8 +24,8 @@
 | D. Edge Function `entrar` | ✅ concluída | 2026-11-28 | Publicada; `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados; Verify JWT desligado. |
 | E. Auth e confirmação de e-mail | 🔄 em andamento | 2026-11-28 | SMTP pelo Resend (domínio `gosavia.com` verificado, remetente "Savia Wallet"), entrega de convite confirmada. **Falha no aceite do convite** identificada e corrigida na branch (ver E.2); falta publicar o app (etapa G) e, opcionalmente, trocar os modelos de e-mail. |
 | F. Testes reais da função | ✅ concluída | 2026-11-28 | Função atualizada com o código do `c252bf0` e testada no Supabase hospedado: **14/14, zero alertas**. Logs conferidos pela proprietária, sem dados sensíveis. |
-| G. Aprovação e merge da `evolucao-001` | 🔄 GO dado pela proprietária em 2026-11-29 00:19 (horário de Nova York) | 2026-11-29 | Checklist GO/NO-GO completo (seção "GO da etapa G"). Merge do PR #2 com "Create a merge commit". |
-| H. Validação no domínio oficial | ⏸ | | |
+| G. Aprovação e merge da `evolucao-001` | ✅ concluída | 2026-11-29 | GO da proprietária às 00:19 (horário de Nova York). PR #2 mergeado ("Create a merge commit") no `fcae0a9`, com a árvore idêntica à do `d179751` validado. Deploy de produção concluído na Vercel; domínio oficial servindo o código novo com `api/config` = production. |
+| H. Validação no domínio oficial | ⏳ testes pós-merge A–L com a conta de teste (proprietária) | | Release 001 **não** encerrada até os testes reais. |
 | I. Migração 0011 | ⏸ | | |
 | J. Desativar o login antigo | ⏸ | | |
 | K. Testes finais e encerramento | ⏸ | | |
@@ -347,6 +349,20 @@ O Site URL precisa ser `https://savia-wallet.vercel.app`, **sem barra no fim**.
    - DevTools → Network: `api/config` responde com `"ambiente":"production"`.
 7. **Teste pós-merge** com a conta de teste (seção acima), itens A a L.
 8. Se tudo der ✅: etapa H concluída. Me avise para eu atualizar o CHANGELOG e o RELEASE_001. Os modelos de e-mail só entram depois disso, com sua autorização (passo 7 da sequência).
+
+**Resultado da etapa G (2026-11-29):**
+1. ✅ Checks da Vercel verdes no `d179751`. Desde o `c252bf0` mudaram só `docs/RELEASE_001.md` e `docs/CHANGELOG.md`. PR "clean", 0 commits atrás.
+2. ✅ Merge do PR #2 com "Create a merge commit", travado no `d179751`, gerou o `fcae0a9`. O conteúdo do merge é idêntico ao validado.
+3. ✅ Vercel concluiu o deploy de produção do `fcae0a9` (`Cto9AAEK24pybifknvzjRHtDEWht`).
+4. ✅ No domínio oficial:
+   - `api/config` responde `ambiente: production`, sem `SUPABASE_URL`/`SUPABASE_ANON_KEY`, então usa o projeto fixo no código;
+   - os arquivos novos estão no ar e `LOGIN_TRANSICAO = true` (login legado mantido);
+   - aparece a tela de login sem faixa de teste nem "indisponível";
+   - nenhum erro no console e todas as requisições com 200;
+   - um link de convite fictício abre a tela de convite e sai da URL (sem tocar em "Aceitar");
+   - a tela cabe em 375 px.
+5. ⏳ Testes pós-merge A–L com a conta de teste: proprietária.
+6. ⏳ Comparar as contagens depois dos testes. A conta de teste e o 2º convite acrescentam linhas esperadas; as carteiras existentes não podem mudar.
 
 **Interromper se:** algum item dos passos 5 a 7 falhar.
 **Recuperação:** rollback (tabela acima), promovendo o deploy anotado no passo 1.
