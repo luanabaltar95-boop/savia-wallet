@@ -28,11 +28,21 @@ export function conexoesHtml(ctx) {
         <button class="btn primary" type="submit">+ Adicionar</button>
       </form>
       <p class="preview" id="cx-msg" aria-live="polite"></p>
+      <label class="check-field cx-priv"><input type="checkbox" id="cx-encontravel" ${r.encontravel === false ? "" : "checked"}>
+        <span>Pessoas que não estão conectadas comigo podem me encontrar pelo @</span></label>
     </div>
   </details>`;
 }
 
 export function bindConexoes(root, ctx) {
+  const priv = root.querySelector("#cx-encontravel");
+  if (priv) {
+    if (ctx.rede && ctx.rede.encontravel === undefined) backend.encontravel().then((v) => { ctx.rede.encontravel = v; priv.checked = v; }).catch(() => {});
+    priv.onchange = async () => {
+      try { await backend.definirEncontravel(priv.checked); if (ctx.rede) ctx.rede.encontravel = priv.checked; toast("Salvo ✓"); }
+      catch (err) { priv.checked = !priv.checked; toast(err.message); }
+    };
+  }
   const msg = (t) => { const el = root.querySelector("#cx-msg"); if (el) el.innerHTML = `<span class="status warn">${esc(t)}</span>`; };
   const depois = async (t) => { ctx.openSec = "conexoes"; await carregarRede(ctx, true); if (t) toast(t); };
   const f = root.querySelector("#cx-form");

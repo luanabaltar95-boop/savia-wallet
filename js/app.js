@@ -1,6 +1,8 @@
 // =========================================================
 // APP — navegação por abas (hash) e ligação entre páginas e estado.
 // =========================================================
+// 1º: tira da URL os parâmetros dos links de e-mail (antes de tudo)
+import { retornoPendente, lerRetorno } from "./core/retornoLink.js";
 import { SEED } from "./config/seed.js";
 import { vazioState, save } from "./core/store.js";
 import { renderHoje } from "./pages/hoje.js";
@@ -23,19 +25,34 @@ import { renderLogin, renderNovaSenha } from "./pages/login.js";
 import { renderNav, PAGINAS } from "./components/nav.js";
 import { paginaLiberada } from "./core/modulos.js";
 import { renderComecar, precisaComecar } from "./pages/comecar.js";
+import { AMBIENTE } from "./config/ambiente.js";
+import { renderIndisponivel } from "./pages/indisponivel.js";
+import { renderLink } from "./pages/linkEmail.js";
+import { renderConta } from "./pages/conta.js";
+import { linkDe } from "./core/link.js";
 
 // Usuário logado (Supabase) e a carteira dele — preenchidos em iniciar()
 let ultimo = "";
 try { ultimo = localStorage.getItem("savia-wallet-ultimo") || ""; } catch { /* nada */ }
-const ctx = { seed: SEED, usuario: null, userId: null, state: vazioState(), payday: null, ultimoUsuario: ultimo };
+const ctx = { seed: SEED, usuario: null, userId: null, state: vazioState(), payday: null, ultimoUsuario: ultimo, link: linkDe(retornoPendente()) };
 ctx.persist = () => {
+  // Só depois que a carteira desta conta foi aberta (nunca na troca de conta)
+  if (!ctx.userId || ctx.pronta !== ctx.userId) return;
   ctx.state.updatedAt = Date.now();
-  save(ctx.state, ctx.usuario);
+  save(ctx.state, ctx.userId);
   invalidate(ctx.state);
   agendar(ctx);
 };
 
 const main = document.getElementById("main");
+// Fora da produção, uma faixa deixa claro que os dados são de teste
+if (AMBIENTE.nome !== "production" && AMBIENTE.nome !== "indisponivel") {
+  const f = document.createElement("div");
+  f.className = "faixa-ambiente";
+  f.textContent = AMBIENTE.nome === "demo" ? `Teste · dados fictícios${AMBIENTE.semApi ? " · sem /api" : ""}` : "Preview · banco de teste";
+  document.body.prepend(f);
+  document.body.classList.add("com-faixa");
+}
 const nav = document.getElementById("nav");
 
 function current() {
@@ -48,8 +65,13 @@ function current() {
 }
 
 function render(opts = {}) {
+  // Produção sem configuração ou sem serviço: tela segura, sem operações
+  if (AMBIENTE.nome === "indisponivel" || ctx.indisponivel) return renderIndisponivel(main, nav);
   // Cadeado: carregando a conta → espera; sem usuário → criar; sem sessão → entrar
+  // Links de e-mail e contas por configurar vêm antes de qualquer página
+  if (ctx.link) { nav.hidden = true; return renderLink(main, ctx); }
   if (ctx.recuperar) { nav.hidden = true; return renderNovaSenha(main, ctx); }
+  if (ctx.conta) { nav.hidden = true; return renderConta(main, ctx); }
   if (!ctx.usuario) {
     nav.hidden = true;
     if (ctx.sync === "loading") { main.innerHTML = `<p class="foot">Carregando…</p>`; return; }
@@ -104,7 +126,17 @@ document.addEventListener("click", (e) => {
   const el = e.target;
   if (el.matches && el.matches('.date-wrap input[type="date"]')) { try { el.showPicker(); } catch { /* sem suporte */ } }
 });
-window.addEventListener("hashchange", () => { ctx.menuAberto = false; render(); window.scrollTo(0, 0); });
+// Links "abrir a seção X de Ajustes" de qualquer página
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("[data-abrir-sec]");
+  if (a) ctx.openSec = a.dataset.abrirSec;
+}, true);
+window.addEventListener("hashchange", () => {
+  // Link de e-mail colado nesta mesma aba (só o # mudou): recarrega para ser
+  // capturado e limpo antes do roteamento, como numa abertura normal
+  if (lerRetorno(location.href)) return location.reload();
+  ctx.menuAberto = false; render(); window.scrollTo(0, 0);
+});
 
 // Menu "+": abre/fecha sem redesenhar a página
 nav.addEventListener("click", (e) => {
@@ -118,4 +150,4 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ctx.menuAberto) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); } });
 render();
-iniciar(ctx);
+if (AMBIENTE.nome !== "indisponivel") iniciar(ctx);

@@ -1,0 +1,92 @@
+# Changelog
+
+## 2026-11-28 — Produção: etapa F concluída
+- Edge Function `entrar` atualizada com o código do commit `c252bf0` (IP pelo `CF-Connecting-IP`; destino só nas origens da Savia) e testada no Supabase hospedado: 14/14, zero alertas. Logs conferidos pela proprietária.
+- Preparação da etapa G registrada no `RELEASE_001.md`: PR #2 sem conflitos, regressão final, rollback compatível e checklist GO/NO-GO. O app novo ainda não foi publicado.
+
+## Release 001 — validação pré-merge (branch `evolucao-001`, não publicada)
+- **Cópia local antiga:** alterações não sincronizadas da versão publicada (chave pelo @) voltam para a conta só com prova de dono (`js/core/legado.js`): chave igual à da versão antiga, registros em comum com a carteira do banco e cópia mais nova. A versão do banco substituída fica guardada no aparelho. Sem prova, nada é importado nem apagado.
+- **Troca de conta:** `limparSessao` grava o pendente da conta anterior e zera toda a memória dela. Gravações, cotação e publicação de outra conta são descartadas. Nada é gravado antes de a carteira ser conferida com o banco (antes, a carteira vazia podia ser gravada por cima).
+- **Links:** a URL limpa é sempre um caminho do próprio site. Os tokens que chegam no `#access_token` são trocados duas vezes na hora, e o que ficou no histórico deixa de valer.
+- **Função `entrar`** (publicar de novo): IP por `CF-Connecting-IP`; destino do e-mail de recuperação só nas origens da Savia.
+- Roteiro `tests/producao/testar_entrar.sh` (etapa F) e testes `dados_locais.test.py` (28) e `legado.test.mjs` (10). Na pilha local, as Redirect URLs agora seguem o padrão da produção (`/**`).
+
+## Release 001 — links de e-mail (branch `evolucao-001`, não publicada)
+- **Convite aceito abria o login comum, com o token na URL.** O supabase-js estava em PKCE e recusava o formato `#access_token` dos convites e da recuperação feita pela função; o token ficava na URL. Agora `js/core/retornoLink.js` lê e limpa a URL antes do roteamento, e `js/core/link.js` valida no Supabase com um toque.
+- **Novas telas:**
+  - aceitar convite → "Configurar minha conta" (@ + senha) → objetivos → carteira vazia;
+  - nova senha;
+  - confirmação de cadastro e de troca de e-mail;
+  - link expirado, já usado ou inválido;
+  - link aberto em outro navegador;
+  - aviso quando outra conta está aberta no aparelho.
+- Cópia local da carteira passa a ser guardada pelo id da conta, com o dono carimbado. O `@` nunca vem do começo do e-mail.
+- Senha: mínimo de 12. Ajustes pede a senha atual e o código de reautenticação quando o Supabase exigir. Também dá para trocar o e-mail em Ajustes. Mensagens claras para senha vazada, igual ou errada.
+- Modelos de e-mail em português em `supabase/templates/`, com token_hash no `#`. Opcionais; aplicar só depois do merge.
+- Testes: `tests/e2e/links.test.py` (94) e `tests/link.test.mjs` (13). O gateway de teste repassa o cabeçalho de versão da API do Auth, e `subir.sh` ganhou `AUTH_PRODUCAO=1` e `MODELOS=savia`.
+
+## 2026-11-28 — Produção: 0010, função `entrar` e e-mails
+- `0010_login_seguro.sql` aplicada e validada pela proprietária (22/22 `ok`).
+- Edge Function `entrar` publicada, com `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados e Verify JWT desligado.
+- SMTP pelo Resend (domínio `gosavia.com` verificado). Entrega de convite confirmada; o aceite do convite falhava na versão publicada (correção acima, ainda não publicada).
+
+## 2026-11-28 — Produção: correção de segurança 0009 aplicada
+- `0009_seguranca_conexoes.sql` aplicada e validada em produção pela proprietária (branch `seguranca-0009`, commit `bbcee64`). Preview validado.
+
+## Release 001 — 0010 revisada (branch `evolucao-001`, não publicada)
+- 0010 numa transação; limite de tentativas atômico (`wallet_login_tentar`/`wallet_login_concluir`) no lugar de verificar e registrar separados; HMAC com `SAVIA_HMAC_SEGREDO`; busca por @ só com conexão aceita para quem desligou "encontrável"; gatilho do perfil sem `when others` (conflito cancela o cadastro, incompleto se completa com `wallet_completar_perfil`); todas as funções SECURITY DEFINER com `search_path` vazio; 0011 também em transação.
+- Verificações `0010_antes.sql`/`0010_depois.sql`; rollback da 0010 revisado.
+- App: completa o perfil ao entrar; em Conexões, escolher o @ se o do cadastro não estiver disponível.
+- Teste novo `tests/e2e/login_0010.test.py` (22).
+
+## Release 001 — correções finais antes da publicação (não publicado)
+- Domínio oficial: falha de configuração → tela "temporariamente indisponível" com "Tentar de novo"; nunca demonstração; nada apagado.
+- Login: transição por `LOGIN_TRANSICAO` (só 404 usa o antigo; falha da função nunca); limites com três chaves (evita bloqueio malicioso); normalização NFKC; CORS recusa outras origens.
+- 0009: verificações `supabase/verificacao/0009_antes.sql` e `0009_depois.sql`; recuperação sem voltar a políticas vulneráveis.
+- Testes: sessões (expiração, renovação, logout, revogação, recuperação completa), produção indisponível, transição na interface; pilha local com as permissões padrão do Supabase.
+- `docs/RELEASE_001.md`: etapas A–K com objetivo, instruções, esperado, validação, interrupção e recuperação.
+
+## Finalização da Product Foundation (branch `evolucao-001`)
+- Domínio oficial `savia-wallet.vercel.app` em `PRODUCAO_HOSTS`; banco real só nesse domínio (ADR-013); 14 testes de ambiente.
+- Login seguro (opção B): Edge Function `entrar`, migrações `0010` (aditiva) e `0011` (fecha consultas públicas), rollbacks, privacidade do @ em Conexões, cadastro sem revelar e-mail existente.
+- 0009 validada contra a versão publicada e preparada como correção isolada (branch `seguranca-0009`), com backup (`snapshot_permissoes.sql`) e rollback.
+- `docs/DEPLOY_SEGURANCA.md` (ordem A→E, backup, aplicar, voltar atrás, configurações do Supabase).
+- Testes novos: login de ponta a ponta com o Auth oficial (32), 0009 × app publicado (9), interface do login (12), lógica da função (10).
+
+## Evolução 001.1 — 5.7 Integration Hub (só documentação)
+- Novo `docs/INTEGRATIONS.md`: mercados (EUA e Brasil), categorias, camada de provedores, entidades compartilhadas, Banking & Open Finance, Credit Health, Travel & Rewards, segurança, central em Ajustes, encaixe na arquitetura e fases.
+- Atualizados PRODUCT_VISION, ARCHITECTURE (ADR-011), DATA_MODEL, BUSINESS_RULES, ROADMAP; novo `CLAUDE.md` na raiz.
+- Nenhum código, fornecedor, credencial ou infraestrutura alterados.
+
+## Evolução 001.1 — parte 2 (branch `evolucao-001`)
+- Ambientes: `?mock` ignorado em produção; sem resposta de `/api` → demo (exceto `PRODUCAO_HOSTS`); preview com URL de produção → demo; "restaurar dados de teste"; perfis `@dani` (renda variável) e `@eva` (objetivo concluído).
+- Segurança: `tests/rls` (SQL + API). Encontradas 3 falhas de isolamento em conexões/compartilhados/funções → `0009_seguranca_conexoes.sql` (não aplicada em produção). Pendente: e-mail exposto no login por @.
+- Planejamento: `goals/estrategia.js` separa os conceitos; plano e recursos usam a mesma classificação. Mesmo comportamento da 001.1.
+- Moedas: conta sem cotação fica marcada e o app avisa; objetivo "moedas" mostra origem e data das taxas.
+- Objetivo na conta corrente: progresso marcado como estimativa.
+- Jornada: estados das etapas; mascote pela fração real; barra sem mínimo artificial; Home vazia orientada a objetivos (sai a lista de "5 passos" focada em dívidas).
+- Textos: "Ver meu plano", "Dinheiro deste período".
+- Testes: 23 regras + 9 ambientes + 30 RLS + 11 API.
+
+## Evolução 001.1 — validação e estabilização (branch `evolucao-001`)
+- Ambientes: `api/config.js` + `js/config/ambiente.js`; preview nunca usa o banco de produção; modo demo com perfis fictícios (`js/demo/perfis.js`) e faixa "Teste".
+- Planejamento unificado: Guardar dos objetivos passou para depois das obrigações (camada 3,5), por prioridade. **Muda o plano de quem usava o Guardar antes das contas.**
+- `goals/recursos.js`: dinheiro da semana (entra, obrigações, sobra para objetivos, livre) na Home e nas recomendações.
+- Objetivo alcançado para de guardar; perto do fim guarda só o que falta.
+- Contínuos sem porcentagem: "x de n cuidados em dia".
+- Classe `.fonte` renomeada para `.origem` (conflito de estilo).
+- Testes: 18 cenários.
+
+## Evolução 001 — objetivos (branch `evolucao-001`)
+- Novo `js/goals/`: tipos, modelo e migração, necessidades (fonte única), engine e recomendações.
+- Onboarding: "O que você deseja alcançar?" (vários, um principal) → "Só o que falta".
+- Ajustes → **Meus objetivos**: lista por prioridade, principal, subir/descer, pausar, remover (arquivar), adicionar, editar por tipo, o que falta com atalho, etapas.
+- Home: cenário para qualquer objetivo, "Meu caminho" + um chip por objetivo, etapa da vez, recomendações com origem, placar só para dívidas, todas as etapas recolhidas.
+- Plano: um item Guardar por objetivo em dinheiro, cada um para a sua conta.
+- Removido `components/objetivoCard.js` (substituído pela Home do Goal Engine). `core/objetivo.js` virou camada de compatibilidade.
+- Testes: `tests/goals.test.mjs` (12 cenários).
+- Docs: esta pasta.
+
+## Antes
+- Pagamentos mobile-first (cabeçalho com período, Vai entrar, resumo Disponível, plano em linhas, bottom sheets).
+- Minhas contas por categoria editável; Meu objetivo em etapas; Home com a etapa da vez.

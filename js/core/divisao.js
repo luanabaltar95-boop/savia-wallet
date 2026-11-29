@@ -140,8 +140,10 @@ export async function publicarLivros(ctx) {
   const r = rede(ctx);
   if (!r.carregado || r.erro || publicando) return;
   publicando = true;
+  const st = ctx.state;
   try {
-    for (const p of pessoas(ctx.state).filter((x) => x.userId)) {
+    for (const p of pessoas(st).filter((x) => x.userId)) {
+      if (ctx.state !== st) break; // trocou de conta: para de publicar
       if (!aceitas(ctx).some((c) => c.outro === p.userId)) continue;
       const dados = meuLivro(ctx, p);
       const row = await garantirLivro(ctx, p.userId);

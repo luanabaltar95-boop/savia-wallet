@@ -1,0 +1,84 @@
+# Como testar
+
+## 1. Regras (Node 18+, sem instalar nada)
+```
+node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
+node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
+```
+
+## 2. App no navegador (modo demonstração)
+```
+python3 -m http.server 8765
+# abrir http://localhost:8765 → entrar como @ana, @bruno, @carla, @dani, @eva ou @novo (senha demo1234)
+```
+Sem `/api` o app abre sozinho em demonstração; nada toca o banco real.
+
+## 3. Isolamento entre usuários (RLS) — Postgres local
+Precisa de `psql` e um Postgres 15+ local (sem Docker):
+```
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres bash tests/rls/rodar.sh
+```
+Cria o banco `savia_rls`, simula o Supabase (`tests/rls/00_supabase_shim.sql`), aplica todas as migrações **duas vezes** (precisam ser reexecutáveis) e roda `tests/rls/10_isolamento.sql` com os usuários fictícios A, B e C. Cada linha imprime `OK` ou `FALHA`.
+
+## 4. Pela API (como o app faz)
+Com o banco acima, suba o PostgREST (binário em github.com/PostgREST/postgrest/releases) com `db-anon-role = "anon"`, `jwt-secret` igual ao de `tests/rls/api.py` e rode:
+```
+python3 tests/rls/api.py
+```
+Gera tokens de A, B e anônimo e tenta ler, alterar, excluir e criar dados do outro pela API REST.
+
+## 5. Login seguro de ponta a ponta (Auth oficial do Supabase, sem Docker)
+Binários em uma pasta (`FERR`): `auth` (github.com/supabase/auth/releases, com a pasta `migrations/`), `postgrest`, `deno`. Caixa de e-mail falsa: `pip install aiosmtpd`.
+```
+python3 tests/e2e/smtp.py &                                        # e-mails de recuperação
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.test.py          # 33 verificações
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/sessoes.test.py       # 14 (token de 5 s)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/login_0010.test.py    # 22 (concorrência, privacidade, gatilho, HMAC, compatibilidade)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/correcao_0009.test.py # 0009 × app publicado
+deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (14)
+```
+`tests/e2e/subir.sh [0009|0010|0011]` sobe a pilha até a migração escolhida.
+
+## 6. Interface do login (navegador)
+```
+npm install @supabase/supabase-js@2 && (cat node_modules/@supabase/supabase-js/dist/umd/supabase.js; echo ";window.supabase = supabase;") > /tmp/sbjs/umd-global.js
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/ui_auth.test.py      # 15 verificações
+```
+Sobe a pilha, um gateway que imita o endereço único do Supabase (`tests/e2e/gateway.py`) e abre o app no Chrome.
+
+## 7. Supabase local completo
+Ver `docs/ENVIRONMENTS.md` → "Supabase local".
+
+## 8. Produção indisponível (nunca demo no domínio oficial)
+```
+python3 -m http.server 8765 &
+python3 tests/ui/producao_indisponivel.test.py   # 22 verificações
+```
+
+## 9. Verificações de permissões (rodar também em produção, só leitura)
+`supabase/verificacao/0009_*.sql` e `0010_*.sql` — colunas `item, esperado, atual, ok`.
+
+A pilha local simula as permissões padrão do Supabase hospedado (tudo novo no `public` nasce liberado para `anon`/`authenticated`; quem protege são a RLS e os revokes).
+
+## 10. Links de e-mail (convite, confirmação, recuperação, troca de e-mail)
+```
+node tests/link.test.mjs    # leitura dos links e regra de senha (13)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/links.test.py   # 94
+```
+- Use um Auth recente (testado com o v2.199.0 em `FERR`, com `migrations/`): ele tem "senha atual" e responde como a produção.
+- O teste sobe a pilha com `AUTH_PRODUCAO=1`, que configura confirmar e-mail, senha 12+, senha atual, reautenticação e troca de e-mail segura.
+- Ele roda três rodadas:
+  - `padrao`: os modelos de e-mail do Supabase, que a produção usa hoje;
+  - `savia`: os modelos de `supabase/templates`, com token_hash no `#`;
+  - `curto`: links que vencem em 4 s.
+- Senha vazada: o gateway de teste simula a resposta do HaveIBeenPwned do Supabase para a senha `Vazada-Teste-2026`. O serviço real não é acessível daqui.
+- Screenshots em `/tmp/shots/l*.png`, com dados fictícios.
+
+## 11. Integridade dos dados no aparelho e troca de conta
+```
+node tests/legado.test.mjs   # cópia antiga: só com prova de dono (10)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/dados_locais.test.py   # 28
+```
+
+## 12. Função `entrar` em produção (você roda, do seu computador)
+`bash tests/producao/testar_entrar.sh`: credenciais digitadas localmente, nada no histórico. Use só a conta de teste. Detalhes em `RELEASE_001.md`, etapa F.

@@ -12,7 +12,8 @@ import { recebidoValor } from "./receber.js";
 import { parte } from "./config.js";
 import { usaEntradas, entradasDaSemana, totalEntradas, calcsUsadas, lista as listaEntradas, totalAvulsas } from "./entradas.js";
 import { liquidoFonte } from "./extra.js";
-import { nomeGuardar } from "./objetivo.js";
+import { guardarPorSemana } from "../goals/modelo.js";
+import { camada, camadaDe } from "../goals/estrategia.js";
 
 // O plano começa em seed.inicio (primeiro pagamento depois de montar a carteira)
 
@@ -167,23 +168,17 @@ function baseItems(seed, state, payday) {
     if (v) add({ id: p.id, nome: p.nome, valor: v, vence: fromISO(p.data), grupo: "pedidos" });
   });
 
-  // Quanto guardo por semana para o meu objetivo (vai para a conta do objetivo)
-  add({ id: "colchao", nome: nomeGuardar(state), valor: r2(seed.colchaoSemanal * f), grupo: "colchao", acao: "guardar" });
+  // Quanto guardo por semana para cada objetivo em dinheiro (vai para a conta dele)
+  guardarPorSemana(state).forEach((g) => add({ id: g.id, nome: g.nome, valor: r2(g.valor * f), grupo: "colchao", acao: "guardar", conta: g.conta, objetivo: g.objetivo }));
   return items;
 }
 
 // Ordem de prioridade final, em camadas:
-// 0 vida (comida, gasolina, cachorros) · 1 atrasados · 2 contas a pagar na semana (por data)
-// 3 reservas (vindas da semana passada antes) · 4 pedidos protegidos
-// Guardar para o objetivo vem logo depois do "para usar" (pago a mim primeiro)
-function tier(i) {
-  if (i.grupo === "vida") return 0;
-  if (i.grupo === "colchao") return 0.5;
-  if (i.atrasado) return 1;
-  if (i.acao === "pagar") return 2;
-  if (i.grupo === "pedidos") return i.protegido ? 2.5 : 4;
-  return 3;
-}
+// Ordem de distribuição: definida pela estratégia (js/goals/estrategia.js).
+// Hoje: essenciais · atrasados · contas e mínimos · futuras · reservas · objetivos · pedidos.
+// O que sobra no fim vai para a dívida que mais custa (ataque).
+export const TIER_OBJETIVOS = camadaDe("objetivos");
+export const tier = (i) => camada(i);
 export function priorityOrder(items) {
   const t = (d) => (d ? d.getTime() : Infinity);
   return [...items].sort((a, b) =>

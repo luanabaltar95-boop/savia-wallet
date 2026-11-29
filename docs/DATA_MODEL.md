@@ -1,0 +1,78 @@
+# Modelo de dados
+
+## Supabase
+| Tabela | Conteúdo | Acesso (RLS) |
+|---|---|---|
+| `wallet_perfis` | usuário ↔ nome de usuário | só o dono |
+| `wallet_carteiras` | `dados jsonb` = state inteiro | só o dono |
+| `wallet_conexoes` | pedidos de conexão por @ | as duas pontas |
+| `wallet_compartilhados` | contas divididas entre usuários | dono e convidado (dono/com não mudam — 0009) |
+| `wallet_login_tentativas` | tentativas de login (chaves HMAC; `ok` null = reservada) — 0010 | só o servidor |
+
+`wallet_perfis.encontravel` (0010): se quem não tem conexão aceita comigo pode me achar pelo @. Funções só do servidor: `wallet_email_para_login`, `wallet_login_tentar`, `wallet_login_concluir` (e, depois da 0011, `wallet_email_do_usuario`, `wallet_usuario_livre`). Para a pessoa logada: `wallet_completar_perfil` (cadastro incompleto). Gatilho `wallet_novo_usuario` em `auth.users`.
+
+## `state` (um por usuário)
+- `config` — partes editáveis: `semanais`, `mensais`, `parcelas`, `pontuais`, `cartoes`, `outras`, `pedidos`, `categorias`, `ciclo`, `metas` (piso), `entradas`, `modulos`, `moeda`, **`objetivos`**, legado `objetivo` e `colchaoSemanal`.
+- `renda[semana]`, `pagos[semana][item]`, `bancos[]`, `transferencias[]`, `ajustesSaldo[]`, `cotacoes`, `fechadas`, `movs`, `updatedAt`.
+
+## Objetivo (`config.objetivos[]`)
+```js
+{
+  id, dono,                 // dono = usuário que criou (workspace futuro)
+  tipo,                     // dividas|organizar|economizar|reserva|compra|patrimonio|moedas|familia|documentos|personalizado
+  nome, descricao,
+  prioridade, principal,    // 1 = primeiro; um principal só
+  inicio, ate,              // ISO
+  valorInicial, alvo, conta, semanal,
+  status,                   // ativo|pausado|arquivado
+  etapas: [{ id, nome, feito }],          // personalizado sem valor
+  historico: { "2026-11-27": { p, prev } } // progresso e previsão por semana
+}
+```
+Valor atual, progresso, etapas calculadas, previsão e o que falta **não são gravados**: o Goal Engine calcula a partir dos dados (fonte única).
+
+## Migração
+Carteira sem `config.objetivos`: dívidas cadastradas → objetivo `dividas` (principal); `config.objetivo` com valor/nome ou `colchaoSemanal > 0` → objetivo `reserva`/`compra`. Gravado na primeira abertura da Home; campos antigos mantidos.
+
+## Futuro: Integration Hub (não implementado)
+Proposta; nomes provisórios. Ver `INTEGRATIONS.md`.
+
+### Bloco de origem (em qualquer entidade do Core)
+```js
+origem: { fonte: "manual" | "importacao" | "integracao", provedor, conexao, idExterno, sincronizadoEm }
+```
+
+### Pré-requisitos nas entidades atuais
+- Conta bancária: + `pais`, `moeda`, `instituicao`.
+- Cartão: + `pais`, `moeda`, `instituicao`, `programa` (id do programa de pontos), `beneficios[]`.
+- Transação como entidade própria (hoje: gastos, pagamentos marcados e extrato importado).
+
+### Tabelas de integração (servidor, RLS por dono/workspace)
+| Tabela | Campos principais |
+|---|---|
+| `int_provedores` (catálogo) | id, nome, categorias[], paises[], capacidades[], tipo_acesso, status_catalogo |
+| `int_instituicoes` (catálogo) | id, nome, pais, tipos (banco, emissor, programa), provedores[] |
+| `int_conexoes` | id, dono/workspace, provedor, status, ultima_sync, proxima_sync, erro, criado_em |
+| `int_consentimentos` | id, conexao, escopos[], finalidade, concedido_em, expira_em, revogado_em |
+| `int_contas_externas` | id, conexao, id_externo, tipo, entidade_interna (tipo + id), vinculado_por |
+| `int_sincronizacoes` | id, conexao, inicio, fim, resultado, novos, alterados, ignorados, erros |
+| `int_reconciliacoes` | id, conexao, entidade, divergencia, decisao, decidido_por, em |
+| `int_eventos` | id, dono, tipo (conectou, consentiu, sincronizou, falhou, revogou), em — sem dados sensíveis |
+| segredos | tokens criptografados, acessíveis só às funções do servidor |
+
+### Saúde de crédito
+```js
+relatorioCredito: { id, pais, provedor, modelo, escala: { min, max }, score, data, origem,
+  utilizacao, pagamentosEmDia, atrasos, cobrancas, consultas, idadeHistoricoMeses, alertas[] }
+// série = mesmo pais + provedor + modelo. Nunca combinar séries.
+```
+
+### Pontos e milhas
+```js
+programa: { id, nome, pais, unidade, saldo, nivel, atualizadoEm, origem,
+  expiracoes: [{ quantidade, data }], movimentos: [{ tipo, quantidade, data }],
+  transferencias: [{ destino, proporcao, taxa, condicoes }],
+  avaliacao: { valorPorMil, moeda, fonte, data, tipo: "estimativa" } }
+beneficio: { id, cartao, tipo, valor, periodo, usado }
+```
+`saldo` de programa nunca entra em bancos, recursos do período ou patrimônio.

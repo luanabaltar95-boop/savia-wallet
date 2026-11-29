@@ -1,0 +1,80 @@
+# Arquitetura
+
+Site estático: HTML + JavaScript com módulos nativos, **sem build e sem framework**. Publicado na Vercel; dados no Supabase.
+
+## Pastas
+| Pasta | O que tem |
+|---|---|
+| `js/app.js` | rotas por hash, contexto (`ctx`), salvar/sincronizar |
+| `js/config/` | marca, seed vazio (nada pessoal), chaves públicas do Supabase |
+| `js/core/` | regras de negócio: calendário/ciclo, plano da semana (`plan.js`), caixa e saldos, dívidas, jornada, câmbio, importação, sincronização |
+| `js/goals/` | **Goal Engine**: `tipos.js` (catálogo), `modelo.js` (dados, migração), `necessidades.js` (fonte única), `engine.js` (avaliação), `estrategia.js` (conceitos e ordem de distribuição), `recursos.js` (dinheiro do período), `recomendacoes.js` (guia) |
+| `js/pages/` | uma página por arquivo; só desenha e liga eventos |
+| `js/components/` | peças de tela reutilizadas (`ui.js`, `objetivos.js`, `weekNav.js`, `scene.js`, ícones) |
+| `styles/` | `tokens.css` (design system), `global.css`, `components.css`, `pagamentos.css`, `objetivos.css` |
+| `supabase/migrations/` | tabelas, RLS e funções (sem dados pessoais) |
+| `supabase/rollback/` | como desfazer cada migração de segurança + foto das permissões |
+| `supabase/functions/entrar/` | Edge Function de login seguro (`logica.ts` testável, `index.ts` servidor) |
+| `tests/` | regras (`goals.test.mjs`), ambientes (`ambiente.test.mjs`), RLS (`rls/`) — ver `TESTING.md` |
+| `api/` | Vercel Function `config.js` (ambiente e Supabase por variável) |
+| `js/demo/` | perfis fictícios do modo demonstração |
+| `docs/` | esta documentação |
+
+## Fluxo de dados
+```
+Entidades (state.config: entradas, contas, cartões, dívidas, futuras, objetivos; bancos; pagos)
+   │ getSeed (lê as entidades originais; não copia)
+   ▼
+seed ──▶ plan.buildWeek + allocate  (UM plano: obrigações → objetivos → livre)
+   │            │
+   │            ├──▶ goals/recursos.js  (quanto entra, obrigações, sobra, livre)
+   │            └──▶ Hoje (lista desta sexta)
+   ▼
+goals/engine.avaliar (etapas, progresso, previsão, faltando; saldo por prioridade)
+   │
+   ├──▶ goals/recomendacoes (guia com origem dos números)
+   └──▶ Home (caminho, etapa da vez, dinheiro desta semana) · Ajustes (Meus objetivos)
+goals/modelo.guardarPorSemana ──▶ plan (itens Guardar; pausados/alcançados ficam fora)
+```
+Nada do Goal Engine é gravado além da definição do objetivo e do histórico semanal: progresso, saldos e previsões são recalculados sempre que os dados mudam.
+- `state` é um único objeto por usuário, salvo no navegador e sincronizado em `wallet_carteiras.dados` (a cópia mais nova vence por `updatedAt`).
+- `seed` = partes editáveis (`state.config.*`) por cima do seed vazio.
+- O Goal Engine **não desenha nada**; as telas só leem o resultado.
+
+## Dependências entre módulos (resumo)
+- `plan.js` → `goals/modelo.js` (itens Guardar). `modelo.js` não importa `plan.js` (evita ciclo).
+- `goals/engine.js` → `core/jornada.js` (etapas de dívidas) → `plan.js`, `debts.js`.
+- `goals/recomendacoes.js` → `engine.js`, `caixa.js`, `plan.js`.
+- `core/objetivo.js` é só compatibilidade (primeiro objetivo em dinheiro).
+
+## Integration Hub (futuro — só arquitetura)
+Camada no **servidor** (funções do Supabase + tabelas com RLS) entre provedores externos e o Financial Core:
+`Provedor → Conector (tokens só no servidor) → Normalizador da categoria → Reconciliação → entidades do Core (com origem) → Goal Engine/Plano/Home`.
+Camada comum: provedores, conexões, consentimentos, contas externas (id externo ↔ id interno), execuções de sincronização, reconciliações, log de eventos. Cada categoria (bancos, cartões, investimentos, crédito, pontos, benefícios) tem modelo e regras próprios. Detalhes em `INTEGRATIONS.md`.
+
+## Segurança e multiusuário
+- Supabase Auth; RLS em todas as tabelas (`user_id = auth.uid()`); conexões e compartilhados só entre as duas pontas.
+- A chave no código é a **publishable/anon** (pública por definição). Chaves secretas e senha do banco nunca entram no repositório.
+- Arquivos `*PRIVADO*` ficam no `.gitignore`.
+- Isolamento visual ou localStorage **não** é segurança: quem protege é a RLS.
+- Próximo passo para família: tabela de workspaces com membros e papéis (ver ROADMAP).
+
+## Decisões (ADR curtas)
+- **ADR-001 — Sem framework.** Manter módulos nativos: deploy simples, sem build. (mantida)
+- **ADR-002 — Goal Engine separado da UI** (`js/goals/`). Home, Ajustes e plano consomem o mesmo resultado; cálculo testável em Node.
+- **ADR-003 — Objetivos dentro do `state.config.objetivos`.** Mesmo lugar e mesma sincronização do resto da carteira; nada de tabela nova agora. Quando houver carteira familiar, migra para tabela própria com `workspace_id`.
+- **ADR-004 — Migração sem apagar.** Carteiras antigas viram objetivos na leitura; `config.objetivo` e `colchaoSemanal` ficam guardados (caminho de volta). `colchaoSemanal` segue a soma do "guardar por semana".
+- **ADR-005 — Um item Guardar por objetivo.** O primeiro mantém o id `colchao` para os pagamentos já marcados continuarem valendo.
+- **ADR-006 — Saldo dividido por prioridade.** Dois objetivos na mesma conta não contam o mesmo dinheiro.
+- **ADR-007 — Planejamento unificado (001.1).** Objetivos entram no plano depois das obrigações (camada 3,5), em ordem de prioridade; não existe plano por objetivo. `goals/recursos.js` só lê esse plano.
+- **ADR-009 — Trajetória como componente (001.1).** `components/scene.js` só recebe progresso e etapas `{ok, quando, frac}`; nenhuma regra financeira. Estados: alcançada, atual, futura, sem previsão.
+- **ADR-010 — Segurança testada com evidência (001.1).** `tests/rls` roda as migrações num Postgres com a estrutura do Supabase e testa A×B×C por SQL e pela API (PostgREST). Ver `SECURITY.md`.
+- **ADR-018 — Uma sessão do app por conta (pré-merge da Release 001).** Abrir uma conta começa por `limparSessao`; a memória só guarda estado do aparelho ou da conta aberta. Gravações levam o número da sessão e só acontecem depois de conferir com o banco. Cópias locais antigas só entram com prova de dono (`core/legado.js`).
+- **ADR-017 — Links de e-mail tratados pelo app, não pelo supabase-js (Release 001).** `retornoLink.js` é o primeiro módulo carregado: lê os 3 formatos do Supabase e tira os tokens da URL antes do roteamento; `detectSessionInUrl: false`. Cada link pede um toque e é validado no Supabase. Convite e conta sem @ usam a mesma tela ("Configurar minha conta") e a mesma função do banco do cadastro. A cópia local é guardada pelo id da conta.
+- **ADR-016 — 0010 revisada.** Limite de tentativas atômico no banco (trava por chave + reserva), chaves HMAC com segredo da função, perfil criado na transação do usuário (conflito cancela o cadastro; incompleto se completa depois), privacidade só com conexão aceita, todas as funções SECURITY DEFINER com `search_path` vazio.
+- **ADR-014 — Domínio oficial nunca mostra demonstração (Release 001).** Configuração errada ou serviço fora do ar → tela de indisponibilidade, sem dados fictícios e sem operações (`js/pages/indisponivel.js`).
+- **ADR-015 — Transição do login por flag (Release 001).** `LOGIN_TRANSICAO` só aceita o caminho antigo quando a função não existe (404); falha nunca reativa o antigo; etapa J remove.
+- **ADR-012 — Login pela Edge Function `entrar` (opção B).** @ → e-mail só no servidor; Auth oficial; respostas e tempos iguais; limite por @ e IP com hash; transição em duas migrações (0010 aditiva, 0011 fecha). Ver `SECURITY.md` e `DEPLOY_SEGURANCA.md`.
+- **ADR-013 — Banco real só no domínio oficial.** Produção exige `VERCEL_ENV=production` **e** host em `PRODUCAO_HOSTS` (ou função fora do ar no próprio domínio oficial). Qualquer dúvida → demo.
+- **ADR-011 — Integrações alimentam entidades, não módulos (Integration Hub).** Tokens e sincronização só no servidor; somente leitura; cada dado com origem; reconciliação em vez de sobrescrever o que a pessoa digitou; nada de scraping nem senha bancária. Pontos e scores ficam fora do dinheiro. Só documentado; nada implementado.
+- **ADR-008 — Ambientes por variável (001.1).** `/api/config` (Vercel Function) informa o ambiente; preview sem banco de teste roda em demo com dados fictícios. Ver `ENVIRONMENTS.md`.
