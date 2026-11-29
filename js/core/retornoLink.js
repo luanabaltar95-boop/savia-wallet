@@ -54,7 +54,9 @@ export function urlLimpa(href) {
   const frag = u.hash.replace(/^#/, "");
   const hash = frag.includes("=") ? "" : u.hash;
   const busca = u.searchParams.toString();
-  return u.pathname + (busca ? `?${busca}` : "") + hash;
+  // Sempre um caminho deste site ("//outro.site" viraria outro endereço)
+  const caminho = "/" + u.pathname.replace(/^\/+/, "");
+  return caminho + (busca ? `?${busca}` : "") + hash;
 }
 
 let pendente = null;

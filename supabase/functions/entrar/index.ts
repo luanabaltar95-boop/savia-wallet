@@ -11,7 +11,7 @@
 // Publicar: supabase functions deploy entrar --no-verify-jwt
 // (a função é pública de propósito: é a porta de entrada; ela mesma valida e limita)
 // =========================================================
-import { tratar, type Deps } from "./logica.ts";
+import { tratar, ipDoPedido, destinoSeguro, type Deps } from "./logica.ts";
 
 const env = (k: string) => Deno.env.get(k) || "";
 const BASE = env("SUPABASE_URL").replace(/\/$/, "");
@@ -83,7 +83,8 @@ Deno.serve(async (req) => {
   if (!BASE || !ANON || !SERVICO || SEGREDO.length < 32 || !ORIGENS.length) return json(503, { erro: "Login indisponível agora." });
   let corpo: Record<string, unknown> = {};
   try { corpo = await req.json(); } catch { return json(400, { erro: "Confira os dados e tente de novo." }); }
-  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || "";
+  const ip = ipDoPedido((h) => req.headers.get(h));
+  corpo.redirectTo = destinoSeguro(corpo.redirectTo, ORIGENS);
   try {
     const r = await tratar(corpo, ip, deps(ip));
     return json(r.status, r.body);

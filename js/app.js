@@ -36,6 +36,8 @@ let ultimo = "";
 try { ultimo = localStorage.getItem("savia-wallet-ultimo") || ""; } catch { /* nada */ }
 const ctx = { seed: SEED, usuario: null, userId: null, state: vazioState(), payday: null, ultimoUsuario: ultimo, link: linkDe(retornoPendente()) };
 ctx.persist = () => {
+  // Só depois que a carteira desta conta foi aberta (nunca na troca de conta)
+  if (!ctx.userId || ctx.pronta !== ctx.userId) return;
   ctx.state.updatedAt = Date.now();
   save(ctx.state, ctx.userId);
   invalidate(ctx.state);

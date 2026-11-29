@@ -95,7 +95,18 @@ const real = {
     let res;
     if (r.tokenHash) res = await c.auth.verifyOtp({ token_hash: r.tokenHash, type: r.tipo });
     else if (r.code) res = await c.auth.exchangeCodeForSession(r.code);
-    else if (r.sessao) res = await c.auth.setSession(r.sessao);
+    else if (r.sessao) {
+      res = await c.auth.setSession(r.sessao);
+      // Os tokens vieram na URL (podem ter ficado no histórico do navegador):
+      // troco por novos na hora, duas vezes. O Supabase aceita de novo um token
+      // trocado só se ele for o "pai" do atual; como "avô", o da URL deixa de
+      // valer (e quem tentar usá-lo derruba a sessão inteira).
+      for (let i = 0; i < 2 && !res.error; i++) {
+        const n = await c.auth.refreshSession();
+        if (n.error || !n.data.session) break;
+        res = { data: { ...res.data, session: n.data.session, user: n.data.user || res.data.user }, error: null };
+      }
+    }
     else { const e = new Error("link"); e.motivo = "invalido"; throw e; }
     if (res.error) { const e = new Error("link"); e.motivo = motivoLink(res.error); throw e; }
     const user = res.data.user || (res.data.session && res.data.session.user) || null;

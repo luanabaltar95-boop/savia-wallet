@@ -20,8 +20,8 @@
 | C. Migração 0010 | ✅ concluída | 2026-11-28 | Aplicada e validada pela proprietária (`0010_depois.sql`: 22/22 `ok`). |
 | D. Edge Function `entrar` | ✅ concluída | 2026-11-28 | Publicada; `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados; Verify JWT desligado. |
 | E. Auth e confirmação de e-mail | 🔄 em andamento | 2026-11-28 | SMTP pelo Resend (domínio `gosavia.com` verificado, remetente "Savia Wallet"), entrega de convite confirmada. **Falha no aceite do convite** identificada e corrigida na branch (ver E.2); falta publicar o app (etapa G) e, opcionalmente, trocar os modelos de e-mail. |
-| F. Testes reais da função | ⏸ | | |
-| G. Aprovação e merge da `evolucao-001` | ⏸ | | |
+| F. Testes reais da função | ⏳ pronta para você rodar | 2026-11-28 | Roteiro `tests/producao/testar_entrar.sh` (credenciais digitadas localmente, nada no histórico). Testado contra a pilha local (13 ✅; a origem foi conferida direto na função). |
+| G. Aprovação e merge da `evolucao-001` | ⏸ aguardando F | | Validação pré-merge feita (seção abaixo): 3 problemas de integridade encontrados e corrigidos na branch. |
 | H. Validação no domínio oficial | ⏸ | | |
 | I. Migração 0011 | ⏸ | | |
 | J. Desativar o login antigo | ⏸ | | |
@@ -130,12 +130,100 @@
 **Interromper se:** o token continuar na URL, aparecer a carteira de outra pessoa ou o login comum depois de aceitar.
 **Recuperação:** voltar os modelos de e-mail para o padrão (a correção aceita os dois formatos). O código volta com o rollback normal do deploy da Vercel. Nenhuma migração está envolvida.
 
+## Validação pré-merge (2026-11-28)
+Pedido da proprietária: confirmar integridade dos dados locais, troca de conta, redirecionamentos e vazamentos antes do merge. Resultado: **3 problemas de integridade encontrados e corrigidos** na `evolucao-001`; nenhum muda o banco.
+
+| # | Verificação | Resultado |
+|---|---|---|
+| 1 | Troca da chave local para o id da conta não perde dados não sincronizados | **Problema encontrado e corrigido.** A versão publicada guarda a carteira em `savia-wallet:<@ ou começo do e-mail>`. Se ali houver alterações que não chegaram ao banco (sem internet, erro de sincronização, aba fechada em menos de 0,8 s), o commit `0844e40` deixava de lê-las: não apagava, mas elas nunca chegariam ao banco. |
+| 2 | Recuperar a cópia antiga só com prova de dono | **Corrigido** (`js/core/legado.js`). A cópia antiga só volta se três coisas forem verdadeiras ao mesmo tempo: (a) a chave é exatamente a que a versão antiga usaria para esta conta; (b) ela tem registros em comum com a carteira desta conta, conferida no banco (ids gerados pelo app em listas pessoais; listas divididas não contam); (c) ela é mais nova que a do banco. Ao recuperar, a versão do banco que foi substituída fica guardada neste aparelho (`…:antes-de-recuperar`) e a cópia antiga é marcada, não apagada. **Sem prova, nada é importado nem apagado.** É o caso de uma conta sem carteira no banco ou com registros diferentes. |
+| 3 | Troca de conta limpa memória, sincronizações pendentes e caches | **Problema encontrado e corrigido.** Antes: (a) rascunhos, caches de conexões e outros estados da conta anterior ficavam na memória quando outra conta entrava na mesma aba; (b) uma gravação disparada durante a abertura da conta (cotação do dia, publicação da divisão, gravação pendente) podia gravar a carteira **vazia** por cima da carteira do banco. Agora: `limparSessao` grava o que estava pendente com a conta anterior, espera a gravação em andamento e apaga todo o estado da conta da memória (fica só o que é do aparelho), além de ciclo e moeda. Cada conta aberta tem um número; gravações e publicações de outra conta são descartadas. Nada é gravado antes de a carteira ser conferida com o banco. |
+| 4 | Redirecionamentos externos e tokens fora de logs, analytics e histórico | **Redirecionamento:** o app nunca navega para endereços vindos da URL; a URL limpa é sempre um caminho do próprio site; o Auth recusa destinos fora das Redirect URLs (testado: `evil.example`, `…:8765.evil.example`, destino escondido em parâmetro); a função `entrar` passa a aceitar só as origens de `SAVIA_ORIGENS` (precisa publicar a função de novo). **Logs:** o app registra só a mensagem do erro, nunca a URL nem tokens (testado); a função registra só evento e 8 caracteres do HMAC. **Analytics:** não há nenhum no app. **Histórico:** o token sai da barra e do histórico da aba na hora, mas o navegador pode gravar o endereço original no histórico global. Por isso, no formato padrão do Supabase (`#access_token`), o app troca os tokens duas vezes logo depois de abrir a sessão: o token que ficou no histórico deixa de valer (testado: 400; e quem tentar usá-lo derruba a sessão inteira). Com os modelos da Savia, nenhum token de sessão passa pela URL. **Resíduos:** o `?code=` do fluxo PKCE chega aos logs da Vercel (sem o verificador do aparelho e usado uma vez só, não serve para nada); o link padrão `…/auth/v1/verify?token=…` aparece nos logs do Supabase (vale uma vez); o access token de no máximo 1 h pode ficar no histórico global do navegador até vencer. |
+| 5 | Função `entrar` em produção | Roteiro pronto (etapa F). Ele traz um diagnóstico novo: o limite por IP usa o primeiro valor de `X-Forwarded-For`, que o cliente pode inventar. Se o teste mostrar que dá para escapar do limite assim, publicar a versão da branch, que usa `CF-Connecting-IP`. O limite por conta (50 em 15 min) continua valendo em qualquer caso. |
+
+Testes novos: `tests/e2e/dados_locais.test.py` (28) e `tests/legado.test.mjs` (10). Todas as suítes anteriores foram repetidas e passaram.
+
 ## F. Testes reais da função
-**Objetivo:** provar a função no projeto real antes de o app depender dela.
-**Instruções:** os comandos `curl` de `docs/DEPLOY_SEGURANCA.md` (C.4), com uma conta de teste sua: @ certo, e-mail certo, senha errada, @ inexistente, recuperar; checar logs da função (Edge Functions → Logs) sem e-mail/senha/token; conferir em Authentication → Rate Limits se o limite de sign-in não está sendo consumido por todos ao mesmo tempo.
-**Esperado:** 200 com sessão para dados certos; mesma mensagem para os erros; logs limpos.
+**Objetivo:** provar a função publicada antes de o app depender dela, sem publicar o frontend.
+**Instruções:** no seu computador, dentro da pasta do repositório (branch `evolucao-001` atualizada):
+```
+bash tests/producao/testar_entrar.sh
+```
+- O script pede, digitados ali mesmo: URL do projeto, chave **publishable/anon** (não aparece na tela), @, e-mail e senha da **conta de teste** (a senha também não aparece). Nada disso vai para o histórico do Terminal: a única linha registrada é o comando acima.
+- A senha vai ao `curl` pela entrada padrão, então não aparece na lista de processos. A chave vai por um arquivo temporário só seu, apagado no fim.
+- As respostas mostram só status, tempo e nomes de campos. Tokens nunca aparecem, e cada sessão aberta pelo teste é encerrada logo em seguida. Nenhuma chave secreta é usada.
+- Se a senha tiver `"` ou `\`, o script trata.
+
+O que o script testa:
+1. **Chaves e Secrets:** a função responde e usa o banco. Testa com os cabeçalhos do app (`apikey` + `Authorization: Bearer <publishable>`) e só com `apikey`. Mostra o tipo de chave (`sb_publishable_…` ou JWT antiga), não o valor. 503 indica Secret faltando.
+2. **Origem:** outro site recebe 403; o site oficial é aceito e liberado no CORS; a pré-verificação (OPTIONS) não libera outro site.
+3. Login válido por **@**.
+4. Login válido por **e-mail**.
+5. **Erros sem exposição:**
+   - senha errada, @ inexistente e e-mail inexistente devolvem 401 com corpo idêntico, sem @ nem e-mail;
+   - "recuperar" responde igual com e sem conta (manda 1 e-mail para a conta de teste);
+   - cada resposta leva cerca de 0,7 s ou mais.
+6. **Controle de tentativas** (opcional, pede confirmação): bloqueia a conta de teste neste IP por 15 min. Bloqueio esperado no 6º erro; a senha certa também recebe 429; um `X-Forwarded-For` inventado não pode escapar.
+
+Depois: Edge Functions → `entrar` → **Logs**. Só podem aparecer linhas como `{"fn":"entrar","evento":"falhou","chave":"1a2b3c4d"}`.
+**Esperado:** todas as linhas ✅.
+**Se o passo 1 der 401 com os cabeçalhos do app e 200 só com `apikey`:** o projeto usa chave nova e o app precisa mudar o cabeçalho antes do merge. Me avise.
+**Se o IP inventado escapar no passo 6:** publique a função da branch (abaixo, passo 1 da sequência) e repita o passo 6 depois de 15 min.
 **Interromper se:** qualquer diferença entre os erros, e-mail aparecendo em resposta/log, ou erro 5xx.
 **Recuperação:** corrigir a função; o app publicado não é afetado.
+
+## Sequência de publicação (depois de F aprovada)
+1. **Função `entrar` (recomendado, mesmo se F passar).** Edge Functions → `entrar` → atualizar `index.ts` e `logica.ts` com os da `evolucao-001`. Verify JWT continua **desligado**; os Secrets não mudam. A versão nova usa `CF-Connecting-IP` e só aceita destinos de `SAVIA_ORIGENS`, e é compatível com o app publicado. Depois, rodar o script de novo (pode responder N ao passo 6).
+2. **Preview da branch na Vercel:** abrir o último deploy de preview da `evolucao-001`. Deve mostrar a faixa "Teste · dados fictícios", entrar como `@ana` / `demo1234` e não mostrar erros.
+3. **Merge (G), com sua aprovação:** no GitHub, Pull request `evolucao-001` → `main`, revisar e **Merge**. Anotar o commit no Controle.
+4. **Vercel:** esperar o deploy de produção ficar "Ready" (Deployments). Anotar a URL do deploy anterior para o rollback.
+5. **Fumaça (2 min, janela anônima):** abrir `https://savia-wallet.vercel.app`. Deve aparecer a tela de login, **sem** faixa de teste, sem tela de indisponível, sem erros.
+6. **Teste pós-merge com a conta de teste** (roteiro abaixo).
+7. **Modelos de e-mail** (só depois do passo 6 ok): copiar o conteúdo atual de cada modelo para um arquivo seu (é o que permite voltar atrás) e colar os 6 arquivos de `supabase/templates/` (tabela abaixo).
+8. **Convite de novo**, agora com o modelo da Savia (passo F do roteiro pós-merge).
+9. CHANGELOG da publicação (eu faço quando você confirmar).
+
+**Interromper se:** qualquer passo falhar. **Voltar atrás:**
+- **App:** Vercel → Deployments → deploy anterior → **Promote to Production**. Nenhuma migração está envolvida e a 0011 continua sem aplicar.
+- **Modelos:** colar de volta os conteúdos guardados no passo 7. O app aceita os dois formatos.
+- **Função:** publicar de novo a versão anterior.
+
+## Modelos de e-mail (`supabase/templates/`)
+Aplicar só depois do frontend publicado. Em Authentication → Emails, para cada aba: assunto + corpo (colar o arquivo inteiro).
+| Aba no Supabase | Arquivo | Assunto | Link |
+|---|---|---|---|
+| Confirm signup | `confirmar.html` | Confirme seu e-mail na Savia Wallet | `{{ .SiteURL }}/#token_hash={{ .TokenHash }}&type=signup` |
+| Invite user | `convite.html` | Convite para a Savia Wallet | `…&type=invite` |
+| Magic link | `magic_link.html` | Seu link para entrar na Savia Wallet | `…&type=magiclink` |
+| Change email address | `trocar_email.html` | Confirme a troca de e-mail na Savia Wallet | `…&type=email_change` (o Supabase manda um para cada endereço) |
+| Reset password | `recuperar.html` | Criar nova senha na Savia Wallet | `…&type=recovery` |
+| Reauthentication | `reautenticar.html` | Código para confirmar que é você | sem link: `{{ .Token }}` (código de 6 dígitos) |
+
+O Site URL precisa ser `https://savia-wallet.vercel.app`, **sem barra no fim**.
+
+## Teste pós-merge com a conta de teste
+**Regras para não tocar na carteira principal:**
+- usar uma **janela anônima** (ou outro perfil do navegador) no computador e no celular;
+- **não** entrar com a conta principal nesses testes;
+- abrir os links dos e-mails de teste **só** nessa janela (copiar o link e colar nela).
+- A conta principal só é aberta no item I, no seu aparelho de sempre, e só para olhar.
+
+| # | Passo | Esperado |
+|---|---|---|
+| A | Entrar com o @ da conta de teste e a senha | Abre a carteira de teste (ou o Começar). Nada da carteira principal aparece. |
+| B | Cadastrar um banco fictício "TESTE-POS-MERGE", recarregar a página | Continua lá (gravado no banco). |
+| C | Sair e entrar pelo **e-mail** da conta de teste | Entra. |
+| D | Errar a senha uma vez | "Usuário ou senha incorretos." |
+| E | "Esqueci minha senha" → e-mail → abrir o link na janela anônima | "Criar nova senha" → "Continuar" → "Nova senha" (12+) → entra. A barra de endereço fica sem `access_token`/`token_hash`. |
+| F | Painel do Supabase → Users → **Invite** para um 2º e-mail de teste seu (ex.: `seu.email+teste2@…`, se o seu provedor aceitar) → abrir o convite na janela anônima | "Convite para a Savia Wallet" → "Configurar minha conta" (@ + senha) → objetivos → carteira vazia. URL limpa. |
+| G | Abrir o mesmo convite de novo | "Este link expirou ou já foi usado". |
+| H | Na janela da conta de teste (A), abrir um novo convite do 2º e-mail | Aviso "Este aparelho está conectado como @…" e o botão "Voltar para minha carteira" funciona. |
+| I | **No seu aparelho de sempre**, abrir a carteira principal só para olhar | Seus dados como sempre. Se aparecer "Recuperei alterações deste aparelho…", eram mudanças antigas que não tinham chegado ao banco: confira, e a versão anterior ficou guardada neste aparelho. Não edite nada até terminar a conferência. |
+| J | Ajustes → Trocar senha na conta de teste, com a senha atual | "Senha trocada ✓" (se o Supabase pedir, chega um código por e-mail). |
+| K | Celular (320–430 px): repetir A e E | Telas cabem, sem rolagem lateral. |
+| L | Limpeza (opcional) | Sair. Apagar o 2º usuário de teste em Users: os dados dele saem juntos (`on delete cascade`). |
+
+**Interromper se:** algum dado da carteira principal aparecer na conta de teste, a URL guardar token, ou aparecer o login comum depois de aceitar um convite. **Recuperação:** promover o deploy anterior (Sequência, "Voltar atrás").
 
 ## G. Aprovação e merge
 **Objetivo:** publicar o app novo.
@@ -178,7 +266,7 @@
 | Regras financeiras (`tests/goals.test.mjs`) | 23/23 |
 | Ambientes (`tests/ambiente.test.mjs`) | 17/17 |
 | Produção indisponível no domínio oficial (`tests/ui/producao_indisponivel.test.py`) | 22/22 |
-| Lógica da função de login (`logica.test.ts`) | 14/14 |
+| Lógica da função de login (`logica.test.ts`) | 14/14 (16/16 depois da validação pré-merge) |
 | 0010 revisada: concorrência, bloqueio malicioso, privacidade, gatilho, HMAC, compatibilidade (`tests/e2e/login_0010.test.py`) | 22/22 |
 | Verificações 0010 antes/depois | 13/13 · 22/22 `ok` |
 | Login de ponta a ponta com o Auth oficial (`tests/e2e/auth.test.py`) | 33/33 |
@@ -188,12 +276,18 @@
 | 0009 × versão publicada (`tests/e2e/correcao_0009.test.py`) | 9/9 |
 | Links de e-mail com o Auth v2.199 configurado como a produção: convite (novo, com outra sessão, expirado, reutilizado), confirmação de cadastro (mesmo e outro navegador), recuperação, troca de senha com senha atual e reautenticação, troca de e-mail em 2 passos, links inválidos, isolamento, URL sem tokens, 320–430 px (`tests/e2e/links.test.py`, modelos padrão e da Savia) | 94/94 |
 | Leitura dos links e regra de senha (`tests/link.test.mjs`) | 13/13 |
+| Pré-merge: cópia antiga com prova de dono, sem prova, troca de conta, gravação antes da leitura, redirecionamentos, token do histórico (`tests/e2e/dados_locais.test.py`) | 28/28 |
+| Regras da cópia antiga (`tests/legado.test.mjs`) | 10/10 |
+| Lógica da função com IP confiável e destino seguro (`logica.test.ts`) | 16/16 |
+| Roteiro da etapa F contra a pilha local (`tests/producao/testar_entrar.sh`) | 13 ✅ + origem conferida direto na função (o gateway local não repassa `Origin`) |
 | Suítes de login acima repetidas com o Auth v2.199 | todas iguais |
 | Verificações 0009 antes/depois | todas `ok` |
 
 Nenhum teste toca o banco de produção: tudo roda em Postgres local, Auth local, PostgREST local e, na interface, em modo demonstração ou na pilha local. O preview sem variáveis de banco de teste roda em demonstração (dados no navegador).
 
 ## Problemas identificados
+- Pré-merge: cópia local antiga não seria lida (alterações não sincronizadas ficariam fora do banco); estado da conta anterior na memória ao trocar de conta; gravação de carteira vazia possível durante a abertura. Corrigidos na branch (seção "Validação pré-merge").
+- Função publicada: limite por IP baseado no 1º `X-Forwarded-For` (o cliente pode inventar). O passo 6 do roteiro F diagnostica; a correção está na branch.
 - Convite aceito abria o login comum, com o token na URL. A causa está no app, não no Supabase. Corrigido na branch (E.2); em produção só depois da etapa G.
 - Diferença de tempo residual (~20 ms) entre conta existente e inexistente no login.
 - Cadastro revela @ em uso (inevitável) e, sem "Confirm email", e-mail em uso.

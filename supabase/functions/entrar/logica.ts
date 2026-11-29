@@ -37,6 +37,27 @@ export const LIMITES: Record<string, { idIp?: number; id?: number; ip: number }>
 };
 export const TEMPO_MINIMO_MS = 700;
 
+// IP de quem chamou. CF-Connecting-IP é escrito pela borda (Cloudflare) e não
+// pode ser trocado pelo cliente; X-Forwarded-For pode chegar com valores
+// inventados no começo da lista, então só vale como último recurso.
+export function ipDoPedido(h: (nome: string) => string | null): string {
+  const cf = (h("cf-connecting-ip") || "").trim();
+  if (cf) return cf;
+  const real = (h("x-real-ip") || "").trim();
+  if (real) return real;
+  return (h("x-forwarded-for") || "").split(",")[0].trim();
+}
+
+// Para onde o link do e-mail pode voltar: só para as origens da Savia
+// (o Supabase Auth também confere a lista de Redirect URLs).
+export function destinoSeguro(url: unknown, origens: string[]): string | undefined {
+  if (typeof url !== "string" || !url) return undefined;
+  try {
+    const u = new URL(url);
+    return origens.includes(u.origin) && (u.protocol === "https:" || u.hostname === "127.0.0.1" || u.hostname === "localhost") ? `${u.origin}${u.pathname}` : undefined;
+  } catch { return undefined; }
+}
+
 export const MSG = {
   invalido: "Usuário ou senha incorretos.",
   muitas: "Muitas tentativas. Espere alguns minutos e tente de novo.",

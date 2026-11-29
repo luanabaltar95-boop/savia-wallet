@@ -131,3 +131,22 @@ Deno.test("tentativa reservada e não concluída conta como falha (função caiu
   for (let i = 0; i < 5; i++) await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "7.7.7.7", quebra);
   igual((await tratar({ acao: "entrar", login: "@ana", senha: "certa123" }, "7.7.7.7", f.d)).status, 429);
 });
+
+Deno.test("IP: CF-Connecting-IP vence o X-Forwarded-For (que o cliente pode inventar)", async () => {
+  const { ipDoPedido } = await import("./logica.ts");
+  const h = (m: Record<string, string>) => (n: string) => m[n] ?? null;
+  igual(ipDoPedido(h({ "x-forwarded-for": "6.6.6.6, 1.1.1.1", "cf-connecting-ip": "1.1.1.1" })), "1.1.1.1");
+  igual(ipDoPedido(h({ "x-forwarded-for": "2.2.2.2" })), "2.2.2.2");
+  igual(ipDoPedido(h({})), "");
+});
+
+Deno.test("destino do link: só as origens da Savia", async () => {
+  const { destinoSeguro } = await import("./logica.ts");
+  const O = ["https://savia-wallet.vercel.app"];
+  igual(destinoSeguro("https://savia-wallet.vercel.app/", O), "https://savia-wallet.vercel.app/");
+  igual(destinoSeguro("https://savia-wallet.vercel.app/?x=1#y", O), "https://savia-wallet.vercel.app/");
+  igual(destinoSeguro("https://evil.example/", O), undefined);
+  igual(destinoSeguro("https://savia-wallet.vercel.app.evil.example/", O), undefined);
+  igual(destinoSeguro("javascript:alert(1)", O), undefined);
+  igual(destinoSeguro(42, O), undefined);
+});

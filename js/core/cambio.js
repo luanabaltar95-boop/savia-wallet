@@ -85,7 +85,8 @@ export async function atualizarMercado(ctx) {
   try {
     const r = await fetch(`https://open.er-api.com/v6/latest/${base}`);
     const j = await r.json();
-    if (j && j.rates) { st.mercado = { base, em: Date.now(), rates: j.rates }; ctx.persist(); ctx.rerender(); }
+    // Só grava se a mesma carteira ainda estiver aberta
+    if (j && j.rates && ctx.state === st) { st.mercado = { base, em: Date.now(), rates: j.rates }; ctx.persist(); ctx.rerender(); }
   } catch { /* sem internet: fica a última cotação */ }
   buscando = false;
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Release 001 — validação pré-merge (branch `evolucao-001`, não publicada)
+- **Cópia local antiga:** alterações não sincronizadas da versão publicada (chave pelo @) voltam para a conta só com prova de dono (`js/core/legado.js`): chave igual à da versão antiga, registros em comum com a carteira do banco e cópia mais nova. A versão do banco substituída fica guardada no aparelho. Sem prova, nada é importado nem apagado.
+- **Troca de conta:** `limparSessao` grava o pendente da conta anterior e zera toda a memória dela. Gravações, cotação e publicação de outra conta são descartadas. Nada é gravado antes de a carteira ser conferida com o banco (antes, a carteira vazia podia ser gravada por cima).
+- **Links:** a URL limpa é sempre um caminho do próprio site. Os tokens que chegam no `#access_token` são trocados duas vezes na hora, e o que ficou no histórico deixa de valer.
+- **Função `entrar`** (publicar de novo): IP por `CF-Connecting-IP`; destino do e-mail de recuperação só nas origens da Savia.
+- Roteiro `tests/producao/testar_entrar.sh` (etapa F) e testes `dados_locais.test.py` (28) e `legado.test.mjs` (10). Na pilha local, as Redirect URLs agora seguem o padrão da produção (`/**`).
+
 ## Release 001 — links de e-mail (branch `evolucao-001`, não publicada)
 - **Convite aceito abria o login comum, com o token na URL.** O supabase-js estava em PKCE e recusava o formato `#access_token` dos convites e da recuperação feita pela função; o token ficava na URL. Agora `js/core/retornoLink.js` lê e limpa a URL antes do roteamento, e `js/core/link.js` valida no Supabase com um toque.
 - **Novas telas:**

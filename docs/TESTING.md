@@ -73,3 +73,12 @@ PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e
   - `curto`: links que vencem em 4 s.
 - Senha vazada: o gateway de teste simula a resposta do HaveIBeenPwned do Supabase para a senha `Vazada-Teste-2026`. O serviço real não é acessível daqui.
 - Screenshots em `/tmp/shots/l*.png`, com dados fictícios.
+
+## 11. Integridade dos dados no aparelho e troca de conta
+```
+node tests/legado.test.mjs   # cópia antiga: só com prova de dono (10)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/dados_locais.test.py   # 28
+```
+
+## 12. Função `entrar` em produção (você roda, do seu computador)
+`bash tests/producao/testar_entrar.sh`: credenciais digitadas localmente, nada no histórico. Use só a conta de teste. Detalhes em `RELEASE_001.md`, etapa F.

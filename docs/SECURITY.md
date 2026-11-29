@@ -82,6 +82,14 @@ Sem mexer em dados; pode rodar mais de uma vez.
   - Ajustes pede a senha atual e, para sessões com mais de 24 h, o código de reautenticação.
 - **Sem chaves privilegiadas:** convites são enviados pelo painel do Supabase; o app usa só a chave publishable/anon.
 
+### Validação pré-merge (integridade e troca de conta)
+- **Cópia antiga:** volta só com prova de dono (chave da versão antiga para esta conta, registros em comum com a carteira do banco e cópia mais nova). Há backup da versão substituída; sem prova, nada é importado nem apagado. Ver `js/core/legado.js` e `RELEASE_001.md`.
+- **Troca de conta:** `limparSessao` grava o pendente da conta anterior e zera a memória dela. Cada conta aberta tem um número, e o que for de outra conta é descartado. Nada é gravado antes de conferir com o banco.
+- **Tokens no histórico:** no formato `#access_token`, os tokens são trocados duas vezes ao abrir a sessão. O refresh token que ficou no histórico global do navegador passa a ser recusado (e, se alguém tentar usá-lo, o Supabase encerra a sessão inteira).
+- **Função `entrar`:**
+  - o IP vem de `CF-Connecting-IP`, porque o `X-Forwarded-For` pode ser inventado pelo cliente;
+  - o destino do e-mail de recuperação só é aceito se estiver em `SAVIA_ORIGENS`, além da lista de Redirect URLs do Auth.
+
 ## Outras verificações
 - Chaves no frontend: só a **publishable/anon** (pública por definição). Nenhuma `service_role`/`sb_secret`/JWT de serviço no repositório nem no histórico.
 - Dados pessoais versionados: nenhum (busca por nomes, bancos, valores e e-mails no código, docs, testes e histórico). Arquivos `*PRIVADO*` no `.gitignore`.

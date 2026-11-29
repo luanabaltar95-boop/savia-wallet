@@ -32,6 +32,8 @@ export GOTRUE_DB_DRIVER=postgres DATABASE_URL="postgres://supabase_auth_admin:au
 export GOTRUE_DB_MIGRATIONS_PATH="$FERR/migrations" GOTRUE_JWT_SECRET="$SEGREDO" GOTRUE_JWT_EXP=${JWT_EXP:-3600} GOTRUE_JWT_AUD=authenticated
 export GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated GOTRUE_JWT_ADMIN_ROLES=service_role API_EXTERNAL_URL=http://127.0.0.1:9999
 export GOTRUE_SITE_URL=http://127.0.0.1:8765 GOTRUE_URI_ALLOW_LIST="http://127.0.0.1:8765/*" GOTRUE_API_HOST=127.0.0.1 PORT=9999
+# Como a produção ("https://savia-wallet.vercel.app/**")
+if [ "${AUTH_PRODUCAO:-0}" = 1 ]; then export GOTRUE_URI_ALLOW_LIST="http://127.0.0.1:8765/**"; fi
 # Regras do Auth. Padrão = testes antigos. AUTH_PRODUCAO=1 = regras da produção
 # (confirmar e-mail, senha 12+, senha atual ao trocar, reautenticação).
 if [ "${AUTH_PRODUCAO:-0}" = 1 ]; then
