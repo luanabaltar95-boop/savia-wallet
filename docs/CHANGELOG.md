@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-28 — Produção: etapa F concluída
+- Edge Function `entrar` atualizada com o código do commit `c252bf0` (IP pelo `CF-Connecting-IP`; destino só nas origens da Savia) e testada no Supabase hospedado: 14/14, zero alertas. Logs conferidos pela proprietária.
+- Preparação da etapa G registrada no `RELEASE_001.md`: PR #2 sem conflitos, regressão final, rollback compatível e checklist GO/NO-GO. O app novo ainda não foi publicado.
+
 ## Release 001 — validação pré-merge (branch `evolucao-001`, não publicada)
 - **Cópia local antiga:** alterações não sincronizadas da versão publicada (chave pelo @) voltam para a conta só com prova de dono (`js/core/legado.js`): chave igual à da versão antiga, registros em comum com a carteira do banco e cópia mais nova. A versão do banco substituída fica guardada no aparelho. Sem prova, nada é importado nem apagado.
 - **Troca de conta:** `limparSessao` grava o pendente da conta anterior e zera toda a memória dela. Gravações, cotação e publicação de outra conta são descartadas. Nada é gravado antes de a carteira ser conferida com o banco (antes, a carteira vazia podia ser gravada por cima).
