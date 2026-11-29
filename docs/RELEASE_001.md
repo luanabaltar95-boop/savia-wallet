@@ -7,7 +7,7 @@
 |---|---|
 | Branch da release | `evolucao-001` |
 | Correção isolada | `seguranca-0009` (só SQL + verificações + guia) |
-| Versão publicada hoje | `main` (antes da release) |
+| Versão publicada hoje | `main` em `ca59997` até o merge da etapa G |
 | Commit da release | preencher no merge (etapa G). Último commit com código: `c252bf0`; os seguintes mudam só `docs/`. |
 | Pull Request | #2 `evolucao-001` → `main`: https://github.com/luanabaltar95-boop/savia-wallet/pull/2 |
 | Domínio oficial | https://savia-wallet.vercel.app |
@@ -22,7 +22,7 @@
 | D. Edge Function `entrar` | ✅ concluída | 2026-11-28 | Publicada; `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados; Verify JWT desligado. |
 | E. Auth e confirmação de e-mail | 🔄 em andamento | 2026-11-28 | SMTP pelo Resend (domínio `gosavia.com` verificado, remetente "Savia Wallet"), entrega de convite confirmada. **Falha no aceite do convite** identificada e corrigida na branch (ver E.2); falta publicar o app (etapa G) e, opcionalmente, trocar os modelos de e-mail. |
 | F. Testes reais da função | ✅ concluída | 2026-11-28 | Função atualizada com o código do `c252bf0` e testada no Supabase hospedado: **14/14, zero alertas**. Logs conferidos pela proprietária, sem dados sensíveis. |
-| G. Aprovação e merge da `evolucao-001` | ⏳ preparada, aguardando o GO da proprietária | 2026-11-28 | PR #2 sem conflitos; regressão final, rollback e demonstração no celular ok. Faltam: preview validado por você, variáveis da Vercel, backup de hoje, aparelhos sincronizados (ver checklist GO/NO-GO). |
+| G. Aprovação e merge da `evolucao-001` | 🔄 GO dado pela proprietária em 2026-11-29 00:19 (horário de Nova York) | 2026-11-29 | Checklist GO/NO-GO completo (seção "GO da etapa G"). Merge do PR #2 com "Create a merge commit". |
 | H. Validação no domínio oficial | ⏸ | | |
 | I. Migração 0011 | ⏸ | | |
 | J. Desativar o login antigo | ⏸ | | |
@@ -192,6 +192,24 @@ Depois: Edge Functions → `entrar` → **Logs**. Só podem aparecer linhas como
 | 7b | Rollback: versão publicada × carteira gravada pela nova | ✅ 7/7: a `main` abre a conta criada pela nova, mostra os dados e grava sem apagar os objetivos novos; a nova volta a ler tudo. Mesmo aparelho, mesma cópia local. |
 | 8 | Backup do banco de produção | ⏳ **falta você fazer hoje** (procedimento abaixo). No plano gratuito do Supabase não há backup automático para restaurar. |
 | 9 | Risco residual dos dados locais | revisado abaixo. Mitigação antes do merge: sincronizar os aparelhos. |
+
+### GO da etapa G (2026-11-29, confirmado pela proprietária)
+| # | Item do checklist | Status |
+|---|---|---|
+| 6 | Preview da Vercel validado | ✅ proprietária |
+| 7 | `SUPABASE_URL` e `SUPABASE_ANON_KEY` **ausentes** nas variáveis da Vercel (produção usa o projeto fixo no código; preview em modo demonstração) | ✅ proprietária |
+| 8 | Backup: plano **Pro**, 7 backups físicos automáticos; último em 2026-11-28 08:45:23 UTC; CSVs complementares salvos localmente (fora do Git) | ✅ proprietária |
+| 8b | Contagem antes do merge: `wallet_carteiras` 2 · `wallet_compartilhados` 2 · `wallet_conexoes` 1 · `wallet_importacoes` 0 · `wallet_perfis` 3 (total 8) | ✅ (comparar depois do merge) |
+| 9 | Aparelhos sincronizados antes do merge | ✅ proprietária |
+| 11 | Referência de rollback: commit de produção anterior `ca59997`; deploy anterior `https://savia-wallet-f3caphxp6-the-pickle-open-edition-01.vercel.app` | ✅ |
+| — | Função `entrar` 14/14, zero alertas; logs conferidos | ✅ (etapa F) |
+| — | Último commit validado `ed97557`; último com código `c252bf0`; desde então só `docs/` | ✅ conferido antes do merge |
+
+**Rollback desta etapa:** Vercel → Deployments → `savia-wallet-f3caphxp6-…` → ⋯ → **Promote to Production** (ou Instant Rollback). O código volta para o `ca59997`, e o banco não precisa de nada.
+
+Com o backup físico do plano Pro, o roteiro de restauração mudou. Ordem de preferência:
+1. restaurar só a carteira afetada a partir dos CSVs;
+2. só em último caso, Database → Backups → restaurar o backup do dia, o que desfaz tudo que foi gravado depois dele e deixa o projeto fora do ar durante a restauração.
 
 ### Backup antes do merge (você faz; nada vai para o Git nem para o chat)
 1. Supabase → **Database → Backups**. Se houver backup diário de hoje (planos pagos), anote a data e a hora. Se não houver (plano gratuito), siga o passo 2.
