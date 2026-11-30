@@ -384,7 +384,7 @@ Produção em `fcae0a9`. Nenhuma correção aplicada: as correções esperam a a
 | Recuperação com @ inexistente | ✅ mensagem genérica, só a função chamada |
 | K · telas de acesso (Entrar, Criar, Esqueci) em 320/375/390/430 px | ✅ sem rolagem lateral |
 | Testes A–C, E–J e L com `@teste.savia` | ⏳ bloqueado: precisa da proprietária para o login (senha), os links de e-mail e o convite pelo painel |
-| Contagens e integridade do banco | ⏳ bloqueado: a proprietária roda a consulta abaixo |
+| Contagens e integridade do banco (2026-11-30, rodadas pela proprietária) | ✅ íntegro. Detalhes em "Banco: resultado" |
 
 ### Testes locais (pilha local com o Auth oficial; dados fictícios)
 `tests/e2e/fundacao.test.py`: 36 de 37 aprovados.
@@ -413,7 +413,28 @@ A trajetória muda por objetivo: céu, etapas e texto próprios (`f7-vistas.png`
 | P7 | O aviso "Já encontrei na carteira…" do onboarding quase nunca aparece: carteira com dados pula o onboarding. | Baixa | `precisaComecar` exige carteira sem bancos, contas e cartões, que são justamente os dados que o aviso lista. O reaproveitamento funciona pelos Ajustes (testado). | `js/pages/comecar.js` | Nenhum para o usuário. | Remover o aviso ou mostrar quando um objetivo novo for criado. |
 | P8 | Números sempre no formato brasileiro (1.000,00), também para quem é dos EUA. | Baixa | `toLocaleString("pt-BR")` fixo. | `js/core/format.js` | Leitura estranha para o mercado dos EUA. | Formato pelo idioma ou país da carteira. |
 
-### Banco: integridade (a proprietária roda no SQL Editor e me manda só o resultado)
+### Banco: resultado (2026-11-30, produção, consultas rodadas pela proprietária)
+| Tabela | Antes do merge | Agora | Diferença |
+|---|---|---|---|
+| wallet_carteiras | 2 | 3 | +1: a carteira da `@teste.savia`, criada no onboarding da versão nova |
+| wallet_perfis | 3 | 3 | 0: o perfil da `@teste.savia` já existia antes do merge (criado na etapa F) |
+| wallet_conexoes | 1 | 1 | 0 |
+| wallet_compartilhados | 2 | 2 | 0 |
+| wallet_importacoes | 0 | 0 | 0 |
+| contas sem perfil | — | 1 | provavelmente o 1º convite, aceito antes da correção dos links. **Não excluir** (decisão da proprietária). Ao entrar pela versão nova, essa conta passa pela tela "Configurar minha conta" para escolher o @. |
+
+| Carteira (código anônimo) | De teste | Última gravação (UTC) | Gravada depois do merge |
+|---|---|---|---|
+| `638cdf0a` | não | 2026-11-28 04:46:00 | não |
+| `976b536d` | não | 2026-11-29 03:58:23 | não |
+| `dbc19507` | sim | 2026-11-30 01:56:22 | sim (esperado) |
+
+**Conclusão:**
+- Nenhuma carteira que não é de teste foi gravada depois do merge.
+- A única linha nova é a da conta de teste.
+- As carteiras existentes não foram tocadas pela publicação.
+
+### Banco: integridade (consulta usada)
 ```sql
 -- 1) Contagens (compare com: carteiras 2 · compartilhados 2 · conexoes 1 · importacoes 0 · perfis 3)
 select 'carteiras' t, count(*) n from public.wallet_carteiras
