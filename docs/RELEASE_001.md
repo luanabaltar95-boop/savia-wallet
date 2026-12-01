@@ -393,7 +393,10 @@ Produção em `fcae0a9`. Nenhuma correção aplicada: as correções esperam a a
 | K · 7 páginas logadas em 320/375/390/430 px | ✅ nenhuma rolagem lateral |
 | L · sair | ✅ a sessão é apagada; as páginas voltam para "Entrar"; nenhum dado na tela. A cópia local da carteira **continua** no aparelho (P10) |
 | E · pedido de recuperação para `@teste.savia` | ✅ mensagem genérica, só a função `entrar` foi chamada. Falta abrir o link do e-mail e criar a nova senha (proprietária) |
-| C, E (link), F, G, I, J | ⏳ precisam da proprietária (e-mail, senha, painel) |
+| E · link de recuperação → nova senha | ✅ feito pela proprietária no navegador dela ("deu certo"). Confirmado indiretamente: o login seguinte entrou com a **nova** senha |
+| C · login pelo e-mail com a nova senha (2026-12-01, painel do app) | ✅ login por senha, só pela função `entrar`; carteira de teste aberta com "TESTE-POS-MERGE" intacto |
+| J · trocar senha em Ajustes (senha atual + nova, digitadas pela proprietária) | ✅ o Supabase aceitou (`/auth/v1/user` 200); sem pedido de código (sessão com menos de 24 h, como esperado) |
+| F, G, I | ⏳ precisam da proprietária (convite pelo painel; olhar a carteira principal) |
 | Contagens e integridade do banco (2026-11-30, rodadas pela proprietária) | ✅ íntegro. Detalhes em "Banco: resultado" |
 
 ### Testes locais (pilha local com o Auth oficial; dados fictícios)
