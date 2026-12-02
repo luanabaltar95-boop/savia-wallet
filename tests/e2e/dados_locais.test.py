@@ -147,8 +147,12 @@ async def main():
         check("GASTO-ANTES-DE-SAIR" in carteira(bia), "mudança feita logo antes de sair foi gravada na conta certa")
         check("GASTO-ANTES-DE-SAIR" not in carteira(ana), "e não na outra conta")
         local = await pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
-        check(f"savia-wallet:u:{ana}" in local and f"savia-wallet:u:{bia}" in local, "cada conta tem sua cópia local separada")
-        check(json.loads(local).get(f"savia-wallet:u:{ana}", "").count("GASTO-ANTES") == 0, "cópia local da outra conta intacta")
+        # Evolução 002 (P10): com tudo enviado, sair apaga a cópia da conta e o controle de sincronização.
+        # Ficam de propósito: cópias antigas (só mexidas com prova de dono) e o backup ":antes-de-recuperar".
+        chaves = [k for k in json.loads(local) if k.startswith("savia-wallet:u:")]
+        principais = [k for k in chaves if not k.endswith(":antes-de-recuperar")]
+        check(principais == [], f"tudo enviado: sair apaga a cópia local e o controle de sincronização {principais}")
+        check("GASTO-ANTES" not in local, "o último gasto não fica no aparelho depois de sair")
         check(not pg.erros, f"sem erros na página {pg.erros[:1]}")
         await pg.context.close()
 

@@ -4,12 +4,12 @@
 | Tabela | Conteúdo | Acesso (RLS) |
 |---|---|---|
 | `wallet_perfis` | usuário ↔ nome de usuário | só o dono |
-| `wallet_carteiras` | `dados jsonb` = state inteiro | só o dono |
+| `wallet_carteiras` | `dados jsonb` = state inteiro; `versao bigint` (0012) sobe a cada gravação | só o dono |
 | `wallet_conexoes` | pedidos de conexão por @ | as duas pontas |
 | `wallet_compartilhados` | contas divididas entre usuários | dono e convidado (dono/com não mudam — 0009) |
 | `wallet_login_tentativas` | tentativas de login (chaves HMAC; `ok` null = reservada) — 0010 | só o servidor |
 
-`wallet_perfis.encontravel` (0010): se quem não tem conexão aceita comigo pode me achar pelo @. Funções só do servidor: `wallet_email_para_login`, `wallet_login_tentar`, `wallet_login_concluir` (e, depois da 0011, `wallet_email_do_usuario`, `wallet_usuario_livre`). Para a pessoa logada: `wallet_completar_perfil` (cadastro incompleto). Gatilho `wallet_novo_usuario` em `auth.users`.
+`wallet_perfis.encontravel` (0010): se quem não tem conexão aceita comigo pode me achar pelo @. Funções só do servidor: `wallet_email_para_login`, `wallet_login_tentar`, `wallet_login_concluir` (e, depois da 0011, `wallet_email_do_usuario`, `wallet_usuario_livre`). Para a pessoa logada: `wallet_completar_perfil` (cadastro incompleto) e `wallet_salvar_carteira(dados, base)` (0012: grava só se a versão do banco for a `base`; senão devolve a atual, sem gravar). Gatilho `wallet_novo_usuario` em `auth.users`.
 
 ## `state` (um por usuário)
 - `config` — partes editáveis: `semanais`, `mensais`, `parcelas`, `pontuais`, `cartoes`, `outras`, `pedidos`, `categorias`, `ciclo`, `metas` (piso), `entradas`, `modulos`, `moeda`, **`objetivos`**, legado `objetivo` e `colchaoSemanal`.
@@ -76,3 +76,9 @@ programa: { id, nome, pais, unidade, saldo, nivel, atualizadoEm, origem,
 beneficio: { id, cartao, tipo, valor, periodo, usado }
 ```
 `saldo` de programa nunca entra em bancos, recursos do período ou patrimônio.
+
+## No aparelho (por conta)
+- `savia-wallet:u:<id>` — cópia da carteira.
+- `savia-wallet:u:<id>:sinc` — controle da sincronização (0012): `versao` do banco que o aparelho conhece, `base` (a carteira dessa versão, usada para juntar) e `pendente`.
+- `savia-wallet:u:<id>:antes-de-recuperar` — backup da recuperação de cópia antiga (Release 001). Fica de propósito.
+Sair com tudo enviado apaga as duas primeiras.

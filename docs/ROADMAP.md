@@ -54,7 +54,7 @@ O Financial Core (não iniciado) será desenhado para: Banking & Open Finance (b
 | I6 | **Travel & Rewards:** programas de pontos e benefícios onde houver acesso oficial; senão manual |
 Nenhum fornecedor escolhido; nada contratado.
 
-## Proposta — Evolução 002: pagamentos que pensam no risco (em análise, não implementado)
+## Evolução 002: pagamentos que pensam no risco (em implementação na branch `evolucao-002`, não publicada)
 Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo genérico, para qualquer pessoa e qualquer país.
 
 ### Decisões já tomadas pela proprietária
@@ -101,7 +101,7 @@ Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo gené
 ### Fases sugeridas (cada uma com testes, preview e aprovação)
 | Fase | Entrega | Por quê nessa ordem |
 |---|---|---|
-| S | Sincronização robusta: versão, conflito, juntar alterações independentes, reenvio ao reconectar, limpeza ao sair (P4, P5, P10) | Mais dados e mais telas de edição aumentam o risco de perder alterações |
+| S ✅ (branch) | Sincronização robusta: versão, conflito, juntar alterações independentes, reenvio ao reconectar, limpeza ao sair (P4, P5, P10) | Mais dados e mais telas de edição aumentam o risco de perder alterações |
 | 2a | Jeito de pagar + padrão inteiro + reserva antecipada + mínimo inteiro + débito automático em conta + **cobrança automática em cartão** (com dia de fechamento) | Resolve o "pagamento quebrado", o Affirm e as assinaturas no cartão |
 | 2b | Números honestos (P1, P2, P3) + valor variável do mês | Mesma regra de origem dos números |
 | 2c | Motor de risco + situação em atraso com aprendizado do custo | Base para o ranking |

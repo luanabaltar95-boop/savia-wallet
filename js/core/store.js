@@ -26,3 +26,21 @@ export function save(state, id) {
   if (!id) return;
   try { localStorage.setItem(chave(id), JSON.stringify({ ...state, _dono: id })); } catch { /* sem armazenamento */ }
 }
+
+// Estado da sincronização desta conta neste aparelho:
+// { versao: versão do banco que este aparelho conhece, base: carteira nessa
+//   versão (para juntar alterações), pendente: há mudança ainda não enviada }
+const chaveSinc = (id) => `${KEY}:u:${id}:sinc`;
+export function loadSinc(id) {
+  if (!id) return null;
+  try { const m = JSON.parse(localStorage.getItem(chaveSinc(id))); return m && typeof m === "object" ? m : null; } catch { return null; }
+}
+export function saveSinc(id, m) {
+  if (!id) return;
+  try { localStorage.setItem(chaveSinc(id), JSON.stringify(m)); } catch { /* sem armazenamento */ }
+}
+// Ao sair com tudo enviado: apaga a cópia da carteira deste aparelho
+export function apagarLocal(id) {
+  if (!id) return;
+  try { localStorage.removeItem(chave(id)); localStorage.removeItem(chaveSinc(id)); } catch { /* nada */ }
+}

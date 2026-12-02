@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 — Evolução 002, fase S: sincronização robusta (branch `evolucao-002`, não publicada)
+- **P4 (duas abas ou aparelhos):** cada gravação leva a versão que o aparelho conhecia. Se o banco mudou, o app junta as alterações (listas por id, campos por campo) em vez de sobrescrever, e avisa "Juntei alterações feitas em outro aparelho". Migração `0012_sincronizacao.sql` (coluna `versao`, gatilho e RPC `wallet_salvar_carteira`), com rollback e verificações antes/depois.
+- **P5 (sem internet):** envia sozinho ao voltar a internet, ao voltar para a aba e a cada 30 s em erro. A aba parada busca a versão nova quando volta a ficar visível.
+- **P10 (sair):** com tudo enviado, a cópia da conta é apagada do aparelho. Com pendência, fica guardada, o login avisa e ela é enviada no próximo login.
+- Compatível com a versão publicada (que grava direto: o gatilho sobe a versão e o app novo junta) e com banco sem a 0012 (grava como antes).
+- Testes: RLS 43 (11 novos), `mesclar.test.mjs` 12, `sincronizacao.test.py` 17; `fundacao` (38) passa a rodar com a 0012 e verifica o conflito entre aparelhos e a volta sozinha; `dados_locais` (28) atualizado para a limpeza ao sair. Regressão completa verde.
+- Plano de aplicação da 0012: `docs/RELEASE_002.md`. Nada aplicado em produção.
+
 ## 2026-12-01 — Proposta da Evolução 002 (só documentação)
 - `ROADMAP.md`: pagamentos que pensam no risco. Cobre: valor inteiro como padrão (cartões aceitam parcial); débito automático; reserva antes do vencimento; motor de risco; ranking da pessoa; mover no plano; valor variável do mês; atraso com valor devido; cartões com moeda própria e com limite garantido por depósito. Nada implementado.
 

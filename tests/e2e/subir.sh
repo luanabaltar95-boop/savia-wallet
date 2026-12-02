@@ -69,6 +69,8 @@ SQL
 for f in supabase/migrations/*.sql; do
   case "$f" in *PRIVADO*) continue;; esac
   n=$(basename "$f" | cut -c1-4); if [ "$n" \> "$ATE" ]; then continue; fi
+  # PULAR="0011 …": migrações que ficam de fora (ex.: 0011 ainda não aplicada em produção)
+  case " ${PULAR:-} " in *" $n "*) continue;; esac
   psql -qd $DB -v ON_ERROR_STOP=1 -f "$f" >/dev/null
 done
 psql -qd $DB -c "grant all on all tables in schema public to service_role; grant all on all sequences in schema public to service_role;" >/dev/null

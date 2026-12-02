@@ -262,18 +262,40 @@ const real = {
     const { error } = await c.auth.updateUser({ password: nova, current_password: atual || undefined, nonce: codigo || undefined });
     if (error) throw comCodigo(error);
   },
+  // Carteira do banco com a versão: { dados, versao } | null
   async carregar() {
     const c = await cliente();
-    const { data, error } = await c.from("wallet_carteiras").select("dados").maybeSingle();
-    if (error) throw error;
-    return data ? data.dados : null;
+    let r = await c.from("wallet_carteiras").select("dados, versao").maybeSingle();
+    if (r.error && semVersao(r.error)) r = await c.from("wallet_carteiras").select("dados").maybeSingle();
+    if (r.error) throw r.error;
+    return r.data ? { dados: r.data.dados, versao: r.data.versao ?? null } : null;
   },
-  async salvar(id, dados) {
+  // Só a versão (para saber se outro aparelho gravou), sem baixar a carteira
+  async versaoNoBanco() {
     const c = await cliente();
-    const { error } = await c.from("wallet_carteiras").upsert({ user_id: id, dados, updated_at: new Date().toISOString() });
+    const { data, error } = await c.from("wallet_carteiras").select("versao").maybeSingle();
+    if (error) { if (semVersao(error)) return null; throw error; }
+    return data ? data.versao : 0;
+  },
+  // Grava só se o banco ainda estiver na versão "base" deste aparelho.
+  // { ok: true, versao } ou { ok: false, versao, dados } (conflito: juntar e tentar de novo)
+  async salvar(id, dados, base) {
+    const c = await cliente();
+    const { data, error } = await c.rpc("wallet_salvar_carteira", { p_dados: dados, p_base: base || 0 });
+    if (error && semVersao(error)) {
+      // Banco ainda sem a 0012: grava como antes (vale a última gravação)
+      const up = await c.from("wallet_carteiras").upsert({ user_id: id, dados, updated_at: new Date().toISOString() });
+      if (up.error) throw up.error;
+      return { ok: true, versao: null };
+    }
     if (error) throw error;
+    const r = Array.isArray(data) ? data[0] : data;
+    if (!r) throw new Error("resposta vazia ao salvar");
+    return r.ok ? { ok: true, versao: r.v } : { ok: false, versao: r.v, dados: r.d };
   },
 };
+// Banco ainda sem a migração 0012 (coluna/função de versão)
+const semVersao = (e) => !!e && (e.code === "PGRST202" || e.code === "42883" || e.code === "42703" || /wallet_salvar_carteira|versao/.test(e.message || ""));
 
 // Backend falso (localStorage) — só para testar telas sem internet
 const MK = "savia-wallet-mock";
@@ -331,8 +353,15 @@ const mock = {
     if (d.users[d.sessao] !== atual) { const e = new Error("senha"); e.code = "current_password_invalid"; throw e; }
     d.users[d.sessao] = nova; mput(d);
   },
-  async carregar() { const d = mdb(); return d.dados[d.sessao] || null; },
-  async salvar(id, dados) { const d = mdb(); d.dados[id] = dados; mput(d); },
+  async carregar() { const d = mdb(); const v = (d.versoes || {})[d.sessao] || (d.dados[d.sessao] ? 1 : 0); return d.dados[d.sessao] ? { dados: d.dados[d.sessao], versao: v } : null; },
+  async versaoNoBanco() { const d = mdb(); return (d.versoes || {})[d.sessao] || (d.dados[d.sessao] ? 1 : 0); },
+  async salvar(id, dados, base) {
+    const d = mdb(); d.versoes = d.versoes || {};
+    const atual = d.versoes[id] || (d.dados[id] ? 1 : 0);
+    if ((base || 0) !== atual) return { ok: false, versao: atual, dados: d.dados[id] || null };
+    d.dados[id] = dados; d.versoes[id] = atual + 1; mput(d);
+    return { ok: true, versao: atual + 1 };
+  },
 };
 
 // Demo: volta os perfis fictícios ao estado inicial (só existe fora da produção)

@@ -71,7 +71,8 @@ async def larguras(pg, nome):
 async def main():
     subprocess.call(["pkill", "-f", "gateway.py"]); subprocess.call(["pkill", "-f", "http.server 8765"])
     subprocess.Popen([sys.executable, f"{RAIZ}/tests/e2e/gateway.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.5)
-    subprocess.check_call(["bash", f"{RAIZ}/tests/e2e/subir.sh", "0010"], stdout=subprocess.DEVNULL)
+    # Evolução 002: banco com a 0012 (sincronização com versão) e sem a 0011
+    subprocess.check_call(["bash", f"{RAIZ}/tests/e2e/subir.sh", "0012"], stdout=subprocess.DEVNULL, env={**os.environ, "PULAR": "0011"})
     sfx = str(int(time.time()))[-5:]
     U1, U2, U3 = f"fund{sfx}", f"vazia{sfx}", f"migr{sfx}"
     async with async_playwright() as p:
@@ -172,10 +173,9 @@ async def main():
         check("GASTO-OFFLINE" not in json.dumps(dados(U1)), "sem internet: ainda não está no banco (esperado)")
         await pg.context.set_offline(False); await pg.wait_for_timeout(3000)
         volta_sozinho = "GASTO-OFFLINE" in json.dumps(dados(U1))
-        print(f"  volta sozinho ao reconectar, sem nova ação: {volta_sozinho}")
+        check(volta_sozinho, "volta sozinho ao reconectar, sem recarregar nem mexer")
         await pg.reload(); await pg.wait_for_timeout(3500)
         check("GASTO-OFFLINE" in json.dumps(dados(U1)), "ao reabrir com internet, o gasto feito sem internet chega ao banco")
-        resultados.append((volta_sozinho, "INFO: sincroniza sozinho ao reconectar (sem recarregar nem mexer)"))
 
         print("\n== Conflito: dois aparelhos abertos na mesma conta ==")
         pg2 = await pagina(b); await entrar(pg2, U1); await ir(pg2, "contas")

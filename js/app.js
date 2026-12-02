@@ -4,7 +4,7 @@
 // 1º: tira da URL os parâmetros dos links de e-mail (antes de tudo)
 import { retornoPendente, lerRetorno } from "./core/retornoLink.js";
 import { SEED } from "./config/seed.js";
-import { vazioState, save } from "./core/store.js";
+import { vazioState } from "./core/store.js";
 import { renderHoje } from "./pages/hoje.js";
 import { renderEmBreve } from "./pages/emBreve.js";
 import { renderDividas } from "./pages/dividas.js";
@@ -13,7 +13,7 @@ import { renderContas } from "./pages/contas.js";
 import { renderPlanejar } from "./pages/planejar.js";
 import { renderDividir } from "./pages/dividir.js";
 import { invalidate } from "./core/plan.js";
-import { iniciar, agendar } from "./core/sync.js";
+import { iniciar, mudou } from "./core/sync.js";
 import { getSeed } from "./core/config.js";
 import { setSimbolo } from "./core/format.js";
 import { simboloDe, moedaBase, atualizarMercado } from "./core/cambio.js";
@@ -38,10 +38,8 @@ const ctx = { seed: SEED, usuario: null, userId: null, state: vazioState(), payd
 ctx.persist = () => {
   // Só depois que a carteira desta conta foi aberta (nunca na troca de conta)
   if (!ctx.userId || ctx.pronta !== ctx.userId) return;
-  ctx.state.updatedAt = Date.now();
-  save(ctx.state, ctx.userId);
   invalidate(ctx.state);
-  agendar(ctx);
+  mudou(ctx); // grava neste aparelho, marca pendente e agenda o envio com versão
 };
 
 const main = document.getElementById("main");
