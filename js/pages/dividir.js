@@ -265,6 +265,7 @@ function bindDividir(root, ctx, lista) {
   }));
   root.querySelectorAll("[data-dv-fechar]").forEach((b) => (b.onclick = () => { fechar(); ctx.rerender(); }));
   root.querySelectorAll("[data-dv-det]").forEach((d) => d.addEventListener("toggle", () => {
+    if (!d.isConnected) return; // evento atrasado de um desenho anterior
     const [o, k] = d.dataset.dvDet.split("|");
     if (d.open) v[o] = k; else if (v[o] === k) v[o] = null;
   }));

@@ -4,7 +4,7 @@
 // aqui só fica o que é do objetivo (valor, data, quanto guardar).
 // =========================================================
 import { todosObjetivos, salvarObjetivos, normalizar, novoIdObjetivo } from "../goals/modelo.js";
-import { avaliar } from "../goals/engine.js";
+import { avaliar, dividasVinculaveis } from "../goals/engine.js";
 import { tipo } from "../goals/tipos.js";
 import { seletorObjetivos, camposObjetivo, lerCamposObjetivo, etapaHtml, quandoTexto } from "../components/objetivos.js";
 import { ICONE } from "../components/icones.js";
@@ -56,12 +56,25 @@ function linha(ctx, a, i, total) {
   </li>`;
 }
 
+// "Quitar minhas dívidas": reaproveita os cartões e dívidas já cadastrados (nada é digitado de novo)
+function vinculosHtml(ctx, g) {
+  const lista = dividasVinculaveis(ctx.seed);
+  if (!lista.length) return `<div class="vinc-vazio"><p class="hint">Ainda não tenho cartões nem dívidas na carteira. Os atrasados já entram no caminho.</p>
+    <button class="btn" type="button" data-cadastro="cartao">${ICONE.mais} Adicionar cartão</button></div>`;
+  const marcado = (id) => !Array.isArray(g.vinculos) || g.vinculos.includes(id);
+  const sub = (d) => d.tipo === "parcela" ? "parcelamento" : d.saldo > 0 ? `${d.tipo === "cartao" ? "cartão" : "dívida"} · ${money(d.saldo)}` : d.tipo === "cartao" ? "cartão · sem saldo" : "dívida · quitada";
+  return `<fieldset class="vinculos"><legend>O que entra nesta meta</legend>
+    <p class="hint">Já estão na carteira. Desmarque o que não quer contar agora.</p>
+    ${lista.map((d) => `<label class="check-field"><input class="check" type="checkbox" name="vinc" value="${esc(d.id)}" ${marcado(d.id) ? "checked" : ""}><span><b>${esc(d.nome || "Sem nome")}</b> <small>${esc(sub(d))}</small></span></label>`).join("")}
+    <p class="hint">Contas atrasadas entram sempre.</p></fieldset>`;
+}
+
 function formHtml(ctx, g) {
   return `<li class="ob-linha"><form class="ob-form" data-ob-form="${g.id}" novalidate>
     <div class="ob-cab"><span class="ob-ic" aria-hidden="true">${tipo(g.tipo).icone}</span><div class="ob-txt"><b>${esc(tipo(g.tipo).label)}</b>
       <small>${esc(tipo(g.tipo).desc)}</small></div></div>
     <div class="fields stack">${camposObjetivo(ctx.state, g)}</div>
-    ${g.tipo === "dividas" ? `<p class="hint">As etapas saem dos meus atrasados, cartões, dívidas e parcelamentos.</p>` : ""}
+    ${g.tipo === "dividas" ? vinculosHtml(ctx, g) : ""}
     ${tipo(g.tipo).continuo ? `<p class="hint">Objetivo contínuo: a carteira acompanha se está tudo em dia.</p>` : ""}
     <div class="save-bar"><button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-ob-cancelar>Cancelar</button></div>
   </form></li>`;

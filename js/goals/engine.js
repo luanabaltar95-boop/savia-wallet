@@ -53,16 +53,32 @@ function previsaoNoRitmo(falta, semanal, hoje) {
 }
 
 // ----- Avaliadores por tipo -----
-function avaliarDividas(seed, state) {
+// Cartões, dívidas e parcelamentos que podem ser vinculados a "Quitar minhas dívidas"
+export const dividasVinculaveis = (seed) => [
+  ...seed.cartoes.map((c) => ({ id: c.id, nome: c.nome, saldo: n(c.saldo), tipo: "cartao" })),
+  ...seed.outras.map((o) => ({ id: o.id, nome: o.nome, saldo: n(o.saldo), tipo: "divida" })),
+  ...(seed.parcelas || []).filter((p) => p.ate && !p.divida).map((p) => ({ id: p.id, nome: p.nome, saldo: null, tipo: "parcela" })),
+];
+
+function avaliarDividas(seed, state, g = {}) {
   // Sem cartões/dívidas cadastrados não há etapas (nada de "tudo em dia" falso)
   if (!NECESSIDADES.dividas.ok(seed, state)) return { etapas: [], progresso: 0, valor: null, previsao: null };
   const j = jornada(seed, state);
-  const etapas = j.fases.map((f) => ({ ...f, quando: iso(f.quando) }));
-  const restante = seed.cartoes.reduce((a, c) => a + n(c.saldo), 0) + seed.outras.reduce((a, o) => a + n(o.saldo), 0);
+  // Vínculos: sem escolha, todos contam (regra de sempre). Com escolha, as etapas de
+  // cartão/dívida/parcelamento ficam só as vinculadas; atrasados e "tudo em dia" ficam sempre.
+  const ids = new Set(dividasVinculaveis(seed).map((d) => d.id));
+  const vinc = Array.isArray(g.vinculos) && g.vinculos.some((id) => ids.has(id)) ? new Set(g.vinculos) : null;
+  const fases = vinc ? j.fases.filter((f) => !ids.has(f.id) || vinc.has(f.id)) : j.fases;
+  const etapas = fases.map((f) => ({ ...f, quando: iso(f.quando) }));
+  const conta = (x) => !vinc || vinc.has(x.id);
+  const restante = seed.cartoes.filter(conta).reduce((a, c) => a + n(c.saldo), 0) + seed.outras.filter(conta).reduce((a, o) => a + n(o.saldo), 0);
+  // Mesmo peso da jornada (60% etapas, 40% dívida dos cartões quitada), sobre as etapas vinculadas
+  const fracPago = j.inicioCartoes ? j.pagoCartoes / j.inicioCartoes : 0;
+  const progresso = !etapas.length ? 0 : vinc ? Math.min(1, 0.6 * (etapas.filter((e) => e.ok).length / etapas.length) + 0.4 * fracPago) : j.progresso;
   return {
-    etapas, progresso: etapas.length ? j.progresso : 0,
+    etapas, progresso,
     valor: { atual: j.pagoCartoes, alvo: j.inicioCartoes, falta: r2(restante), fonte: "confirmado", rotulo: "Quitado dos cartões" },
-    previsao: iso(j.fimCartoes) || iso((etapas[etapas.length - 1] || {}).quando),
+    previsao: (vinc ? null : iso(j.fimCartoes)) || iso((etapas[etapas.length - 1] || {}).quando),
     extra: { placar: { pagoCartoes: j.pagoCartoes, inicioCartoes: j.inicioCartoes, semanasMeta: j.semanasMeta, fimCartoes: iso(j.fimCartoes) } },
   };
 }
@@ -169,7 +185,7 @@ export function avaliar(seed, state, hoje = new Date()) {
   return objetivos(state).map((g) => {
     const t = tipo(g.tipo);
     let r;
-    if (g.tipo === "dividas") r = avaliarDividas(seed, state);
+    if (g.tipo === "dividas") r = avaliarDividas(seed, state, g);
     else if (g.tipo === "organizar") r = avaliarOrganizar(seed, state, hoje);
     else if (g.tipo === "moedas") r = avaliarMoedas(seed, state, hoje);
     else if (g.tipo === "familia") r = avaliarFamilia(seed, state);

@@ -314,6 +314,9 @@ function linha(sec, r, i, state) {
 export function renderAjustes(root, ctx) {
   const { state, persist } = ctx;
   const ciclo = parte(state, "ciclo");
+  // Link direto para uma seção: #ajustes/<seção> (abre uma vez por navegação)
+  if (ctx.sub && ctx.subAjustes !== location.hash) { ctx.openSec = ctx.sub; ctx.subAjustes = location.hash; }
+  if (!ctx.sub) ctx.subAjustes = null;
 
   // Uma lista (subseção) dentro de um bloco
   const lista = (sec, _, todas) => {
@@ -453,6 +456,9 @@ export function renderAjustes(root, ctx) {
   // Lembra qual categoria está aberta (uma por vez)
   root.querySelectorAll("details.sec").forEach((d) => {
     d.addEventListener("toggle", () => {
+      // Evento atrasado de um desenho anterior (o elemento já saiu da página): ignora,
+      // senão ele fecharia a seção que acabou de abrir no desenho novo
+      if (!d.isConnected) return;
       if (d.open) {
         ctx.openSec = d.dataset.sec;
         root.querySelectorAll("details.sec").forEach((o) => { if (o !== d) o.open = false; });
@@ -737,7 +743,7 @@ export function renderAjustes(root, ctx) {
 
   // Editando um item: só ele fica aberto; Cancelar fecha sem salvar
   root.querySelectorAll("details.row-edit").forEach((d) => d.addEventListener("toggle", () => {
-    if (!d.open) return;
+    if (!d.open || !d.isConnected) return;
     root.querySelectorAll("details.row-edit[open]").forEach((o) => { if (o !== d) o.open = false; });
   }));
   root.querySelectorAll("[data-fechar-row]").forEach((b) => (b.onclick = () => {

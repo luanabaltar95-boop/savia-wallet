@@ -194,7 +194,7 @@ export function desenharCadastro(ctx) {
     if (["repete", "freq"].includes(e.target.name)) desenharCadastro(ctx);
   });
   const det = form.querySelector("details.mais-det");
-  if (det) det.addEventListener("toggle", () => { c.mais = det.open; });
+  if (det) det.addEventListener("toggle", () => { if (det.isConnected) c.mais = det.open; });
   form.querySelectorAll("[data-folha-fechar]").forEach((b) => (b.onclick = () => fecharCadastro(ctx)));
   el.querySelector("#folha-fundo").addEventListener("click", (e) => { if (e.target.id === "folha-fundo") fecharCadastro(ctx); });
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); fecharCadastro(ctx); } });

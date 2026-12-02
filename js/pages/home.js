@@ -54,7 +54,7 @@ function bindNovoObjetivo(root, ctx) {
     e.preventDefault();
     ctx.openSec = "objetivo";
     if (b.dataset.novoOb) { ctx.obEdit = `novo:${b.dataset.novoOb}`; ctx.obNovo = false; } else ctx.obNovo = true;
-    location.hash = "ajustes";
+    location.hash = "ajustes/objetivo";
   }));
 }
 

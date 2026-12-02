@@ -55,6 +55,12 @@ export function lerCamposObjetivo(root, g, p = "ob") {
   if (q("ate")) v.ate = q("ate").value;
   if (q("semanal")) v.semanal = n(q("semanal").value);
   if (q("conta")) v.conta = q("conta").value;
+  // Dívidas vinculadas: todas marcadas = sem filtro (entra o que for cadastrado depois)
+  const vinc = [...root.querySelectorAll('input[name="vinc"]')];
+  if (vinc.length) {
+    const ids = vinc.filter((x) => x.checked).map((x) => x.value);
+    if (ids.length === vinc.length) delete v.vinculos; else v.vinculos = ids;
+  }
   if (q("etapas")) {
     const nomes = q("etapas").value.split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
     v.etapas = nomes.map((nome, i) => { const ant = (g.etapas || []).find((e) => e.nome === nome); return ant || { id: `e${i}${Date.now().toString(36)}`, nome, feito: false }; });
