@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-01 — Proposta da Evolução 002 (só documentação)
+- `ROADMAP.md`: pagamentos que pensam no risco. Cobre: valor inteiro como padrão (cartões aceitam parcial); débito automático; reserva antes do vencimento; motor de risco; ranking da pessoa; mover no plano; valor variável do mês; atraso com valor devido; cartões com moeda própria e com limite garantido por depósito. Nada implementado.
+
 ## 2026-11-29 — Produção: Release 001 publicada (etapa G)
 - PR #2 (`evolucao-001` → `main`) mergeado no `fcae0a9`, com a autorização da proprietária. Deploy de produção concluído na Vercel.
 - No ar: login pela função `entrar` (login legado mantido até a 0011), links de e-mail (convite, confirmação, recuperação, troca de e-mail), Goal Engine, cópia local pelo id da conta e proteção na troca de conta.
