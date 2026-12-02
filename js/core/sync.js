@@ -68,6 +68,7 @@ async function escrever(ctx) {
         ctx.sinc = { versao: r.versao ?? sinc.versao, base: enviado, pendente: mudouDurante };
         guardarSinc(ctx);
         setStatus(ctx, "cloud");
+        falhas = 0;
         if (mudouDurante) agendar(ctx);
         return;
       }
@@ -79,17 +80,28 @@ async function escrever(ctx) {
       guardarSinc(ctx);
       ctx.juntou = (ctx.juntou || 0) + 1;
       if (conflitos.length) console.info("juntei alterações; mesmo campo nos dois aparelhos:", conflitos.length);
-      ctx.rerender();
+      // Um erro ao desenhar a tela nunca pode impedir a gravação
+      try { ctx.rerender(); } catch (e) { console.error("tela", e && e.message); }
     }
     throw new Error("muitas gravações ao mesmo tempo; tento de novo em instantes");
   } catch (err) {
     console.error("salvar", err && err.message);
-    if (g === geracao) { ctx.erro = err && err.message; setStatus(ctx, "error"); }
+    if (g === geracao) { ctx.erro = err && err.message; setStatus(ctx, "error"); novaTentativa(ctx, g); }
   } finally {
     writing = false;
     if (again) { again = false; if (g === geracao) escrever(ctx); }
     if (g === geracao && ctx.juntou) { ctx.juntou = 0; toast("Juntei alterações feitas em outro aparelho ✓"); }
   }
+}
+
+// Depois de uma falha: tenta de novo em 3 s, 10 s e depois a cada 30 s (a rede pode
+// demorar a voltar mesmo depois do aviso "online")
+let falhas = 0, retry = null;
+function novaTentativa(ctx, g) {
+  clearTimeout(retry);
+  const espera = [3000, 10000][falhas] || 30000;
+  falhas++;
+  retry = setTimeout(() => { if (g === geracao && ctx.sinc && ctx.sinc.pendente) escrever(ctx); }, espera);
 }
 
 // Reenvio e atualização automáticos (uma vez por página)
@@ -129,7 +141,7 @@ const DO_APARELHO = new Set(["seed", "rerender", "persist", "ultimoUsuario", "sy
 export async function limparSessao(ctx) {
   if (timer) { clearTimeout(timer); timer = null; await escrever(ctx); }
   while (writing) await new Promise((r) => setTimeout(r, 50));
-  geracao++; again = false;
+  geracao++; again = false; falhas = 0; clearTimeout(retry);
   for (const k of Object.keys(ctx)) if (!DO_APARELHO.has(k)) delete ctx[k];
   ctx.usuario = null; ctx.userId = null; ctx.state = vazioState(); ctx.payday = null;
   ctx.pronta = null; ctx.sincronizada = null; ctx.sinc = null;

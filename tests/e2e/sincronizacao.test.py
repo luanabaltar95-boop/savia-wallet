@@ -65,9 +65,9 @@ async def entrar(pg, u):
         await pg.fill("#lg-user", "@" + u); await pg.fill("#lg-pass", SENHA); await pg.click("#login button[type=submit]"); await pg.wait_for_timeout(2500)
 
 async def gasto(pg, desc, valor="1.00", esperar=2500):
-    await pg.evaluate("location.hash='contas'"); await pg.wait_for_timeout(600)
-    if await pg.locator("#g-abrir").count(): await pg.click("#g-abrir"); await pg.wait_for_timeout(250)
-    await pg.fill("#g-valor", valor); await pg.fill("#g-desc", desc); await pg.click("#gasto button[type=submit]")
+    await pg.evaluate("location.hash='contas/gastos'"); await pg.wait_for_timeout(600)
+    await pg.click("#add-gasto"); await pg.wait_for_timeout(250)
+    await pg.fill("#cadastro #valor", valor); await pg.fill("#cadastro #desc", desc); await pg.click("#cadastro button[type=submit]")
     await pg.wait_for_timeout(esperar)
 
 async def main():
@@ -89,7 +89,7 @@ async def main():
         check("ABA-A" in t and "ABA-B" in t, "as duas mudanças ficam no banco")
         check(versao(U) >= v0 + 2, f"cada gravação sobe a versão ({v0} → {versao(U)})")
         check(await bb.evaluate("window.__avisos.length > 0"), "a aba que juntou avisa")
-        await a.evaluate("location.hash='contas'"); await a.wait_for_timeout(300)
+        await a.evaluate("location.hash='contas/gastos'"); await a.wait_for_timeout(300)
         await a.evaluate("document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus'))"); await a.wait_for_timeout(2500)
         check("ABA-B" in await a.locator("main").inner_text(), "a outra aba, ao voltar a ficar visível, busca a versão nova (sem recarregar)")
 
@@ -121,7 +121,7 @@ async def main():
         check(st in (200, 201, 204), f"versão publicada grava direto na tabela ({st})")
         await c2.set_offline(False); await d2.wait_for_timeout(4000)
         t = carteira(U)
-        check("PENDENTE-NOVA" in t and "GRAVADO-PELA-VERSAO-PUBLICADA" in t, "a gravação direta e a mudança pendente ficam as duas")
+        check("PENDENTE-NOVA" in t and "GRAVADO-PELA-VERSAO-PUBLICADA" in t, f"a gravação direta e a mudança pendente ficam as duas (pendente={'PENDENTE-NOVA' in t}, direta={'GRAVADO-PELA-VERSAO-PUBLICADA' in t})")
         check(not a.erros and not bb.erros and not d2.erros, f"sem erros nas páginas {(a.erros + bb.erros + d2.erros)[:1]}")
         await c1.close(); await c2.close()
 

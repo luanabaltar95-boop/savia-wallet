@@ -105,7 +105,8 @@ async def main():
         await pg.fill("#ob-compra-nome", "Viagem"); await pg.fill("#ob-compra-alvo", "4000"); await pg.fill("#ob-compra-semanal", "100")
         await pg.click("#comecar button[type=submit]"); await pg.wait_for_timeout(2500)
         t = await texto(pg)
-        check("Etapa da vez · Viagem" in t, "Home: o principal (Viagem) é a etapa da vez")
+        topo = (await pg.locator(".objetivo-card").inner_text()) if await pg.locator(".objetivo-card").count() else ""
+        check("Objetivo principal" in topo and "Viagem" in topo, "Home: o principal (Viagem) aparece no topo com a estrela")
         await pg.screenshot(path=f"{SHOTS}/f3-home-principal-compra.png", full_page=True)
         await larguras(pg, "Home com objetivos")
         d = dados(U1); obs = d.get("config", {}).get("objetivos", [])
@@ -131,7 +132,8 @@ async def main():
         check([o["tipo"] for o in obs if o.get("principal")] == ["reserva"], "trocar principal: gravado no banco")
         await ir(pg, "home")
         t = await texto(pg)
-        check("Etapa da vez · Reserva" in t or "Reserva de emergência" in t.split("\n")[0:12].__str__(), "Home acompanha o novo principal")
+        topo = await pg.locator(".objetivo-card").inner_text()
+        check("Objetivo principal" in topo and "Reserva" in topo, "Home acompanha o novo principal")
         await pg.screenshot(path=f"{SHOTS}/f4-home-principal-reserva.png", full_page=True)
 
         print("\n== Progresso ligado aos dados (Organizar) ==")
@@ -139,23 +141,17 @@ async def main():
         await pg.click(f"[data-ob-principal]") if False else None
         await ir(pg, "ajustes"); await abrir_sec(pg, "objetivo")
         await pg.click(f"[data-ob-menu='{org['id']}']"); await pg.click(f"[data-ob-principal-set='{org['id']}']"); await pg.wait_for_timeout(1500)
-        await ir(pg, "home")
-        await pg.click(f"[data-vista='{org['id']}']"); await pg.wait_for_timeout(500)
+        await ir(pg, "home")  # Organizar agora é o principal: já está no topo
         antes = await pg.locator("main").inner_text()
         pct_antes = [l for l in antes.split("\n") if "cuidados em dia" in l]
+        # Ajustes → Contas a pagar → "Adicionar em <categoria>" abre a folha "Adicionar conta a pagar"
         await ir(pg, "ajustes"); await abrir_sec(pg, "contas")
-        await pg.locator("[data-add-cat]").first.click(); await pg.wait_for_timeout(1500)
-        abertos = await pg.evaluate("[...document.querySelectorAll('form')].filter(f=>f.offsetParent).map(f=>({cls:f.className, data:f.dataset.form||'', ids:[...f.querySelectorAll('input,select')].map(i=>i.id||i.name)}))")
-        print("  formulários visíveis:", json.dumps(abertos)[:600])
-        alvo = None
-        for fm in abertos:
-            if any(i.endswith("nome") for i in fm["ids"]) and any("valor" in i for i in fm["ids"]): alvo = fm; break
-        if alvo:
-            nome_id = [i for i in alvo["ids"] if i.endswith("nome")][0]; val_id = [i for i in alvo["ids"] if "valor" in i][0]
-            await pg.fill(f"#{nome_id}", "Aluguel teste"); await pg.fill(f"#{val_id}", "800")
-            await pg.locator(f"#{nome_id}").evaluate("e => e.form.requestSubmit()"); await pg.wait_for_timeout(2000)
+        await pg.locator("[data-cadastro=pagar][data-cat]").first.click(); await pg.wait_for_timeout(500)
+        check(await pg.locator("#cadastro").is_visible(), "Adicionar em <categoria>: o formulário aparece")
+        await pg.fill("#cadastro #nome", "Aluguel teste"); await pg.fill("#cadastro #valor", "800"); await pg.fill("#cadastro #vence", "2026-12-20")
+        await pg.click("label:has(input[name=repete][value=sim])"); await pg.wait_for_timeout(200)
+        await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(2000)
         await ir(pg, "home")
-        if await pg.locator(f"[data-vista='{org['id']}']").count(): await pg.click(f"[data-vista='{org['id']}']"); await pg.wait_for_timeout(500)
         depois = await pg.locator("main").inner_text()
         pct_depois = [l for l in depois.split("\n") if "cuidados em dia" in l]
         check(pct_antes and pct_depois and pct_antes != pct_depois, f"cadastrar uma conta muda o progresso do Organizar ({pct_antes} → {pct_depois})")
@@ -164,9 +160,9 @@ async def main():
         check(not pg.erros, f"sem erros {pg.erros[:1]}")
 
         print("\n== Sem internet e volta ==")
-        await ir(pg, "contas")
+        await ir(pg, "contas/gastos")
         await pg.context.set_offline(True)
-        await pg.click("#g-abrir"); await pg.fill("#g-valor", "9.99"); await pg.fill("#g-desc", "GASTO-OFFLINE"); await pg.click("#gasto button[type=submit]")
+        await pg.click("#add-gasto"); await pg.fill("#cadastro #valor", "9.99"); await pg.fill("#cadastro #desc", "GASTO-OFFLINE"); await pg.click("#cadastro button[type=submit]")
         await pg.wait_for_timeout(2500)
         corpo = await pg.locator("body").inner_text()
         check("salvo neste aparelho" in corpo, "sem internet: avisa que está salvo neste aparelho")
@@ -178,10 +174,10 @@ async def main():
         check("GASTO-OFFLINE" in json.dumps(dados(U1)), "ao reabrir com internet, o gasto feito sem internet chega ao banco")
 
         print("\n== Conflito: dois aparelhos abertos na mesma conta ==")
-        pg2 = await pagina(b); await entrar(pg2, U1); await ir(pg2, "contas")
-        await ir(pg, "contas")
-        await pg.click("#g-abrir"); await pg.fill("#g-valor", "1.11"); await pg.fill("#g-desc", "GASTO-APARELHO-A"); await pg.click("#gasto button[type=submit]"); await pg.wait_for_timeout(2500)
-        await pg2.click("#g-abrir"); await pg2.fill("#g-valor", "2.22"); await pg2.fill("#g-desc", "GASTO-APARELHO-B"); await pg2.click("#gasto button[type=submit]"); await pg2.wait_for_timeout(2500)
+        pg2 = await pagina(b); await entrar(pg2, U1); await ir(pg2, "contas/gastos")
+        await ir(pg, "contas/gastos")
+        await pg.click("#add-gasto"); await pg.fill("#cadastro #valor", "1.11"); await pg.fill("#cadastro #desc", "GASTO-APARELHO-A"); await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(2500)
+        await pg2.click("#add-gasto"); await pg2.fill("#cadastro #valor", "2.22"); await pg2.fill("#cadastro #desc", "GASTO-APARELHO-B"); await pg2.click("#cadastro button[type=submit]"); await pg2.wait_for_timeout(2500)
         s = json.dumps(dados(U1))
         conflito_ok = "GASTO-APARELHO-A" in s and "GASTO-APARELHO-B" in s
         check(conflito_ok, f"dois aparelhos abertos: as duas mudanças ficam no banco (A={'GASTO-APARELHO-A' in s}, B={'GASTO-APARELHO-B' in s})")

@@ -43,13 +43,18 @@ Vêm do módulo **Planejar**: a pessoa pede dinheiro para uma data ou ocasião (
 - Sem taxa: a conta é marcada `semCotacao`, o valor não é inventado e o app avisa "falta a cotação".
 - Objetivo "moedas" mostra a origem e a data de cada taxa e avisa quando tem mais de 30 dias.
 - Limite: contas bancárias não têm moeda própria (todas na moeda de referência) — ROADMAP.
+- Exibição: carteira com mais de uma moeda mostra o código em todos os valores (USD 12, BRL 50), porque "$" sozinho é ambíguo. Nenhum campo tem símbolo fixo no código.
+
+## Contas atrasadas (`core/atrasos.js`)
+Atrasada = venceu e não foi paga no pagamento em aberto: as cadastradas em atraso **e** as que passaram de um pagamento anterior sem pagar. Home e Hoje usam a mesma função sobre o mesmo período, então a contagem é a mesma; a Hoje mostra o recorte ("até dd/mm"). A etapa "Colocar as contas em dia" continua cumprida quando as cadastradas em atraso são pagas (regra de sempre); o "tudo em dia" cobre as que passaram.
 
 ## Disponível
 `Disponível = Entradas − Saídas`. Ajuste de conferência negativo (banco com mais dinheiro) conta como entrada; positivo, como saída.
 
 ## Objetivos (Goal Engine)
 - Vários objetivos ativos; **um principal**; ordem = prioridade. Status: ativo, pausado, arquivado (remover = arquivar; nada é apagado).
-- **Dívidas:** etapas = atrasados → futuras protegidas → tudo em dia → cada cartão em `alvos` → parcelamentos → outras dívidas. Sem cartões/dívidas cadastrados não há etapas.
+- **Dívidas ("Quitar minhas dívidas"):** etapas = atrasados → futuras protegidas → tudo em dia → cada cartão em `alvos` → parcelamentos → outras dívidas. Sem cartões/dívidas cadastrados não há etapas.
+  - **Vínculos** (`vinculos`): o objetivo reaproveita os cartões, dívidas e parcelamentos já cadastrados. Sem escolha = todos (regra de sempre). Com escolha, as etapas e o "quanto falta" consideram só os vinculados; atrasados e "tudo em dia" entram sempre. O plano de pagamento não muda (mínimos de todos continuam no plano). Só pede o dado que falta dos cartões vinculados (juros, mínimo).
 - **Dinheiro (economizar, reserva, compra, patrimônio, personalizado com valor):**
   - atual = saldo da conta do objetivo (confirmado se o saldo foi conferido; senão "falta dado");
   - patrimônio = saldo das contas − cartões − dívidas;
@@ -67,7 +72,7 @@ Entra − essenciais − contas/atrasados − mínimos − futuras − reservas 
 Cada objetivo declara o que precisa (`pagamento`, `bancos`, `contas`, `dividas`, `valor`, `moedas`, `familia`). O onboarding e a Home pedem só o que falta (uma vez, mesmo que vários objetivos precisem) e apontam detalhes incompletos (ex.: cartão sem APR).
 
 ## Origem dos números
-`confirmado` (dado conferido/marcado) · `projeção` (plano e ritmo) · `estimativa` (valor sugerido pelo app) · `falta dado`.
+`confirmado` (dado conferido/marcado) · `projeção` (plano e ritmo) · `estimativa` (valor sugerido pelo app) · `falta dado`. Na tela, só os três últimos levam selo ("previsto", "estimativa", "falta dado"); o confirmado é o padrão.
 
 ## Integrações externas (regras para quando existirem)
 - Integração alimenta a **mesma entidade** (um cartão é um registro só); não cria cópia por módulo.

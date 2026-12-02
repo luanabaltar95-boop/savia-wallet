@@ -77,6 +77,9 @@ beneficio: { id, cartao, tipo, valor, periodo, usado }
 ```
 `saldo` de programa nunca entra em bancos, recursos do período ou patrimônio.
 
+## Objetivo "dividas": `vinculos`
+`config.objetivos[].vinculos: [id…]` (opcional) — ids de cartões (`config.cartoes`), dívidas (`config.outras`) e parcelamentos que contam para o objetivo. Ausente = todos. Nada é copiado: o objetivo só aponta para os registros existentes.
+
 ## No aparelho (por conta)
 - `savia-wallet:u:<id>` — cópia da carteira.
 - `savia-wallet:u:<id>:sinc` — controle da sincronização (0012): `versao` do banco que o aparelho conhece, `base` (a carteira dessa versão, usada para juntar) e `pendente`.

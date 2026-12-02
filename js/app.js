@@ -66,6 +66,9 @@ function current() {
 }
 
 function render(opts = {}) {
+  // Folha de cadastro só existe com uma conta aberta: ao sair ou trocar de conta ela some
+  // antes de qualquer tela (o rascunho é da conta anterior e não pode aparecer no login)
+  if (document.getElementById("cadastro") && (!ctx.usuario || !ctx.cadastro)) { ctx.cadastro = null; desenharCadastro(ctx); }
   // Produção sem configuração ou sem serviço: tela segura, sem operações
   if (AMBIENTE.nome === "indisponivel" || ctx.indisponivel) return renderIndisponivel(main, nav);
   // Cadeado: carregando a conta → espera; sem usuário → criar; sem sessão → entrar
