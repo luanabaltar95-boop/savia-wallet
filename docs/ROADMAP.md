@@ -66,6 +66,10 @@ Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo gené
 - **Valor variável** (ex.: condomínio): poder mudar **o valor deste mês** na tela Hoje, sem mudar o cadastro.
 - **Ranking de prioridade da pessoa:** a carteira sugere uma ordem, a pessoa pode reordenar ("às vezes atrasar o aluguel pode ser ok") e mover o que vai pagar em cada período.
 - **A carteira precisa "pensar":** analisar o que gera mais problema e risco antes de decidir a ordem.
+- **A ordem da pessoa manda**, sempre. O risco só é mostrado (quanto custa, o que pode acontecer); o app não insiste nem reordena por conta própria.
+- **Cartão garantido:** o limite é igual ao depósito; usar o depósito para pagar a fatura reduz o limite até um novo depósito.
+- **Cobrança automática em cartão** (ex.: assinatura de streaming cobrada todo mês num cartão): toda conta ou assinatura pode ser **associada a um cartão ou a uma conta bancária**.
+- **Ordem das fases aprovada:** sincronização primeiro (Fase S), depois 2a → 2e.
 
 ### Causa do "pagamento quebrado" (código atual)
 - `js/core/plan.js`: a conta mensal só entra no plano **na semana do vencimento**. Se a renda daquela semana não cobre, `allocate` paga uma parte e o resto vai para a semana seguinte como **atrasado**. Não há reserva nas semanas anteriores.
@@ -84,7 +88,12 @@ Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo gené
 4. **Ranking da pessoa:** a lista vem na ordem do motor; a pessoa arrasta para reordenar, e o item fica "fixado por mim". Quando a escolha dela aumenta o risco, o app avisa quanto custa, mas a decisão é dela.
 5. **Mover no plano:** em Hoje e Planejar, "adiar para o próximo pagamento", "pagar agora" e "mudar o valor deste mês", sempre com o aviso de risco.
 6. **Situação da conta:** em dia, ou X meses em atraso com o valor devido. Cria uma pendência ligada à conta, sem cadastro duplicado, e aprende o custo de atraso.
-7. **Cartões:**
+7. **Cobrada em cartão ou conta:** toda conta ou assinatura tem "como é paga":
+   - **dinheiro**, ou **débito automático na conta X**: o valor sai da conta no dia e é guardado antes do vencimento;
+   - **cobrança automática no cartão Y**: o valor **não sai do dinheiro do período**. Ele entra na **fatura** do cartão, aumentando a fatura e o uso do limite, e é pago junto com ela. Nunca conta duas vezes (como conta e como fatura).
+
+   Para saber em qual fatura a cobrança cai, o cartão ganha o **dia de fechamento** (opcional). Sem ele, a fatura prevista fica marcada como estimativa.
+8. **Cartões:**
    - campo `moeda` em cada cartão, com conversão pela cotação que já existe;
    - tipo `garantido`: o depósito aparece como investimento (com rendimento informado, ex.: % do CDI) e define o limite;
    - o plano mostra duas escolhas: pagar a fatura com o dinheiro do período, ou usar o depósito (o limite cai até um novo depósito).
@@ -93,7 +102,7 @@ Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo gené
 | Fase | Entrega | Por quê nessa ordem |
 |---|---|---|
 | S | Sincronização robusta: versão, conflito, juntar alterações independentes, reenvio ao reconectar, limpeza ao sair (P4, P5, P10) | Mais dados e mais telas de edição aumentam o risco de perder alterações |
-| 2a | Jeito de pagar + padrão inteiro + reserva antecipada + mínimo inteiro + débito automático | Resolve o "pagamento quebrado" e o Affirm |
+| 2a | Jeito de pagar + padrão inteiro + reserva antecipada + mínimo inteiro + débito automático em conta + **cobrança automática em cartão** (com dia de fechamento) | Resolve o "pagamento quebrado", o Affirm e as assinaturas no cartão |
 | 2b | Números honestos (P1, P2, P3) + valor variável do mês | Mesma regra de origem dos números |
 | 2c | Motor de risco + situação em atraso com aprendizado do custo | Base para o ranking |
 | 2d | Ranking da pessoa + mover/adiar no plano | Controle da pessoa sobre a sugestão |
