@@ -82,6 +82,7 @@ beneficio: { id, cartao, tipo, valor, periodo, usado }
 
 ## Pagamentos da semana (Evolução 002)
 - `debito: <id do banco>` em contas fixas (`config.mensais`), parcelamentos (`config.parcelas`) e cartões (`config.cartoes`, mínimo automático): o banco tira sozinho na data.
+- `naoAtrasa: true` em contas fixas, únicas/atrasadas e parcelamentos: tratada como cartão (antes das outras atrasadas, alerta, não some sem pagamento marcado).
 - `pagos[<semana>][<item>].data` no futuro = **agendado** (já conta como comprometido).
 - `ordem: { <semana>: [id…] }` — minha ordem da semana (só o que não está comprometido).
 - `adiados: { <semana>: { <id>: true } }` — passei para a próxima semana.

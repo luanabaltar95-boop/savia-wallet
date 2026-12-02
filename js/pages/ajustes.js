@@ -55,6 +55,7 @@ const CAMPOS_CONTA = [
   { f: "investimento", label: "É investimento", type: "checkbox", so: "mes" },
   { f: "semParcial", label: "Só aceita o valor inteiro (sem pagamento parcial)", type: "checkbox", so: "mes" },
   { f: "debito", label: "Débito automático", type: "select", options: (st) => opcoesDebito(st), so: "mes" },
+  { f: "naoAtrasa", label: "Não pode atrasar (ex.: aluguel)", type: "checkbox", so: "mes" },
   { f: "compartilhado", label: "Dividido (aba Dividir)", type: "checkbox", so: "semanal" },
 ];
 function linhaConta(src, r, i, state) {
@@ -228,6 +229,7 @@ const SECOES = [
       { f: "semana", label: "Pagar no pagamento de", type: "date" },
       { f: "atrasado", label: "Está atrasada", type: "checkbox" },
       { f: "semParcial", label: "Só aceita o valor inteiro", type: "checkbox" },
+      { f: "naoAtrasa", label: "Não pode atrasar", type: "checkbox" },
       { f: "divida", label: "Abate a dívida", type: "select", options: opcoesDivida },
     ],
     novo: () => ({ id: novoId(), nome: "", valor: 0, grupo: "contas", atrasado: true, acao: "pagar", semana: toISO(nextPayday()) }),
@@ -273,6 +275,7 @@ const SECOES = [
       { f: "total", label: "Total financiado (opcional)" },
       { f: "divida", label: "Abate a dívida", type: "select", options: opcoesDivida },
       { f: "debito", label: "Débito automático", type: "select", options: opcoesDebito },
+      { f: "naoAtrasa", label: "Não pode atrasar", type: "checkbox" },
     ],
     novo: () => ({ id: novoId(), nome: "", valor: 0, dia: 1, grupo: "minimos", ate: "" }),
     resumo: (r) => [money(r.valor, true), `dia ${r.dia}${r.ate ? ` · até ${shortDate(fromISO(r.ate))}` : ""}`],
@@ -582,6 +585,7 @@ export function renderAjustes(root, ctx) {
         if (v("divida").value) novo.divida = v("divida").value; else delete novo.divida;
         if (v("semParcial").checked) novo.semParcial = true; else delete novo.semParcial;
         if (v("debito") && v("debito").value) novo.debito = v("debito").value; else delete novo.debito;
+        if (v("naoAtrasa") && v("naoAtrasa").checked) novo.naoAtrasa = true; else delete novo.naoAtrasa;
       }
       if (destino === src) {
         salvarParte(state, src, parte(state, src).map((x, k) => (k === i ? novo : x)));

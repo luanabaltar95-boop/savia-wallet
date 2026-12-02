@@ -4,7 +4,8 @@
 //   comprometidos dinheiro que já saiu ou sai sozinho: pagamento marcado
 //                (inclusive agendado) e débito automático
 //   essenciais   vida do dia a dia (mercado, transporte, pets)
-//   cartoes      mínimo de cartão (atrasar = perde crédito e bloqueia)
+//   inadiaveis   não podem atrasar: mínimo de cartão (perde crédito e bloqueia)
+//                e contas marcadas "não pode atrasar" (ex.: aluguel)
 //   atrasados    contas que já venceram
 //   obrigacoes   contas com data neste período (aluguel, internet…)
 //   minimos      pagamento mínimo de cartões
@@ -20,7 +21,7 @@
 export const CATEGORIAS = {
   comprometidos: "Já comprometido (pago, agendado ou débito automático)",
   essenciais: "Despesas essenciais",
-  cartoes: "Mínimos de cartão (não podem atrasar)",
+  inadiaveis: "Não podem atrasar (cartões e contas marcadas)",
   atrasados: "Contas atrasadas",
   obrigacoes: "Contas do período",
   minimos: "Pagamentos mínimos",
@@ -34,7 +35,7 @@ export const CATEGORIAS = {
 export function categoria(i) {
   if (i.travado) return "comprometidos";
   if (i.grupo === "vida") return "essenciais";
-  if (i.cartao) return "cartoes";
+  if (i.cartao || i.naoAtrasa) return "inadiaveis";
   if (i.grupo === "colchao") return "objetivos";
   if (i.atrasado) return "atrasados";
   if (i.grupo === "minimos") return "minimos";
@@ -47,9 +48,9 @@ export const ESTRATEGIAS = {
   equilibrada: {
     id: "equilibrada", label: "Equilibrada",
     // camadas: na mesma camada, vence primeiro quem vence antes
-    // Cartão vem antes dos outros atrasados: atrasar cartão tira crédito e bloqueia o cartão.
+    // O que não pode atrasar (cartão: tira crédito e bloqueia; contas marcadas, ex.: aluguel) vem antes dos outros atrasados.
     // A pessoa pode mudar a ordem de cada semana (state.ordem); o risco aparece como aviso.
-    ordem: [["comprometidos"], ["essenciais"], ["cartoes"], ["atrasados"], ["obrigacoes", "minimos"], ["compromissos"], ["reservas"], ["objetivos"], ["pedidos"]],
+    ordem: [["comprometidos"], ["essenciais"], ["inadiaveis"], ["atrasados"], ["obrigacoes", "minimos"], ["compromissos"], ["reservas"], ["objetivos"], ["pedidos"]],
     livre: "divida-mais-cara", // o que sobra ataca a dívida de juros mais altos
   },
 };

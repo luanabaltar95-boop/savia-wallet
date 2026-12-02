@@ -48,11 +48,12 @@ Vêm do módulo **Planejar**: a pessoa pede dinheiro para uma data ou ocasião (
 ## Ordem dos pagamentos da semana (`goals/estrategia.js`, `core/plan.js`)
 1. **Já comprometido** (sai de qualquer jeito): pagamento marcado (inclusive com data futura = **agendado**) e **débito automático**. Conta o valor que saiu (um pagamento acima do mínimo conta inteiro). Se passa do que entra, o app mostra a falta.
 2. Despesas essenciais da semana.
-3. **Mínimos de cartão** — atrasar cartão tira crédito e pode bloquear o cartão, por isso vêm antes das outras contas atrasadas.
+3. **O que não pode atrasar:** mínimos de cartão (atrasar tira crédito e pode bloquear o cartão) e contas marcadas **"Não pode atrasar"** (ex.: aluguel). Vêm antes das outras contas atrasadas.
 4. Outras atrasadas → contas do período → futuras → reservas → objetivos → pedidos.
 - **A pessoa manda:** pode mudar a ordem de cada semana (⋯ → Pagar primeiro / Subir / Descer) e passar uma conta para a próxima (vai inteira, como falta). O comprometido fica sempre no topo e não pode ser adiado. "Voltar à ordem sugerida" desfaz.
-- **Cartão sem dinheiro:** alerta "Faltam $X para não atrasar <cartão>" e "Montar novo plano": a pessoa marca o que passa para a próxima até liberar o valor, ou escolhe deixar o cartão atrasar (o risco continua avisado na linha).
-- **Cartão nunca some:** o mínimo só sai da lista quando o pagamento é marcado; "o dinheiro cobria" não prova que foi pago. Outras contas cobertas e não marcadas seguem a regra de sempre (contam como pagas), mas "Fechar semana" mostra quais ficaram sem marcar.
+- **Com o dinheiro da semana:** o topo da Hoje diz "Com $X de dd/mm eu pago" — as contas que esse dinheiro cobre, na ordem, e quanto sobra ou falta. É o mesmo cálculo do plano.
+- **Cartão (ou conta que não pode atrasar) sem dinheiro:** alerta "Faltam $X para não atrasar <cartão>" e "Montar novo plano": a pessoa marca o que passa para a próxima até liberar o valor, ou escolhe deixar o cartão atrasar (o risco continua avisado na linha).
+- **Cartão e conta "não pode atrasar" nunca somem:** só saem da lista quando o pagamento é marcado; "o dinheiro cobria" não prova que foi pago. Outras contas cobertas e não marcadas seguem a regra de sempre (contam como pagas), mas "Fechar semana" mostra quais ficaram sem marcar.
 - **Pagar cartão** (folha): qualquer valor, agora ou agendado. Entra na semana do dinheiro que paga (o último dia de pagamento até a data); se há mínimo em aberto desse cartão nessa semana, o pagamento é dele.
 - Título do período na Hoje: "dinheiro de dd/mm · contas de dd/mm a dd/mm".
 

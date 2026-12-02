@@ -195,3 +195,11 @@ body.com-folha { overflow: hidden; }
 .minha-ordem { margin: 0 var(--s1) var(--s3); font-size: var(--t-sm); color: var(--ink-2); }
 #fechar-aviso:empty { display: none; }
 #plano-cartao .vinculos { max-height: 40vh; overflow-y: auto; }
+.com-dinheiro { gap: var(--s2); border-left: 4px solid var(--green); }
+.cd-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: cd; }
+.cd-lista li { counter-increment: cd; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--s2); align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.cd-lista li:first-child { border-top: 0; }
+.cd-lista li::before { content: counter(cd); font-size: 11px; font-weight: 700; color: var(--ink-2); }
+.cd-nome small { color: var(--ink-2); font-size: var(--t-xs); }
+.cd-sobra { display: flex; justify-content: space-between; margin: 0; padding-top: var(--s2); border-top: 2px solid var(--line); font-weight: 700; }
+.cd-sobra.falta { color: #8a4b12; }

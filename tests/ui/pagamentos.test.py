@@ -49,6 +49,8 @@ async def main():
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", PREP)
                 await ir(pg, "hoje")
                 check("contas de" in await pg.locator(".periodo-txt").inner_text(), "período diz de quando é o dinheiro e de quais dias são as contas")
+                cd = await pg.locator(".com-dinheiro").inner_text() if await pg.locator(".com-dinheiro").count() else ""
+                check("Com $160,00 de 04/12 eu pago" in cd and "Sobra" in cd, "mostra o que pago com o dinheiro da semana e quanto sobra")
                 al = await pg.locator(".alerta-cartao").inner_text() if await pg.locator(".alerta-cartao").count() else ""
                 check("Faltam $55,00 para não atrasar" in al, "cartão sem dinheiro: alerta com quanto falta")
                 await pg.click("#novo-plano-cartao")

@@ -104,6 +104,16 @@ t("pagamento parcial marcado: compromete só o que saiu e o resto passa adiante"
   eq(item(semana(st, DEZ11).w, /^conv@/).valor, 200);
 });
 
+t("conta marcada 'não pode atrasar' vem antes das outras atrasadas e não some sem pagamento marcado", () => {
+  const st = carteira({ pontuais: [
+    { id: "seguro", nome: "Seguro", valor: 500, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" },
+    { id: "aluguel", nome: "Aluguel", valor: 450, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar", naoAtrasa: true } ] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  const { cover } = semana(st, DEZ4);
+  eq([cover.aluguel, cover.seguro], [450, 50], "aluguel antes do seguro");
+  sim(item(semana(st, DEZ11).w, /^aluguel@/), "coberto mas não marcado: continua na lista");
+});
+
 t("semana de uma data: o último pagamento até ela", () => {
   eq(semanaDaData(fromISO(DEZ4)).toISOString().slice(0, 10), DEZ4);
   eq(semanaDaData(fromISO("2026-12-02")).toISOString().slice(0, 10), NOV27);

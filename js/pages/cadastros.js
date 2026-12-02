@@ -116,6 +116,7 @@ function corpoPagar(ctx, c) {
     d.repete ? campo(c, { id: "ate", name: "ate", label: "Termina em (opcional)", type: "date" }) : "",
     !semanal && dividas.length ? select({ id: "divida", label: "Abate a dívida", options: [{ id: "", label: "Nenhuma" }, ...dividas.map((o) => ({ id: o.id, label: o.nome || "Sem nome" }))], value: d.divida || "" }) : "",
     !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="semParcial" ${d.semParcial ? "checked" : ""}><span>Só aceita o valor inteiro</span></label>` : "",
+    !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="naoAtrasa" ${d.naoAtrasa ? "checked" : ""}><span>Não pode atrasar (ex.: aluguel)</span></label>` : "",
     !semanal && contasCorrentes(state).length ? select({ id: "debito", label: "Débito automático", options: opcoesDebito(state), value: d.debito || "", note: "O banco tira sozinho na data: o plano reserva o valor inteiro." }) : "",
     d.repete && !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="investimento" ${d.investimento ? "checked" : ""}><span>É investimento</span></label>` : "",
     semanal && ativo(state, "dividir") ? `<label class="check-field"><input class="check" type="checkbox" name="compartilhado" ${d.compartilhado ? "checked" : ""}><span>Dividida com outra pessoa</span></label>` : "",

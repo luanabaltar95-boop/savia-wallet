@@ -59,30 +59,43 @@ export function renderHoje(root, ctx) {
   const fica = week.ordem.filter((i) => (["contas", "minimos", "pedidos"].includes(i.grupo) || i.adiado) && falta(i) > 0.005);
   const totalFica = fica.reduce((a, i) => a + falta(i), 0);
 
-  // Cartão sem dinheiro: alerta com quanto falta e um novo plano (a pessoa decide)
-  const cartoesSemDinheiro = week.ordem.filter((i) => i.cartao && !pagos[i.id] && !i.adiado && falta(i) > 0.005);
+  // Cartão (ou conta que não pode atrasar) sem dinheiro: alerta com quanto falta e um novo plano (a pessoa decide)
+  const cartoesSemDinheiro = week.ordem.filter((i) => (i.cartao || i.naoAtrasa) && !pagos[i.id] && !i.adiado && falta(i) > 0.005);
+  const nomeCurto = (i) => i.nome.replace(/ — mínimo$/, "");
   const faltaCartao = Math.round(cartoesSemDinheiro.reduce((a, i) => a + falta(i), 0) * 100) / 100;
   const alertaCartao = cartoesSemDinheiro.length ? `<section class="card alerta-cartao" role="alert" aria-labelledby="ac-tit">
-      <h2 id="ac-tit"><span aria-hidden="true">⚠</span> Faltam ${money(faltaCartao, true)} para não atrasar ${cartoesSemDinheiro.length === 1 ? esc(cartoesSemDinheiro[0].nome.replace(/ — mínimo$/, "")) : "os cartões"}</h2>
-      <p class="hint">${cartoesSemDinheiro.map((i) => `${esc(i.nome)}: ${money(falta(i), true)}${i.vence ? ` (vence ${shortDate(i.vence)})` : ""}`).join(" · ")}. Atrasar cartão tira crédito e pode bloquear o cartão.</p>
+      <h2 id="ac-tit"><span aria-hidden="true">⚠</span> Faltam ${money(faltaCartao, true)} para não atrasar ${cartoesSemDinheiro.length === 1 ? esc(nomeCurto(cartoesSemDinheiro[0])) : cartoesSemDinheiro.map((i) => esc(nomeCurto(i))).join(" e ")}</h2>
+      <p class="hint">${cartoesSemDinheiro.map((i) => `${esc(i.nome)}: ${money(falta(i), true)}${i.vence ? ` (vence ${shortDate(i.vence)})` : ""}`).join(" · ")}.${cartoesSemDinheiro.some((i) => i.cartao) ? " Atrasar cartão tira crédito e pode bloquear o cartão." : ""}</p>
       <button class="btn primary block" type="button" id="novo-plano-cartao">Montar novo plano</button>
     </section>` : "";
   // Novo plano: escolho o que passa para a próxima para liberar o dinheiro do cartão, ou deixo o cartão atrasar
-  const candidatos = week.ordem.filter((i) => !i.travado && !i.cartao && !i.adiado && (cover[i.id] || 0) > 0.005 && !pagos[i.id]);
+  const candidatos = week.ordem.filter((i) => !i.travado && !i.cartao && !i.naoAtrasa && !i.adiado && (cover[i.id] || 0) > 0.005 && !pagos[i.id]);
   const planoCartaoHtml = ctx.planoCartao && cartoesSemDinheiro.length ? `<div class="sheet-backdrop">
       <form class="sheet" id="plano-cartao" role="dialog" aria-modal="true" aria-labelledby="pc-title" novalidate>
         <div class="sheet-grip"></div>
-        <h2 id="pc-title">Preciso de ${money(faltaCartao, true)} para o cartão</h2>
-        <p class="hint">Marque o que pode passar para a próxima semana. O dinheiro liberado vai para o cartão.</p>
+        <h2 id="pc-title">Preciso de ${money(faltaCartao, true)} para não atrasar</h2>
+        <p class="hint">Marque o que pode passar para a próxima semana. O dinheiro liberado vai para ${cartoesSemDinheiro.map((i) => esc(nomeCurto(i))).join(" e ")}.</p>
         ${candidatos.length ? `<fieldset class="vinculos"><legend class="sr-only">O que passa para a próxima</legend>
           ${candidatos.map((i) => `<label class="check-field"><input class="check" type="checkbox" name="liberar" value="${esc(i.id)}" data-v="${cover[i.id]}"><span><b>${esc(i.nome)}</b> <small>${money(cover[i.id], true)}${i.atrasado ? " · já atrasada" : ""}</small></span></label>`).join("")}
         </fieldset>` : `<p class="hint">Não há outra conta nesta semana para trocar.</p>`}
         <p class="sheet-total"><span>Liberado</span><b id="pc-liberado">${money(0, true)}</b></p>
         <p class="hint" id="pc-msg" aria-live="polite">Ainda faltam ${money(faltaCartao, true)}.</p>
         <div class="folha-acoes"><button class="btn" type="button" id="pc-cancelar">Cancelar</button><button class="btn primary" type="submit">Usar este plano</button></div>
-        <button class="link" type="button" id="pc-atrasar">Deixar o cartão atrasar nesta semana</button>
+        <button class="link" type="button" id="pc-atrasar">Deixar atrasar nesta semana</button>
       </form>
     </div>` : "";
+
+  // Com o dinheiro que entra, o que eu pago (na ordem) e quanto sobra ou falta
+  const usados = week.ordem.filter((i) => (cover[i.id] || 0) > 0.005);
+  const totalUsado = usados.reduce((a, i) => a + cover[i.id], 0);
+  const sobra = Math.round((efetiva.valor - totalUsado) * 100) / 100;
+  const marca = (i) => { const info = pagamento(state, iso, i.id); return info && info.data > toISO(new Date()) ? "agendado" : info ? "pago" : i.debito ? "débito automático" : i.adiado ? "" : (cover[i.id] < i.valor - 0.005 ? `parte de ${money(i.valor, true)}` : ""); };
+  const comODinheiro = efetiva.valor > 0 ? `<section class="card com-dinheiro" aria-labelledby="cd-tit">
+      <div class="card-head"><h2 id="cd-tit">Com ${money(efetiva.valor, true)} de ${shortDate(payday)} eu pago</h2></div>
+      <ol class="cd-lista">${usados.map((i) => `<li><span class="cd-nome">${esc(i.nome)}${marca(i) ? ` <small>${esc(marca(i))}</small>` : ""}</span><b class="num">${money(cover[i.id], true)}</b></li>`).join("")}</ol>
+      <p class="cd-sobra ${sobra < -0.005 ? "falta" : ""}"><span>${sobra < -0.005 ? "Falta" : "Sobra"}</span><b class="num">${money(Math.abs(sobra), true)}</b></p>
+      ${efetiva.previsao ? `<p class="hint">Valor previsto: confirme quando cair.</p>` : ""}
+    </section>` : "";
 
   // Mudar a ordem de uma conta (⋯)
   const itemMover = ctx.moverItem && week.items.find((i) => i.id === ctx.moverItem);
@@ -183,6 +196,7 @@ export function renderHoje(root, ctx) {
   const avisoDe = (i, info, cabe) => {
     if (info || cabe || i.grupo === "vida" || i.acao === "guardar") return "";
     if (i.cartao) return "Cartão: atrasar tira crédito e pode bloquear o cartão.";
+    if (i.naoAtrasa) return "Marcada como \"não pode atrasar\".";
     return "";
   };
 
@@ -234,6 +248,8 @@ export function renderHoje(root, ctx) {
     ${faltaComprometido ? `<p class="banner warn" role="alert">O que já está comprometido (pago, agendado ou débito automático) passa do que entra em ${money(faltaComprometido, true)}. Confira o saldo do banco antes da data.</p>` : ""}
 
     ${alertaCartao}
+
+    ${comODinheiro}
 
     ${secAtrasadas}
 
@@ -365,14 +381,14 @@ export function renderHoje(root, ctx) {
       const lista = week.ordem.filter((i) => !i.travado).map((i) => i.id).filter((id) => !cartoes.includes(id));
       state.ordem = { ...(state.ordem || {}), [iso]: [...cartoes, ...lista] };
       ctx.planoCartao = false;
-      persist(); toast(soma() + 0.005 >= faltaCartao ? "Novo plano: o cartão está coberto ✓" : "Novo plano salvo (ainda falta para o cartão)"); ctx.rerender();
+      persist(); toast(soma() + 0.005 >= faltaCartao ? "Novo plano: nada atrasa ✓" : "Novo plano salvo (ainda falta dinheiro)"); ctx.rerender();
     });
     pc.querySelector("#pc-atrasar").onclick = () => {
       const ad = { ...((state.adiados || {})[iso] || {}) };
       cartoesSemDinheiro.forEach((i) => (ad[i.id] = true));
       state.adiados = { ...(state.adiados || {}), [iso]: ad };
       ctx.planoCartao = false;
-      persist(); toast("Cartão passou para a próxima semana (vai atrasar)"); ctx.rerender();
+      persist(); toast("Passou para a próxima semana (vai atrasar)"); ctx.rerender();
     };
     (pc.querySelector('input[name="liberar"]') || pc.querySelector("button")).focus();
   }

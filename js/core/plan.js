@@ -250,7 +250,8 @@ function buildWeekRaw(seed, state, payday, iso) {
       const { cover } = allocate(prev, prevRenda);
       // Cartão nunca some: o mínimo só sai da lista quando o pagamento é marcado
       // (o dinheiro "cobrir" no plano não prova que foi pago)
-      const cob = (i) => (i.cartao && !i.debito && !pagamento(state, prev.iso, i.id) ? 0 : cover[i.id]);
+      // Vale também para conta marcada "não pode atrasar" (ex.: aluguel)
+      const cob = (i) => ((i.cartao || i.naoAtrasa) && !i.debito && !pagamento(state, prev.iso, i.id) ? 0 : cover[i.id]);
       // Valor original da conta (o item da semana pode estar com o valor que saiu)
       const orig = (i) => { const { travado, adiado, original, ...x } = i; return { ...x, valor: original ?? i.valor }; };
       carry = prev.items.map(orig)
