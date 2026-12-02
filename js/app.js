@@ -30,6 +30,7 @@ import { renderIndisponivel } from "./pages/indisponivel.js";
 import { renderLink } from "./pages/linkEmail.js";
 import { renderConta } from "./pages/conta.js";
 import { linkDe } from "./core/link.js";
+import { abrirCadastro, desenharCadastro } from "./pages/cadastros.js";
 
 // Usuário logado (Supabase) e a carteira dele — preenchidos em iniciar()
 let ultimo = "";
@@ -53,11 +54,13 @@ if (AMBIENTE.nome !== "production" && AMBIENTE.nome !== "indisponivel") {
 }
 const nav = document.getElementById("nav");
 
+// Rota: "#pagina/sub" (ex.: #contas/pagar, #hoje/atrasadas). A sub fica em ctx.sub.
 function current() {
-  const h = location.hash.slice(1);
+  const [h, sub] = location.hash.slice(1).split("/");
+  ctx.sub = sub || "";
   if (h === "compartilhado") return "dividir"; // nomes antigos
   if (h === "lyft") return "extra-lyft";
-  if (h === "gastos") return "contas"; // Gastos agora fica em Minhas contas
+  if (h === "gastos") { ctx.sub = "gastos"; return "contas"; } // Gastos fica em Minhas contas
   if (/^extra-[a-z0-9-]+$/.test(h)) return h;
   return PAGINAS.includes(h) ? h : "home";
 }
@@ -103,6 +106,8 @@ function render(opts = {}) {
   else if (page === "dividir") renderDividir(main, ctx);
   else if (page === "ajustes") renderAjustes(main, ctx);
   else renderEmBreve(main, page);
+  // Folha de cadastro aberta: continua aberta (e com o que já foi digitado) em qualquer redesenho
+  if (!!ctx.cadastro !== !!document.getElementById("cadastro")) desenharCadastro(ctx);
 
   if (opts.focus) {
     const el = document.getElementById(opts.focus);
@@ -136,16 +141,33 @@ window.addEventListener("hashchange", () => {
   ctx.menuAberto = false; render(); window.scrollTo(0, 0);
 });
 
-// Menu "+": abre/fecha sem redesenhar a página
+// "+" (ações de adicionar) e "Mais" (páginas): abrem/fecham sem redesenhar a página
+const menu = (estado) => {
+  ctx.menuAberto = estado;
+  renderNav(nav, current(), estado, ctx.state);
+  const alvo = estado && nav.querySelector(".menu-sheet .menu-item");
+  if (alvo) alvo.focus();
+  else if (!estado && ctx.voltarFoco) { nav.querySelector(`#${ctx.voltarFoco}`)?.focus(); }
+};
 nav.addEventListener("click", (e) => {
   // não deixa o clique chegar ao "fechar ao tocar fora" (o botão é redesenhado)
-  if (e.target.closest("#plus") || e.target.closest("[data-close]")) e.stopPropagation();
-  if (e.target.closest("#plus")) { ctx.menuAberto = !ctx.menuAberto; renderNav(nav, current(), ctx.menuAberto, ctx.state); }
-  else if (e.target.closest("[data-close]")) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); }
+  if (e.target.closest("#plus, #mais, [data-close], [data-acao]")) e.stopPropagation();
+  const acao = e.target.closest("[data-acao]");
+  if (acao) { ctx.voltarFoco = null; menu(false); return abrirCadastro(ctx, acao.dataset.acao); }
+  if (e.target.closest("#plus")) { ctx.voltarFoco = "plus"; menu(ctx.menuAberto === "acoes" ? false : "acoes"); }
+  else if (e.target.closest("#mais")) { ctx.voltarFoco = "mais"; menu(ctx.menuAberto === "mais" ? false : "mais"); }
+  else if (e.target.closest("[data-close]")) menu(false);
+});
+// Botões de qualquer página que abrem um cadastro: data-cadastro="gasto|pagar|banco|cartao"
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-cadastro]");
+  if (!b || !ctx.usuario) return;
+  e.preventDefault();
+  abrirCadastro(ctx, b.dataset.cadastro, { categoria: b.dataset.cat || undefined });
 });
 document.addEventListener("click", (e) => {
   if (ctx.menuAberto && !e.target.closest("#nav")) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ctx.menuAberto) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ctx.menuAberto) menu(false); });
 render();
 if (AMBIENTE.nome !== "indisponivel") iniciar(ctx);

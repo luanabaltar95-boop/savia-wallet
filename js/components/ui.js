@@ -71,6 +71,25 @@ export function segmented({ name, label, options, value }) {
   </fieldset>`;
 }
 
+// Opções visuais (poucas escolhas): rádios com ícone e rótulo; setas do teclado funcionam
+export function escolhas({ name, label, options, value, cls = "" }) {
+  return `<fieldset class="escolhas ${cls}"><legend>${esc(label)}</legend>
+    <div class="esc-opts">${options.map((o) => `<label class="esc-opt"><input type="radio" name="${esc(name)}" value="${esc(o.id)}" ${String(o.id) === String(value) ? "checked" : ""}><span>${o.icon || ""}<b>${esc(o.label)}</b></span></label>`).join("")}</div>
+  </fieldset>`;
+}
+
+// Aviso de conquista: o gatinho comemora (não mexe em nenhum número)
+export function conquista(msg) {
+  document.querySelectorAll(".toast").forEach((t) => t.remove());
+  const t = document.createElement("div");
+  t.className = "toast conquista";
+  t.setAttribute("role", "status");
+  t.innerHTML = `<svg class="gato-mini" viewBox="0 0 40 32" width="34" height="28" aria-hidden="true"><path d="M8 13 L10 3 L16 10 L24 10 L30 3 L32 13 C34 23 28 29 20 29 C12 29 6 23 8 13Z" fill="#f2b45c"/><circle cx="15" cy="17" r="2" fill="#2a2620"/><circle cx="25" cy="17" r="2" fill="#2a2620"/><path d="M17.5 22 Q20 24.5 22.5 22" stroke="#2a2620" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="21.5" r="1.8" fill="#f2a7b8" opacity=".8"/><circle cx="28" cy="21.5" r="1.8" fill="#f2a7b8" opacity=".8"/></svg><span></span>`;
+  t.querySelector("span").textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
+}
+
 // Progresso até o próximo nível + os três níveis
 
 

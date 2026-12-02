@@ -2,17 +2,17 @@
 // MÓDULOS — o que cada pessoa liga no próprio app.
 // A base (Hoje, Minhas contas, Entradas, Ajustes) é de todo mundo.
 //   state.config.modulos  { [id]: true | false }   (sem nada = tudo ligado, como sempre foi)
-//   state.config.atalhos  [id, id]                 até 2 na barra de baixo
-//   state.config.ordemMenu [id…]                   ordem no menu "+"
+//   state.config.atalhos  [id]                     1 atalho na barra de baixo (redesign; um 2º antigo fica guardado)
+//   state.config.ordemMenu [id…]                   ordem no menu "Mais"
 // Desligar só esconde: os dados ficam guardados.
 // =========================================================
 export const MODULOS = [
   { id: "dividir", label: "Dividir", desc: "Contas divididas e quem me deve", pagina: "dividir", pergunta: "Divide contas com alguém?" },
   { id: "dividas", label: "Dívidas e cartões", desc: "Cartões, dívidas e o que quitar primeiro", pagina: "dividas", blocos: ["cartoes", "dividas"], pergunta: "Tem cartões ou dívidas que quer quitar?" },
-  { id: "extra", label: "Extra Money", desc: "Calculadoras de renda que muda", pagina: "extra", pergunta: "Tem renda extra que muda (app de corrida, gorjeta, freela)?" },
+  { id: "extra", label: "Dinheiro extra", desc: "Calculadoras de renda que muda", pagina: "extra", pergunta: "Tem renda extra que muda (app de corrida, gorjeta, freela)?" },
   { id: "financiamentos", label: "Financiamentos", desc: "Carro e compras parceladas", blocos: ["financiamentos"], pergunta: "Tem financiamento ou compras parceladas?" },
   { id: "moedas", label: "Moedas", desc: "Contas em outra moeda e câmbio", pergunta: "Paga contas em outra moeda?" },
-  { id: "planejar", label: "Planejar", desc: "Guardar para datas e ocasiões", pagina: "planejar", pergunta: "Quer guardar para datas e ocasiões?" },
+  { id: "planejar", label: "Planejar uma compra", desc: "Guardar para datas e ocasiões", pagina: "planejar", pergunta: "Quer guardar para datas e ocasiões?" },
   { id: "metas", label: "Piso da semana", desc: "Quanto falta para o mínimo", pergunta: null },
   { id: "documentos", label: "Documentos", desc: "Contratos e comprovantes", emBreve: true },
 ];
@@ -48,10 +48,10 @@ export function ligar(state, id, on) {
 export const atalhosDe = (state) => (cfg(state).atalhos || []).filter((id) => {
   const m = MODULOS.find((x) => x.id === id);
   return m && m.pagina && ativo(state, id);
-}).slice(0, 2);
+}).slice(0, 1);
 export function alternarAtalho(state, id) {
   let a = atalhosDe(state);
-  a = a.includes(id) ? a.filter((x) => x !== id) : [...a, id].slice(-2);
+  a = a.includes(id) ? [] : [id];
   state.config = { ...cfg(state), atalhos: a };
 }
 

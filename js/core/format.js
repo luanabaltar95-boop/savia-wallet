@@ -3,6 +3,7 @@
 // =========================================================
 let SIMBOLO = "$";
 export const setSimbolo = (s) => { SIMBOLO = s || "$"; };
+export const simbolo = () => SIMBOLO;
 
 export function money(n, cents = false) {
   const v = Math.round((n || 0) * 100) / 100;

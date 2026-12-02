@@ -153,7 +153,7 @@ function contasHtml(state, ctx) {
         ${org ? `<button class="link" data-por-dia="${esc(g.id)}">por dia do vencimento</button>` : ""}
       </div>` : ""}
       <div class="rows">${org ? g.its.map((x, k) => linhaOrdem(x, k, g.its.length, state)).join("") : g.its.map((x) => linhaConta(x.src, x.r, x.i, state)).join("")}</div>
-      <button class="txt-acao" type="button" data-add-cat="${esc(g.id)}">${ICONE.mais} Adicionar em ${esc(g.label)}</button>
+      <button class="txt-acao" type="button" data-cadastro="pagar" data-cat="${esc(g.id)}">${ICONE.mais} Adicionar em ${esc(g.label)}</button>
     </div>`;
   }).join("");
   return `<section class="sub" data-sub="contas">
@@ -167,7 +167,7 @@ function contasHtml(state, ctx) {
 // Blocos de Ajustes, na ordem em que a carteira é montada
 const BLOCOS = [
   { id: "ciclo", n: 1, titulo: "Meu pagamento" },
-  { id: "contas", n: 2, titulo: "Minhas contas" },
+  { id: "contas", n: 2, titulo: "Contas a pagar" },
   { id: "cartoes", n: 3, titulo: "Cartões" },
   { id: "dividas", n: 4, titulo: "Dívidas" },
   { id: "financiamentos", n: 5, titulo: "Parcelamentos" },
@@ -362,7 +362,7 @@ export function renderAjustes(root, ctx) {
         <button class="link" type="button" data-ja-paguei="${x.i}">Já paguei</button></div></div>`;
     return `<section class="sub" data-sub="pontuais">
       ${abertas.length ? `<div class="rows">${abertas.map(linhaAberta).join("")}</div>` : `<p class="hint">Nada em atraso. 🎉</p>`}
-      <button class="btn primary add-btn" data-add="pontuais">+ Adicionar</button>
+      <button class="btn primary add-btn" type="button" data-cadastro="pagar">+ Adicionar conta a pagar</button>
       ${pagas.length ? `<details class="sub pagas"><summary class="sub-head"><h3>Pagas</h3><span class="total">${pagas.length}</span></summary>
         <ul class="resumo-lista">${pagas.map((x) => `<li><div class="rs-nome"><span>${esc(x.r.nome)}</span><small class="hint">paga${x.p.data ? ` em ${shortDate(fromISO(x.p.data))}` : ""}</small></div><b>${money(x.p.total || x.r.valor, true)}</b></li>`).join("")}</ul></details>` : ""}
     </section>`;
@@ -663,13 +663,6 @@ export function renderAjustes(root, ctx) {
     ["semanais", "mensais"].forEach((src) => salvarParte(state, src, parte(state, src).map((r) => (r.categoria === id ? { ...r, categoria: "outras" } : r))));
     fimCat(); salvar(); toast("Categoria removida");
   }));
-  root.querySelectorAll("[data-add-cat]").forEach((b) => (b.onclick = () => {
-    const rows = [...parte(state, "mensais"), { id: novoId(), nome: "", valor: 0, dia: 1, freq: "mensal", categoria: b.dataset.addCat, grupo: "contas", diaConfirmar: true }];
-    salvarParte(state, "mensais", rows);
-    ctx.abrirConta = `mensais|${rows.length - 1}`;
-    organizando = null; fimCat(); salvar();
-  }));
-
   if (ctx.abrirConta) {
     const [src, i] = ctx.abrirConta.split("|");
     const f = root.querySelector(`form.conta-form[data-src="${src}"][data-i="${i}"]`);
