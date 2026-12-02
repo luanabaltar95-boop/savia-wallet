@@ -49,8 +49,8 @@ async def main():
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", PREP)
                 await ir(pg, "hoje")
                 check("contas de" in await pg.locator(".periodo-txt").inner_text(), "período diz de quando é o dinheiro e de quais dias são as contas")
-                cd = await pg.locator(".com-dinheiro").inner_text() if await pg.locator(".com-dinheiro").count() else ""
-                check("Com $160,00 de 04/12 eu pago" in cd and "Sobra" in cd, "mostra o que pago com o dinheiro da semana e quanto sobra")
+                cd = await pg.locator(".entra-card").inner_text()
+                check("$160,00" in cd and "Dinheiro que entra na semana" in cd, "dinheiro que entra no topo")
                 al = await pg.locator(".alerta-cartao").inner_text() if await pg.locator(".alerta-cartao").count() else ""
                 check("Faltam $55,00 para não atrasar" in al, "cartão sem dinheiro: alerta com quanto falta")
                 await pg.click("#novo-plano-cartao")
@@ -58,11 +58,13 @@ async def main():
                 await pg.locator("#plano-cartao label:has-text('Mercado')").click()
                 check("Dá para pagar o cartão" in await pg.locator("#pc-msg").inner_text(), "mostra quando o dinheiro liberado basta")
                 await pg.click("#plano-cartao button[type=submit]"); await pg.wait_for_timeout(400)
+                if await pg.locator(".fica-card").get_attribute("open") is None: await pg.click(".fica-card > summary")
                 t = await pg.locator("main").inner_text()
                 check(not await pg.locator(".alerta-cartao").count() and "Você mudou a ordem" in t and "passei para a próxima" in t, "novo plano cobre o cartão; o que saiu aparece como 'passei para a próxima'")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
                 check(await pg.locator(".alerta-cartao").count() == 1, "voltar à ordem sugerida desfaz")
                 await pg.click("#novo-plano-cartao"); await pg.click("#pc-atrasar"); await pg.wait_for_timeout(300)
+                if await pg.locator(".fica-card").get_attribute("open") is None: await pg.click(".fica-card > summary")
                 check("Cartão: atrasar" in await pg.locator(".fica-card").inner_text(), "deixar o cartão atrasar: o risco continua avisado")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
                 await pg.locator("[data-mover]").last.click(); await pg.click("[data-mv=topo]"); await pg.wait_for_timeout(300)
@@ -74,7 +76,7 @@ async def main():
                 check("Fica agendado" in await pg.locator("#cadastro").inner_text(), "data futura: fica agendado")
                 await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
                 t = await pg.locator("main").inner_text()
-                check("agendado para 04/12" in t and not await pg.locator(".alerta-cartao").count(), "agendado aparece no topo, cobre o mínimo e já conta como comprometido")
+                check("Agendada" in await pg.locator("#sec-semana").inner_text() and "para 04/12" in t and not await pg.locator(".alerta-cartao").count(), "agendado aparece no topo, cobre o mínimo e já conta como comprometido")
                 await ir(pg, "ajustes/financiamentos")
                 check(await pg.locator("label:has-text('Débito automático'), label:has-text('Pagamento automático do mínimo')").count() >= 1, "Ajustes: débito automático")
                 ruim = await pg.evaluate("document.documentElement.scrollWidth") > w + 1

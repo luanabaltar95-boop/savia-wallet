@@ -95,8 +95,13 @@ Sem pilha local: sobe um servidor estático na porta 8766 e usa os perfis fictí
 
 ## 11d. Pagamentos da semana
 ```
-node tests/pagamentos.test.mjs        # 11: cartão nunca some, comprometido primeiro, débito automático, minha ordem, adiar, parcial
+node tests/pagamentos.test.mjs        # 15: cartão nunca some, comprometido primeiro, débito automático, minha ordem, adiar, parcial
 python3 tests/ui/pagamentos.test.py   # 28: alerta do cartão, novo plano, ordem, pagar cartão agendado, débito automático (390 e 1280 px)
+```
+
+## 11e. Hoje simples
+```
+python3 tests/ui/hoje.test.py   # 28: topo de entradas, lista única, dobras fechadas, incluir com falta exata, desfazer, parcial, agendado, troca de semana, 320–1280 px
 ```
 
 ## 12. Função `entrar` em produção (você roda, do seu computador)

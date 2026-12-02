@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-02 — Hoje simples (branch `hoje-simples`, só preview)
+- Topo: "Dinheiro que entra na semana" com total e data ("Previsto para 04/12"); "Ver entradas" abre a composição, "Outra entrada", "Meu pagamento" e o orçamento com rótulos (para o plano, já entrou, já saiu, disponível agora). Saiu o bloco "Com $X eu pago".
+- Uma lista só, "Contas desta semana", aberta; "Atrasadas" e "Vai para a próxima semana" recolhidas.
+- "Incluir nesta semana" nas atrasadas: entra inteira, sem tirar dinheiro de outra conta; aviso âmbar "Faltam $X para cobrir as contas selecionadas"; tirar do plano / devolver à próxima; escolhas por semana.
+- Agendado fica "Agendada" até confirmar (caixa na linha ou ⋯); parcial mostra "no plano $X de $Y" e o resto vai para a próxima.
+- Testes: `tests/pagamentos.test.mjs` (15), `tests/ui/hoje.test.py` (28); UI de redesign e pagamentos atualizados.
+
 ## 2026-12-02 — Pagamentos da semana (branch `evolucao-002-pagamentos`, só preview)
 - **Cartão nunca atrasa em silêncio:** o mínimo do cartão só sai da lista quando o pagamento é marcado (antes, "o dinheiro cobria" contava como pago e o mínimo sumia ao fechar a semana). Mínimos de cartão vêm antes das outras atrasadas.
 - **Alerta do cartão:** "Faltam $X para não atrasar <cartão>" + "Montar novo plano": escolho o que passa para a próxima até liberar o valor, ou deixo o cartão atrasar (com o risco avisado).

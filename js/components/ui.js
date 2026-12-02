@@ -115,30 +115,32 @@ const VERBO ={ pagar: "pagar", guardar: "guardar", usar: "para usar" };
 
 // Linha da lista de sexta: o que fazer com cada valor
 // Linha compacta do plano: nº · nome e detalhe · valor e status · marcar
-// Linha do plano. agendado: data futura do pagamento marcado; debito: banco do débito automático;
-// aviso: risco (ex.: cartão que vai atrasar); menu: botão ⋯ para mudar a ordem
-export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, debito, aviso, menu }) {
-  const parcial = !info && valorAgora < item.valor - 0.005;
+// Linha do plano. agendado: data do pagamento agendado (ainda não confirmado; não conta como pago);
+// debito: banco do débito automático; noPlano: atrasada incluída no plano; aviso: risco; menu: botão ⋯
+export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, debito, aviso, menu, noPlano }) {
+  const parcial = !info && valorAgora < item.valor - 0.005 && valorAgora > 0.005;
   const sub = [
+    noPlano ? "Atrasada · incluída no plano" : "",
     item.detalhe,
     destino ? `→ ${destino}` : "",
-    debito ? `débito automático · ${debito}` : "",
-    agendado ? `agendado para ${shortDate(agendado)}` : "",
-    item.vence && item.acao === "pagar" && !item.atrasado && !agendado ? `até ${shortDate(item.vence)}` : "",
-    item.veioDe ? "da semana anterior" : "",
-    item.adiado ? "passei para a próxima" : "",
-    parcial && !item.adiado ? `parte de ${money(item.valor, true)}` : "",
+    agendado ? `para ${shortDate(agendado)}` : "",
+    item.vence && item.acao === "pagar" && !item.atrasado && !agendado ? `vence ${shortDate(item.vence)}` : "",
+    item.veioDe && !item.atrasado ? "da semana anterior" : "",
+    parcial ? `no plano ${money(valorAgora, true)} de ${money(item.valor, true)} · o resto vai para a próxima` : "",
     item.semParcial && !item.travado ? "só valor inteiro" : "",
     item.estimativa ? "≈ estimativa" : "",
     info && Number(info.juros) ? `+ ${money(Number(info.juros), true)} juros` : "",
   ].filter(Boolean).map(esc).join(" · ");
-  const [st, cls] = pago && agendado ? ["agendado", "ok"] : pago ? ["pago", "ok"] : debito ? ["sai sozinho", "lilac"] : item.atrasado ? ["atrasado", "terra"] : item.acao === "guardar" ? ["guardar", "lilac"] : item.grupo === "vida" ? ["para usar", ""] : ["a pagar", ""];
+  const [st, cls] = agendado ? ["Agendada", "lilac"] : pago ? ["Paga", "ok"] : debito ? ["Débito automático", "lilac"] : item.atrasado ? ["Atrasada", "terra"] : item.acao === "guardar" ? ["Guardar", "lilac"] : item.grupo === "vida" ? ["Para usar", ""] : ["A pagar", ""];
+  const check = agendado
+    ? `<input class="check" type="checkbox" data-confirmar="${esc(item.id)}" aria-label="Confirmar que o pagamento de ${esc(item.nome)} saiu">`
+    : `<input class="check" type="checkbox" data-pago="${esc(item.id)}" ${pago ? "checked" : ""} aria-label="Marcar ${esc(item.nome)} como pago">`;
   return `<li class="pl-linha ${pago ? "done" : ""} ${aviso ? "com-aviso" : ""}">
     <span class="pl-n num">${n || ""}</span>
     <div class="pl-txt"><span class="pl-nome">${esc(item.nome)}</span>${sub ? `<span class="pl-sub">${sub}</span>` : ""}${aviso ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(aviso)}</span>` : ""}</div>
     <div class="pl-dir"><b class="num">${money(valorAgora, true)}</b><span class="pl-st ${cls}">${st}</span></div>
-    ${menu ? `<button class="pl-menu" type="button" data-mover="${esc(item.id)}" aria-label="Mudar a ordem de ${esc(item.nome)}">⋯</button>` : `<span aria-hidden="true"></span>`}
-    <input class="check" type="checkbox" data-pago="${esc(item.id)}" ${pago ? "checked" : ""} aria-label="Marcar ${esc(item.nome)} como pago">
+    ${menu ? `<button class="pl-menu" type="button" data-mover="${esc(item.id)}" aria-label="Ajustar o plano de ${esc(item.nome)}">⋯</button>` : `<span aria-hidden="true"></span>`}
+    ${check}
   </li>`;
 }
 

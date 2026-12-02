@@ -84,6 +84,8 @@ beneficio: { id, cartao, tipo, valor, periodo, usado }
 - `debito: <id do banco>` em contas fixas (`config.mensais`), parcelamentos (`config.parcelas`) e cartões (`config.cartoes`, mínimo automático): o banco tira sozinho na data.
 - `naoAtrasa: true` em contas fixas, únicas/atrasadas e parcelamentos: tratada como cartão (antes das outras atrasadas, alerta, não some sem pagamento marcado).
 - `pagos[<semana>][<item>].data` no futuro = **agendado** (já conta como comprometido).
+- `incluidos: { <semana>: { <id>: true } }` — atrasada que eu incluí no plano da semana (entra inteira, sem tirar de outra).
+- `pagos[…].agendado: true` — continua agendado até eu confirmar (`false`). Registro antigo sem a marca: agendado enquanto a data não chega.
 - `ordem: { <semana>: [id…] }` — minha ordem da semana (só o que não está comprometido).
 - `adiados: { <semana>: { <id>: true } }` — passei para a próxima semana.
 - `avulsos: [{ id, nome, valor, data, banco, cartao, semana }]` — pagamento de cartão sem mínimo em aberto naquela semana.

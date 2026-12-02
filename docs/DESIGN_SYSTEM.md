@@ -30,4 +30,5 @@ Tokens em `styles/tokens.css`. Mobile primeiro.
 - Etapas: `.cam-lista` / `.cam-etapa.ok|atual` com número em círculo.
 - Textos curtos, em primeira pessoa ("Guardo por semana", "Meu pagamento").
 - Cenário da jornada (`scene.js`): paisagem que clareia com o progresso (começo nublado, sem tempestade); o **gatinho** anda até a etapa atual pela fração real e pula numa conquista de organização (`scene(p, { feliz })`, só animação). Vale para qualquer objetivo.
+- Hoje: cartão verde "Dinheiro que entra na semana" (detalhe recolhido) → aviso âmbar de falta → "Contas desta semana" (aberta) → "Atrasadas" e "Vai para a próxima semana" (`details.sec-dobra`, fechadas) → "Fechar semana". Status na linha com texto: Paga, Agendada, Débito automático, Atrasada · incluída no plano.
 - Home: objetivo principal (★) → próximo passo (uma ação que abre o lugar certo) → jornada compacta com o próximo marco e "Ver caminho completo" → outros objetivos.
