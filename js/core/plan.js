@@ -1,10 +1,12 @@
 // =========================================================
 // PLANO DA SEMANA — monta as missões, distribui o dinheiro
 // e passa o que não coube para a semana seguinte.
-// Ordem: atrasados → vindos da semana passada → contas → mínimos
-//        → vida → pedidos → colchão → (sobra) ataque à dívida.
+// Ordem: estratégia (goals/estrategia.js) — comprometidos (pago, agendado,
+// débito automático) → vida → cartões → atrasados → contas…; a pessoa pode
+// mudar a ordem da semana (state.ordem) e passar contas para a próxima
+// (state.adiados). Cartão nunca some: mínimo sem pagamento marcado passa adiante.
 // =========================================================
-import { toISO, fromISO, addDays, dueInWeek, fator, pagamentoAnterior, pagamentoSeguinte } from "./calendar.js";
+import { toISO, fromISO, addDays, dueInWeek, fator, pagamentoAnterior, pagamentoSeguinte, proximoPagamento } from "./calendar.js";
 import { turnosDaSemana, liquido, gasDaSemana, custoGas } from "./lyft.js";
 import { simplesDaSemana, simplesLiquido } from "./extra.js";
 import { ajudaDa } from "./juntas.js";
@@ -147,12 +149,15 @@ function baseItems(seed, state, payday) {
 
   seed.cartoes.forEach((c) => {
     const d = dueInWeek(c.dia, payday);
-    if (d) add({ id: `min-${c.id}`, nome: `${c.nome} — mínimo`, valor: c.minimo, vence: d, grupo: "minimos", estimativa: !c.confirmado, acao: "pagar", cartao: c.id });
+    if (d) add({ id: `min-${c.id}`, nome: `${c.nome} — mínimo`, valor: c.minimo, vence: d, grupo: "minimos", estimativa: !c.confirmado, acao: "pagar", cartao: c.id, ...(c.debito ? { debito: c.debito } : {}) });
   });
 
   // Conta em atraso herda "só valor inteiro" da conta de origem (ex.: seguro1 → seguro1-atraso)
   const inteiro = (p) => p.semParcial || [...seed.mensais, ...(seed.parcelas || [])].some((m) => m.semParcial && String(p.id).startsWith(`${m.id}-`));
   seed.pontuais.filter((p) => p.semana === iso).forEach((p) => add({ ...p, acao: "pagar", semParcial: inteiro(p) }));
+
+  // Pagamento avulso (ex.: "Pagar cartão" sem mínimo na semana): entra na semana da data
+  (state.avulsos || []).filter((a) => a.semana === iso).forEach((a) => add({ id: a.id, nome: a.nome, valor: Number(a.valor) || 0, vence: fromISO(a.data), acao: "pagar", grupo: "minimos", cartao: a.cartao, avulso: true }));
 
   seed.reservasPrazo.forEach((rp) => {
     if (rp.semanas.includes(iso)) add({ id: rp.id, nome: rp.nome, valor: rp.total / rp.semanas.length, grupo: rp.grupo });
@@ -185,17 +190,39 @@ export function priorityOrder(items) {
     tier(a) - tier(b) || (b.veioDe ? 1 : 0) - (a.veioDe ? 1 : 0) || t(a.vence) - t(b.vence));
 }
 
+// Minha ordem da semana: as contas que eu ordenei vêm na minha ordem; o que está
+// comprometido (pago, agendado, débito automático) fica sempre no topo
+export function ordemDaSemana(state, iso, sugerida) {
+  const minha = (state.ordem || {})[iso];
+  if (!minha || !minha.length) return sugerida;
+  const pos = new Map(minha.map((id, k) => [id, k]));
+  const p = (i) => (pos.has(i.id) ? pos.get(i.id) : Infinity);
+  const travados = sugerida.filter((i) => i.travado);
+  const resto = sugerida.filter((i) => !i.travado).map((i, k) => ({ i, k })).sort((a, b) => p(a.i) - p(b.i) || a.k - b.k).map((x) => x.i);
+  return [...travados, ...resto];
+}
+
+// Semana (dia de pagamento) em que uma data cai: o último pagamento até a data
+export function semanaDaData(d) {
+  const p = proximoPagamento(d);
+  return toISO(p) === toISO(d) ? p : pagamentoAnterior(p);
+}
+
 export function allocate(week, renda) {
   let rest = renda;
   const cover = {};
   week.ordem.forEach((i) => {
+    // Passei para a próxima semana: não recebe nada agora (vai adiante como falta)
+    if (i.adiado) { cover[i.id] = 0; return; }
+    // Comprometido (pago, agendado, débito automático): sai inteiro, mesmo sem dinheiro bastante
+    if (i.travado) { cover[i.id] = i.valor; rest -= i.valor; return; }
     // Só aceita o valor inteiro: ou cobre tudo, ou fica para depois (o dinheiro segue para a próxima)
     if (i.semParcial && rest < i.valor - 0.005) { cover[i.id] = 0; return; }
     const c = Math.max(0, Math.min(i.valor, rest));
     cover[i.id] = c;
     rest -= c;
   });
-  return { cover, ataque: Math.max(0, rest) };
+  return { cover, ataque: Math.max(0, rest), falta: rest < -0.005 ? Math.round(-rest * 100) / 100 : 0 };
 }
 
 // Semana completa, já com o que veio da semana anterior
@@ -221,26 +248,48 @@ function buildWeekRaw(seed, state, payday, iso) {
     const prevRenda = rendaEfetiva(seed, state, prev.iso).valor;
     {
       const { cover } = allocate(prev, prevRenda);
-      carry = prev.items
-        .filter((i) => CARRY_GROUPS.includes(i.grupo) && restante(state, prev.iso, i, cover[i.id]) > 0.005)
+      // Cartão nunca some: o mínimo só sai da lista quando o pagamento é marcado
+      // (o dinheiro "cobrir" no plano não prova que foi pago)
+      // Vale também para conta marcada "não pode atrasar" (ex.: aluguel)
+      const cob = (i) => ((i.cartao || i.naoAtrasa) && !i.debito && !pagamento(state, prev.iso, i.id) ? 0 : cover[i.id]);
+      // Valor original da conta (o item da semana pode estar com o valor que saiu)
+      const orig = (i) => { const { travado, adiado, original, ...x } = i; return { ...x, valor: original ?? i.valor }; };
+      carry = prev.items.map(orig)
+        .filter((i) => CARRY_GROUPS.includes(i.grupo) && restante(state, prev.iso, i, cob(i)) > 0.005)
         .map((i) => ({
           ...i,
           id: i.veioDe ? i.id : `${i.id}@${prev.iso}`,
-          valor: restante(state, prev.iso, i, cover[i.id]),
+          valor: restante(state, prev.iso, i, cob(i)),
           veioDe: i.veioDe || prev.iso,
           atrasado: i.atrasado || (i.vence && i.vence < payday),
         }));
     }
   }
 
-  const items = [...carry, ...baseItems(seed, state, payday)];
+  // Já comprometido: pagamento marcado (o valor real, se foi maior) e débito automático.
+  // Passar para a próxima: só o que ainda pode esperar.
+  const pagos = (state.pagos || {})[iso] || {};
+  const adiados = (state.adiados || {})[iso] || {};
+  const items = [...carry, ...baseItems(seed, state, payday)].map((i) => {
+    const p = pagos[i.id];
+    if (p && typeof p === "object") {
+      const saiu = (Number(p.valor) || 0) + (Number(p.juros) || 0);
+      // Paguei tudo: conta o que saiu (pode ser mais, ex.: cartão acima do mínimo). Parte: só o que saiu; o resto passa adiante
+      const v = Math.round(saiu * 100) / 100;
+      return { ...i, travado: true, original: i.valor, valor: p.quitado === false ? v : Math.max(i.valor, v) };
+    }
+    if (p === true) return { ...i, travado: true, original: i.valor };
+    if (i.debito) return { ...i, travado: true };
+    if (adiados[i.id]) return { ...i, adiado: true };
+    return i;
+  });
   const sum = (g) => items.filter((i) => g.includes(i.grupo)).reduce((a, b) => a + b.valor, 0);
   const precisa = sum(["contas", "investimento", "minimos", "vida", "pedidos"]);
 
   return {
     iso,
     items,
-    ordem: priorityOrder(items),
+    ordem: ordemDaSemana(state, iso, priorityOrder(items)),
     precisa,
     piso: seed.metas.piso,
     meta: seed.metas.meta,

@@ -102,10 +102,12 @@ Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo gené
 | Fase | Entrega | Por quê nessa ordem |
 |---|---|---|
 | S ✅ (branch) | Sincronização robusta: versão, conflito, juntar alterações independentes, reenvio ao reconectar, limpeza ao sair (P4, P5, P10) | Mais dados e mais telas de edição aumentam o risco de perder alterações |
-| 2a | Jeito de pagar + padrão inteiro + reserva antecipada + mínimo inteiro + débito automático em conta + **cobrança automática em cartão** (com dia de fechamento) | Resolve o "pagamento quebrado", o Affirm e as assinaturas no cartão |
+| 2a (parte ✅ branch) | Jeito de pagar + padrão inteiro + reserva antecipada + mínimo inteiro + débito automático em conta + **cobrança automática em cartão** (com dia de fechamento) | Resolve o "pagamento quebrado", o Affirm e as assinaturas no cartão |
 | 2b | Números honestos (P1, P2, P3) + valor variável do mês | Mesma regra de origem dos números |
-| 2c | Motor de risco + situação em atraso com aprendizado do custo | Base para o ranking |
-| 2d | Ranking da pessoa + mover/adiar no plano | Controle da pessoa sobre a sugestão |
+| 2c (cartão ✅ branch) | Motor de risco + situação em atraso com aprendizado do custo | Base para o ranking |
+| 2d ✅ (branch) | Ranking da pessoa + mover/adiar no plano | Controle da pessoa sobre a sugestão |
+
+Feito em `evolucao-002-pagamentos`: débito automático em conta, agendado, pagar cartão, cartão nunca some/alerta com novo plano, minha ordem e passar para a próxima. Falta da 2a: padrão inteiro, reserva antecipada e cobrança automática em cartão (assinaturas); da 2c: risco das outras contas e custo do atraso.
 | 2e | Cartões com moeda própria + cartão garantido por depósito | Independente das outras fases |
 
 ### Migração dos dados existentes

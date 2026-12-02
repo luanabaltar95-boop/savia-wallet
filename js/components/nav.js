@@ -6,6 +6,7 @@
 // =========================================================
 import { ordemMenu, ativo, atalhosDe, blocoLiberado } from "../core/modulos.js";
 import { ICO } from "./icones.js";
+import { parte } from "../core/config.js";
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 export const PRINCIPAIS = [
@@ -38,6 +39,7 @@ export function acoesDe(state) {
     { id: "pagar", label: "Adicionar conta a pagar", desc: "Futura ou que se repete", icon: ICO.pagar },
     { id: "banco", label: "Adicionar banco", desc: "Uma conta bancária", icon: ICO.banco },
     ...(blocoLiberado(state, "cartoes") ? [{ id: "cartao", label: "Adicionar cartão", desc: "Cartão de crédito", icon: ICO.cartao }] : []),
+    ...(parte(state, "cartoes").length ? [{ id: "pagarCartao", label: "Pagar cartão", desc: "Pago agora ou agendado", icon: ICO.cartao }] : []),
   ];
 }
 

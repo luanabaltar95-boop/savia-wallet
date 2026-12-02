@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-02 — Pagamentos da semana (branch `evolucao-002-pagamentos`, só preview)
+- **Cartão nunca atrasa em silêncio:** o mínimo do cartão só sai da lista quando o pagamento é marcado (antes, "o dinheiro cobria" contava como pago e o mínimo sumia ao fechar a semana). Mínimos de cartão vêm antes das outras atrasadas.
+- **Alerta do cartão:** "Faltam $X para não atrasar <cartão>" + "Montar novo plano": escolho o que passa para a próxima até liberar o valor, ou deixo o cartão atrasar (com o risco avisado).
+- **Minha ordem da semana:** ⋯ em cada conta → Pagar primeiro, Subir, Descer, Passar para a próxima; "Voltar à ordem sugerida".
+- **Comprometido primeiro:** pagamento marcado com data futura fica **agendado** e já conta; **débito automático** (contas fixas, parcelamentos e mínimo de cartão) sai inteiro na data; se o comprometido passa do que entra, o app avisa.
+- **"Não pode atrasar"** em qualquer conta (ex.: aluguel): mesmo tratamento do cartão.
+- **"Com $X de dd/mm eu pago":** o topo da Hoje mostra quais contas o dinheiro da semana cobre, na ordem, e quanto sobra ou falta.
+- **Pagar cartão** no "+": qualquer valor, agora ou agendado (ex.: $120 para sexta); cobre o mínimo em aberto daquela semana.
+- **Fechar semana** mostra o que ficou sem marcar como pago. Título do período: "dinheiro de 04/12 · contas de 05/12 a 11/12".
+- Demo: conta atrasada do perfil @ana com grupo de conta a pagar.
+- Testes: `tests/pagamentos.test.mjs` (11), `tests/ui/pagamentos.test.py` (28); regressão verde.
+
 ## 2026-12-01 — Redesign mobile (branch `redesign-mobile`, só preview em demonstração)
 - **Contas e cadastros:** "+" só com ações (Registrar gasto, Adicionar conta a pagar, Adicionar banco, Adicionar cartão); "Mais" abre as páginas. Minhas contas em Bancos, Gastos e Contas a pagar. Banco com ícone, nome e saldo; conferir saldo, editar e copiar dados no detalhe; transferir e importar extrato na área de Bancos. Cadastro do banco com Banco e Tipo primeiro, conta/routing/taxa em "Mais detalhes" (routing com dígito verificador). Conta a pagar começa por nome, valor e vencimento; moeda trocável; "Repete?" revela a frequência; categoria pré-selecionada ao entrar por ela.
 - **Corrigido:** em Ajustes, "Adicionar em <categoria>" não mostrava o formulário. Causa: a tela é desenhada duas vezes seguidas e o evento atrasado do primeiro desenho fechava a seção aberta no segundo.

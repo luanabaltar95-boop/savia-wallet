@@ -36,7 +36,7 @@ export function perfisDemo() {
       ],
       alvos: ["c1", "c2"],
       cartoesInicio: 3600,
-      pontuais: [{ id: "p1", nome: "Conta de luz (atrasada)", valor: 95, semana: iso(proximaSexta()), atrasado: true }],
+      pontuais: [{ id: "p1", nome: "Conta de luz (atrasada)", valor: 95, semana: iso(proximaSexta()), atrasado: true, grupo: "contas", acao: "pagar" }],
       objetivos: [
         { id: "ob-a1", tipo: "dividas", prioridade: 1, principal: true, status: "ativo", inicio: iso(dias(-30)) },
         { id: "ob-a2", tipo: "reserva", nome: "Reserva", alvo: 1500, semanal: 20, conta: "poupanca-ana", prioridade: 2, status: "ativo", inicio: iso(dias(-30)) },
