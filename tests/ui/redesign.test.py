@@ -79,9 +79,9 @@ async def main():
             await ir(pg, "home")
             check(await pg.locator(".objetivo-card .estrela").count() == 1, "Home começa pelo objetivo principal (★)")
             await pg.click("#passo-acao"); await pg.wait_for_timeout(500)
-            check(await pg.evaluate("location.hash") == "#hoje/atrasadas" and await pg.evaluate("document.activeElement.id") == "tit-atrasadas", "'Revisar contas atrasadas' abre Hoje nos atrasos")
-            t = (await pg.locator("main").inner_text()).lower()  # títulos de seção podem vir em maiúsculas (CSS)
-            check(t.index("atrasadas") < t.index("vencem nesta semana") < t.index("dinheiro que entra") < t.index("vai para a próxima") < t.index("fechar semana"), "Hoje: Atrasadas, Vencem, Dinheiro que entra e o resumo antes de fechar")
+            check(await pg.evaluate("location.hash") == "#hoje/atrasadas" and await pg.evaluate("document.activeElement.id") == "tit-atrasadas" and await pg.locator("#sec-atrasadas").get_attribute("open") is not None, "'Revisar contas atrasadas' abre Hoje com as atrasadas abertas")
+            t = (await pg.locator("main").inner_text()).lower()  # títulos podem vir em maiúsculas (CSS)
+            check(t.index("dinheiro que entra") < t.index("contas desta semana") < t.index("atrasadas") < t.index("vai para a próxima") < t.index("fechar semana"), "Hoje: dinheiro que entra, contas desta semana, atrasadas e próxima semana, e fechar no fim")
             check("Apagar os incêndios" not in await pg.content(), "'Apagar os incêndios' saiu")
             await c.close()
             # Mesmo cenário com uma conta que passou da semana anterior sem pagar
@@ -89,7 +89,7 @@ async def main():
             pg = await entrar(c, "ana", "()=>{const d=JSON.parse(localStorage.getItem('savia-wallet-mock')); const iso=(x)=>x.toISOString().slice(0,10); const t=new Date(); t.setDate(t.getDate()-21); d.dados.ana.config.inicio=iso(t); localStorage.setItem('savia-wallet-mock',JSON.stringify(d));}")
             m = re.search(r"(\d+) contas? venc", await pg.locator(".passo-card").inner_text())
             await ir(pg, "hoje/atrasadas")
-            h = re.match(r"(\d+)", await pg.locator("#sec-atrasadas .total").inner_text())
+            h = re.match(r"(\d+)", await pg.locator("#sec-atrasadas summary .total").inner_text())
             check(m and h and m.group(1) == h.group(1), f"atrasos: Home e Hoje com a mesma contagem ({m and m.group(1)} e {h and h.group(1)})")
             await c.close()
 

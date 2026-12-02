@@ -4,7 +4,7 @@ import { syncNote } from "../core/sync.js";
 // Sexta: a carteira diz o que pagar/guardar, em ordem,
 // e o que fica para a próxima semana.
 // =========================================================
-import { buildWeek, allocate, rendaDa, rendaEfetiva, lyftDa, restante, pagamento } from "../core/plan.js";
+import { buildWeek, allocate, rendaDa, rendaEfetiva, lyftDa, restante, pagamento, ehAgendado } from "../core/plan.js";
 import { ajudaDa } from "../core/juntas.js";
 import { carteiraVazia } from "./home.js";
 import { poupanca, vaiParaPoupanca } from "../core/destino.js";
@@ -85,18 +85,6 @@ export function renderHoje(root, ctx) {
       </form>
     </div>` : "";
 
-  // Com o dinheiro que entra, o que eu pago (na ordem) e quanto sobra ou falta
-  const usados = week.ordem.filter((i) => (cover[i.id] || 0) > 0.005);
-  const totalUsado = usados.reduce((a, i) => a + cover[i.id], 0);
-  const sobra = Math.round((efetiva.valor - totalUsado) * 100) / 100;
-  const marca = (i) => { const info = pagamento(state, iso, i.id); return info && info.data > toISO(new Date()) ? "agendado" : info ? "pago" : i.debito ? "débito automático" : i.adiado ? "" : (cover[i.id] < i.valor - 0.005 ? `parte de ${money(i.valor, true)}` : ""); };
-  const comODinheiro = efetiva.valor > 0 ? `<section class="card com-dinheiro" aria-labelledby="cd-tit">
-      <div class="card-head"><h2 id="cd-tit">Com ${money(efetiva.valor, true)} de ${shortDate(payday)} eu pago</h2></div>
-      <ol class="cd-lista">${usados.map((i) => `<li><span class="cd-nome">${esc(i.nome)}${marca(i) ? ` <small>${esc(marca(i))}</small>` : ""}</span><b class="num">${money(cover[i.id], true)}</b></li>`).join("")}</ol>
-      <p class="cd-sobra ${sobra < -0.005 ? "falta" : ""}"><span>${sobra < -0.005 ? "Falta" : "Sobra"}</span><b class="num">${money(Math.abs(sobra), true)}</b></p>
-      ${efetiva.previsao ? `<p class="hint">Valor previsto: confirme quando cair.</p>` : ""}
-    </section>` : "";
-
   // Mudar a ordem de uma conta (⋯)
   const itemMover = ctx.moverItem && week.items.find((i) => i.id === ctx.moverItem);
   const moverHtml = itemMover ? `<div class="sheet-backdrop">
@@ -105,7 +93,10 @@ export function renderHoje(root, ctx) {
         <h2 id="mv-title">${esc(itemMover.nome)}</h2>
         <p class="hint">Hoje na posição ${week.ordem.findIndex((i) => i.id === itemMover.id) + 1}. A ordem vale só para esta semana.</p>
         <div class="sheet-acoes">
-          ${itemMover.adiado ? `<button class="btn block" type="button" data-mv="voltar">Trazer de volta para esta semana</button>` : `
+          ${ehAgendado(pagamento(state, iso, itemMover.id)) ? `<button class="btn primary block" type="button" data-mv="confirmar">Confirmar que saiu</button>
+          <button class="btn block" type="button" data-mv="cancelar-agendamento">Cancelar agendamento</button>` :
+          itemMover.incluido ? `<button class="btn block" type="button" data-mv="devolver">Devolver para a próxima semana</button>` :
+          itemMover.adiado ? `<button class="btn block" type="button" data-mv="voltar">Trazer de volta para esta semana</button>` : `
           <button class="btn primary block" type="button" data-mv="topo">Pagar primeiro</button>
           <button class="btn block" type="button" data-mv="subir">Subir uma posição</button>
           <button class="btn block" type="button" data-mv="descer">Descer uma posição</button>
@@ -150,11 +141,7 @@ export function renderHoje(root, ctx) {
   const entradasTot = cx.total.entra + Math.max(0, -cx.total.ajuste);
   const saidasTot = cx.total.paguei + Math.max(0, cx.total.ajuste);
   const disponivel = entradasTot - saidasTot;
-  const resumoSemana = `<section class="card resumo-sem" aria-label="Resumo da semana">
-      <div class="rs-disp"><span class="rs-lbl">Disponível</span><b class="num ${disponivel < 0 ? "terra" : "verde"}">${money(disponivel, true)}</b></div>
-      <div class="rs-mini"><span class="rs-lbl">Entradas</span><b class="num verde">${money(entradasTot, true)}</b></div>
-      <div class="rs-mini"><span class="rs-lbl">Saídas</span><b class="num terra">${saidasTot ? "−" : ""}${money(saidasTot, true)}</b></div>
-    </section>`;
+  // (Disponível / Já entrou / Já saiu ficam no detalhe das entradas)
 
   // Período fechado: só o resumo do que paguei; o que faltou já está no próximo
   const PER = { semanal: "semana", quinzenal: "quinzena", mensal: "mês" }[getCiclo().tipo] || "período";
@@ -191,7 +178,6 @@ export function renderHoje(root, ctx) {
   const dias = weekDays(payday);
   const rotuloContas = `dinheiro de ${shortDate(payday)} · contas de ${shortDate(dias[0])} a ${shortDate(dias[dias.length - 1])}`;
   const minhaOrdem = !!((state.ordem || {})[iso] || []).length || Object.keys((state.adiados || {})[iso] || {}).length > 0;
-  const faltaComprometido = allocate(week, efetiva.valor).falta;
   // Risco (só aviso: a minha ordem manda)
   const avisoDe = (i, info, cabe) => {
     if (info || cabe || i.grupo === "vida" || i.acao === "guardar") return "";
@@ -211,55 +197,64 @@ export function renderHoje(root, ctx) {
     const info = pagamento(state, iso, i.id);
     const cabe = (cover[i.id] || 0) > 0.005;
     const item = !info && !cabe && !i.adiado ? { ...i, detalhe: [i.detalhe, "não cabe no que entra agora"].filter(Boolean).join(" · ") } : i;
+    const agendada = ehAgendado(info, hojeISO);
     return planoRow(item, {
-      n: posicao.get(i.id), valorAgora: info && info.valor != null ? info.valor : cabe ? cover[i.id] : i.valor, pago: !!info, info,
+      n: posicao.get(i.id), valorAgora: info && info.valor != null ? info.valor : cabe ? cover[i.id] : i.valor, pago: !!info && !agendada, info,
       destino: i.grupo === "colchao" ? contaDoGuardar(state, i).banco : vaiParaPoupanca(i, payday) ? pp.banco : "",
-      agendado: info && info.data && info.data > hojeISO ? fromISO(info.data) : null,
+      agendado: agendada ? fromISO(info.data) : null,
       debito: i.debito ? nomeBanco(i.debito) || "banco" : "",
       aviso: avisoDe(i, info, cabe),
-      menu: !i.travado,
+      noPlano: i.atrasado,
+      menu: !i.travado || agendada,
     });
   };
-  const atrasadosTodos = week.ordem.filter((i) => i.atrasado);
-  // Vencem neste período: o que tem dinheiro ou já foi pago, e os gastos da semana mesmo sem dinheiro
-  // (para eu ver o que ficou de fora); o que passei para a próxima vai para o resumo de baixo
-  const semana = week.ordem.filter((i) => !i.atrasado && !i.adiado && ((cover[i.id] || 0) > 0.005 || pagos[i.id] || i.grupo === "vida"));
-  const nPagosSem = semana.filter((i) => pagos[i.id]).length;
-  const secAtrasadas = atrasadosTodos.length ? `<section class="card plano-card sec-atrasadas" id="sec-atrasadas" aria-labelledby="tit-atrasadas">
-      <div class="card-head"><h2 id="tit-atrasadas" tabindex="-1"><span class="pend">Atrasadas</span></h2><span class="total">${atrasados.length ? `${atrasados.length} · ${money(atrasados.reduce((a, b) => a + b.valor, 0), true)}` : "em dia ✓"}</span></div>
-      <p class="hint">Já venceram e ainda não foram pagas (até ${shortDate(payday)}). Pagar primeiro evita juros e multa.</p>
-      <ul class="pl-lista">${atrasadosTodos.map(linhaPlano).join("")}</ul>
-    </section>` : "";
+  // Contas desta semana: uma lista só — o que vence no período e está no plano, as atrasadas
+  // que o plano cobre ou que eu incluí, o que já está pago/agendado e os gastos da semana
+  const naLista = (i) => !i.adiado && (i.grupo === "vida" || i.travado || i.incluido || !!pagos[i.id] || (cover[i.id] || 0) > 0.005);
+  const lista = week.ordem.filter(naLista);
+  const nPagos = lista.filter((i) => pagos[i.id] && !ehAgendado(pagamento(state, iso, i.id), hojeISO)).length;
+  const aberto = ((ctx.hojeAberto || {})[iso]) || {};
   const listaSexta = `<section class="card plano-card" id="sec-semana" aria-labelledby="tit-semana">
-      <div class="card-head"><h2 id="tit-semana" tabindex="-1">Vencem ${PER_NESTA}</h2><span class="total">${nPagosSem}/${semana.length} pagas</span></div>
-      ${semana.length ? `<ul class="pl-lista">${semana.map(linhaPlano).join("")}</ul>` : `<p class="hint">Nada para pagar com o que entra agora.</p>`}
+      <div class="card-head"><h2 id="tit-semana" tabindex="-1">Contas desta semana</h2><span class="total">${nPagos}/${lista.length} pagas</span></div>
+      ${lista.length ? `<ul class="pl-lista">${lista.map(linhaPlano).join("")}</ul>` : `<p class="hint">Nada no plano desta semana.</p>`}
     </section>`;
+  // Atrasadas (recolhida): todas as que venceram e não foram pagas; as que ainda não estão no plano
+  // têm "Incluir nesta semana" (incluir é planejamento: só vira pago quando eu marcar)
+  const linhaAtrasada = (i) => {
+    const no = naLista(i), resto = falta(i);
+    const acao = i.incluido ? `<button class="btn mini" type="button" data-tirar="${esc(i.id)}">Tirar do plano</button>`
+      : !no ? `<button class="btn mini primary" type="button" data-incluir="${esc(i.id)}">Incluir nesta semana</button>`
+      : resto > 0.005 ? `<button class="btn mini" type="button" data-incluir="${esc(i.id)}">Incluir o resto (${money(resto, true)})</button>`
+      : `<span class="hint">no plano</span>`;
+    return `<li class="at-linha"><div class="at-txt"><span class="pl-nome">${esc(i.nome)}</span><span class="pl-sub">${i.vence ? `venceu ${shortDate(i.vence)}` : "atrasada"}${i.incluido ? " · incluída no plano" : no ? " · no plano desta semana" : ""}</span></div><b class="num">${money(i.valor, true)}</b>${acao}</li>`;
+  };
+  const totalAtr = atrasados.reduce((a, b) => a + b.valor, 0);
+  const secAtrasadas = `<details class="card sec-dobra sec-atrasadas" id="sec-atrasadas" data-dobra="atrasadas" ${aberto.atrasadas ? "open" : ""}>
+      <summary class="card-head"><h2 id="tit-atrasadas" tabindex="-1"><span class="pend">Atrasadas</span></h2><span class="total">${atrasados.length ? `${atrasados.length} · ${money(totalAtr, true)}` : "em dia ✓"}</span></summary>
+      ${atrasados.length ? `<ul class="at-lista">${atrasados.map(linhaAtrasada).join("")}</ul>` : `<p class="hint">Nenhuma conta atrasada.</p>`}
+    </details>`;
   const proxima = masc ? `o próximo ${PER}` : `a próxima ${PER}`;
-  const resumoFica = `<section class="card fica-card" aria-labelledby="tit-fica">
-      <div class="card-head"><h2 id="tit-fica">Vai para ${proxima}</h2><span class="total num">${fica.length ? money(totalFica, true) : "nada"}</span></div>
-      ${fica.length ? `<ul class="resumo-lista">${fica.map((i) => { const av = avisoDe(i, null, false); return `<li class="${av ? "com-aviso" : ""}"><div class="rs-nome"><span>${esc(i.nome)}</span>${i.atrasado ? `<span class="pend">atrasada</span>` : ""}${i.adiado ? `<span class="hint">passei para a próxima</span>` : ""}${av ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(av)}</span>` : ""}</div><b class="num">${money(falta(i), true)}</b>${!i.travado ? `<button class="pl-menu" type="button" data-mover="${esc(i.id)}" aria-label="Mudar a ordem de ${esc(i.nome)}">⋯</button>` : ""}</li>`; }).join("")}</ul>`
-        : `<p class="hint">Tudo o que vence ${PER_NESTA} cabe no que entra.</p>`}
-    </section>`;
-
+  const resumoFica = `<details class="card sec-dobra fica-card" data-dobra="proxima" ${aberto.proxima ? "open" : ""}>
+      <summary class="card-head"><h2 id="tit-fica">Vai para ${proxima}</h2><span class="total num">${fica.length ? money(totalFica, true) : "nada"}</span></summary>
+      ${fica.length ? `<ul class="resumo-lista">${fica.map((i) => { const av = avisoDe(i, null, false); const parte = (cover[i.id] || 0) > 0.005; return `<li class="${av ? "com-aviso" : ""}"><div class="rs-nome"><span>${esc(i.nome)}</span>${i.atrasado ? `<span class="pend">atrasada</span>` : ""}${parte ? `<span class="hint">resto (${money(cover[i.id], true)} no plano)</span>` : ""}${i.adiado ? `<span class="hint">passei para a próxima</span>` : ""}${av ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(av)}</span>` : ""}</div><b class="num">${money(falta(i), true)}</b>${i.adiado ? `<button class="btn mini" type="button" data-voltar="${esc(i.id)}">Trazer de volta</button>` : `<span aria-hidden="true"></span>`}</li>`; }).join("")}</ul>`
+        : `<p class="hint">Tudo o que está no plano cabe no que entra.</p>`}
+    </details>`;
+  // Falta para cobrir o que está selecionado (plano inteiro: comprometido + incluídas; conta uma vez só)
+  const faltaPlano = allocate(week, efetiva.valor).falta;
+  // Dinheiro que entra (topo): total, quando e o detalhe das entradas
+  // Antes da data é sempre previsto; depois, recebido só se o valor foi confirmado
+  const quando = toISO(payday) > hojeISO ? `Previsto para ${shortDate(payday)}` : efetiva.previsao ? `Previsto · ${shortDate(payday)} (confirme quando cair)` : `Recebido · ${shortDate(payday)}`;
   root.innerHTML = `
     ${weekNav(payday, "Pagamentos", rotuloContas)}
 
-    ${minhaOrdem ? `<p class="minha-ordem" role="status">Você mudou a ordem desta ${PER}. <button class="link" type="button" id="ordem-sugerida">Voltar à ordem sugerida</button></p>` : ""}
-    ${faltaComprometido ? `<p class="banner warn" role="alert">O que já está comprometido (pago, agendado ou débito automático) passa do que entra em ${money(faltaComprometido, true)}. Confira o saldo do banco antes da data.</p>` : ""}
-
-    ${alertaCartao}
-
-    ${comODinheiro}
-
-    ${secAtrasadas}
-
-    ${listaSexta}
-
-    <h2 class="sec-tit" id="tit-entra">Dinheiro que entra</h2>
-    <section class="card rc-card" aria-labelledby="tit-entra">
-      <div class="rc-topo">
-        <div><span class="rs-lbl">Vai entrar</span><b class="rc-total num">${money(renda, true)}</b></div>
-        ${ativo(state, "metas") && week.piso > 0 ? `<span class="piso-pill ${renda >= week.piso ? "ok" : "warn"}">${renda >= week.piso ? "Piso ✓" : `faltam ${money(week.piso - renda)} p/ o piso`}</span>` : ""}
+    <section class="card entra-card" aria-labelledby="tit-entra">
+      <p class="eyebrow" id="tit-entra">Dinheiro que entra na semana</p>
+      <b class="entra-total num">${money(efetiva.valor, true)}</b>
+      <p class="entra-quando">${quando}</p>
+      <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
+        <summary>Ver entradas <span aria-hidden="true">›</span></summary>
+        <div class="entra-corpo">
+      ${ativo(state, "metas") && week.piso > 0 ? `<span class="piso-pill ${renda >= week.piso ? "ok" : "warn"}">${renda >= week.piso ? "Piso ✓" : `faltam ${money(week.piso - renda)} p/ o piso`}</span>` : ""}
       </div>
       ${ativo(state, "metas") && week.piso > 0 ? `<div class="track thin"><div class="fill" style="width:${Math.min(100, (renda / week.piso) * 100)}%"></div></div>` : ""}
       ${usaEntradas(state, iso) ? `<ul class="rc-lista">
@@ -288,9 +283,23 @@ export function renderHoje(root, ctx) {
         <button class="txt-acao" type="button" id="av-abrir">${ICONE.mais}Outra entrada</button>
         <a class="txt-acao" href="#ajustes" data-abrir-sec="ciclo" aria-label="Configurar meu pagamento">${ICONE.config}Meu pagamento</a>
       </div>
+          <dl class="orc">
+            <div><dt>Para o plano</dt><dd class="num">${money(efetiva.valor, true)}</dd><dd class="orc-exp">o que o plano usa para as contas${efetiva.previsao ? " (previsto)" : ""}</dd></div>
+            <div><dt>Já entrou</dt><dd class="num">${money(entradasTot, true)}</dd><dd class="orc-exp">entradas registradas desta semana</dd></div>
+            <div><dt>Já saiu</dt><dd class="num">${money(saidasTot, true)}</dd><dd class="orc-exp">pagamentos marcados (com juros e taxas)</dd></div>
+            <div><dt>Disponível agora</dt><dd class="num ${disponivel < 0 ? "terra" : ""}">${money(disponivel, true)}</dd><dd class="orc-exp">já entrou − já saiu</dd></div>
+          </dl>
+        </div>
+      </details>
     </section>
 
-    ${resumoSemana}
+    ${faltaPlano ? `<p class="aviso-falta" role="alert">Faltam ${money(faltaPlano, true)} para cobrir as contas selecionadas ${PER_NESTA}.</p>` : ""}
+    ${alertaCartao}
+    ${minhaOrdem ? `<p class="minha-ordem" role="status">Você mudou a ordem desta ${PER}. <button class="link" type="button" id="ordem-sugerida">Voltar à ordem sugerida</button></p>` : ""}
+
+    ${listaSexta}
+
+    ${secAtrasadas}
 
     ${resumoFica}
 
@@ -309,6 +318,7 @@ export function renderHoje(root, ctx) {
   const alvo = ctx.sub === "atrasadas" ? "tit-atrasadas" : ctx.sub === "semana" ? "tit-semana" : null;
   if (alvo && !ctx.pagarItem && ctx.subFeito !== location.hash) {
     ctx.subFeito = location.hash;
+    if (ctx.sub === "atrasadas") { const d = root.querySelector("#sec-atrasadas"); if (d) d.open = true; }
     const h = root.querySelector(`#${alvo}`) || root.querySelector("#tit-semana");
     if (h) requestAnimationFrame(() => { h.scrollIntoView({ block: "start" }); h.focus({ preventScroll: true }); });
   }
@@ -352,6 +362,29 @@ export function renderHoje(root, ctx) {
     ctx.rerender();
     window.scrollTo(0, 0);
   };
+
+  // Dobras (entradas, atrasadas, próxima): fechadas por padrão; lembram se abri nesta semana
+  root.querySelectorAll("details[data-dobra]").forEach((d) => d.addEventListener("toggle", () => {
+    if (!d.isConnected) return;
+    ctx.hojeAberto = { ...(ctx.hojeAberto || {}), [iso]: { ...(((ctx.hojeAberto || {})[iso]) || {}), [d.dataset.dobra]: d.open } };
+  }));
+  // Incluir nesta semana / tirar do plano / trazer de volta (decisões de planejamento, por semana)
+  const marcar = (chave, id, on) => {
+    const m = { ...((state[chave] || {})[iso] || {}) };
+    if (on) m[id] = true; else delete m[id];
+    state[chave] = { ...(state[chave] || {}), [iso]: m };
+  };
+  root.querySelectorAll("[data-incluir]").forEach((b) => (b.onclick = () => {
+    marcar("incluidos", b.dataset.incluir, true); marcar("adiados", b.dataset.incluir, false);
+    persist(); toast("Incluída nesta semana"); ctx.rerender();
+  }));
+  root.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => { marcar("incluidos", b.dataset.tirar, false); persist(); toast("Saiu do plano desta semana"); ctx.rerender(); }));
+  root.querySelectorAll("[data-voltar]").forEach((b) => (b.onclick = () => { marcar("adiados", b.dataset.voltar, false); persist(); toast("De volta para esta semana"); ctx.rerender(); }));
+  // Agendada: continua agendada até eu confirmar que saiu
+  root.querySelectorAll("[data-confirmar]").forEach((el) => el.addEventListener("change", () => {
+    const id = el.dataset.confirmar, p = (state.pagos[iso] || {})[id];
+    if (p && typeof p === "object") { state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, agendado: false } }; persist(); toast("Pagamento confirmado ✓"); ctx.rerender(); }
+  }));
 
   // Novo plano para o cartão
   const npc = root.querySelector("#novo-plano-cartao");
@@ -409,6 +442,14 @@ export function renderHoje(root, ctx) {
     mv.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => {
       const acao = b.dataset.mv, id = ctx.moverItem;
       if (acao === "fechar") return fecharMv();
+      if (acao === "confirmar" || acao === "cancelar-agendamento") {
+        const p = (state.pagos[iso] || {})[id];
+        if (acao === "confirmar") state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, agendado: false } };
+        else { const pg = { ...state.pagos[iso] }; delete pg[id]; state.pagos[iso] = pg; removeMov(state, `pg:${iso}:${id}`); state.avulsos = (state.avulsos || []).filter((x) => x.id !== id); }
+        toast(acao === "confirmar" ? "Pagamento confirmado ✓" : "Agendamento cancelado");
+        ctx.moverItem = null; persist(); ctx.rerender(); return;
+      }
+      if (acao === "devolver") { marcar("incluidos", id, false); toast("Voltou para a próxima semana"); ctx.moverItem = null; persist(); ctx.rerender(); return; }
       if (acao === "adiar" || acao === "voltar") {
         const ad = { ...((state.adiados || {})[iso] || {}) };
         if (acao === "adiar") ad[id] = true; else delete ad[id];
@@ -477,7 +518,8 @@ export function renderHoje(root, ctx) {
       const quitado = !tipoEl || tipoEl.value === "tudo";
       const bancoEl = sheet.querySelector("#pg-banco");
       const banco = bancoEl ? bancoEl.value : contaPrincipal(state);
-      const reg = { valor, juros, data, quitado, banco, ts: Date.now(), nome: item.nome };
+      // Data futura: agendado (fica assim até eu confirmar que saiu)
+      const reg = { valor, juros, data, quitado, banco, ts: Date.now(), nome: item.nome, ...(data > toISO(new Date()) ? { agendado: true } : {}) };
       // Guardar: o dinheiro sai da conta e entra na conta do objetivo
       if (item.grupo === "colchao") reg.para = contaDoGuardar(state, item).id;
       const origEl = sheet.querySelector("#pg-orig");

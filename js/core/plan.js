@@ -208,10 +208,17 @@ export function semanaDaData(d) {
   return toISO(p) === toISO(d) ? p : pagamentoAnterior(p);
 }
 
+// Pagamento agendado: continua agendado até eu confirmar que saiu.
+// Registro antigo sem a marca: agendado enquanto a data não chegou.
+export const ehAgendado = (p, hoje = toISO(new Date())) => !!p && typeof p === "object" && (p.agendado === true || (p.agendado === undefined && !!p.data && p.data > hoje));
+
 export function allocate(week, renda) {
   let rest = renda;
   const cover = {};
-  week.ordem.forEach((i) => {
+  // Incluí nesta semana: entra inteira depois do plano, sem tirar dinheiro de outra conta
+  // (se não couber, aparece como falta — nada passa sozinho para a próxima)
+  const incluidas = week.ordem.filter((i) => i.incluido);
+  week.ordem.filter((i) => !i.incluido).forEach((i) => {
     // Passei para a próxima semana: não recebe nada agora (vai adiante como falta)
     if (i.adiado) { cover[i.id] = 0; return; }
     // Comprometido (pago, agendado, débito automático): sai inteiro, mesmo sem dinheiro bastante
@@ -222,6 +229,7 @@ export function allocate(week, renda) {
     cover[i.id] = c;
     rest -= c;
   });
+  incluidas.forEach((i) => { cover[i.id] = i.valor; rest -= i.valor; });
   return { cover, ataque: Math.max(0, rest), falta: rest < -0.005 ? Math.round(-rest * 100) / 100 : 0 };
 }
 
@@ -251,13 +259,15 @@ function buildWeekRaw(seed, state, payday, iso) {
       // Cartão nunca some: o mínimo só sai da lista quando o pagamento é marcado
       // (o dinheiro "cobrir" no plano não prova que foi pago)
       // Vale também para conta marcada "não pode atrasar" (ex.: aluguel)
-      const cob = (i) => ((i.cartao || i.naoAtrasa) && !i.debito && !pagamento(state, prev.iso, i.id) ? 0 : cover[i.id]);
+      // e para conta que eu incluí na semana (incluir é plano, não pagamento)
+      const cob = (i) => ((i.cartao || i.naoAtrasa || i.incluido) && !i.debito && !pagamento(state, prev.iso, i.id) ? 0 : cover[i.id]);
       // Valor original da conta (o item da semana pode estar com o valor que saiu)
       const orig = (i) => { const { travado, adiado, original, ...x } = i; return { ...x, valor: original ?? i.valor }; };
+      const limpa = (i) => { const { incluido, ...x } = i; return x; };
       carry = prev.items.map(orig)
         .filter((i) => CARRY_GROUPS.includes(i.grupo) && restante(state, prev.iso, i, cob(i)) > 0.005)
         .map((i) => ({
-          ...i,
+          ...limpa(i),
           id: i.veioDe ? i.id : `${i.id}@${prev.iso}`,
           valor: restante(state, prev.iso, i, cob(i)),
           veioDe: i.veioDe || prev.iso,
@@ -270,6 +280,7 @@ function buildWeekRaw(seed, state, payday, iso) {
   // Passar para a próxima: só o que ainda pode esperar.
   const pagos = (state.pagos || {})[iso] || {};
   const adiados = (state.adiados || {})[iso] || {};
+  const incluidos = (state.incluidos || {})[iso] || {};
   const items = [...carry, ...baseItems(seed, state, payday)].map((i) => {
     const p = pagos[i.id];
     if (p && typeof p === "object") {
@@ -280,6 +291,7 @@ function buildWeekRaw(seed, state, payday, iso) {
     }
     if (p === true) return { ...i, travado: true, original: i.valor };
     if (i.debito) return { ...i, travado: true };
+    if (incluidos[i.id]) return { ...i, incluido: true };
     if (adiados[i.id]) return { ...i, adiado: true };
     return i;
   });

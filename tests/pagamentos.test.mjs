@@ -5,7 +5,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.location = { hash: "", search: "" };
 const { getSeed } = await import("../js/core/config.js");
 const { setCiclo, fromISO } = await import("../js/core/calendar.js");
-const { buildWeek, allocate, invalidate, semanaDaData, rendaEfetiva } = await import("../js/core/plan.js");
+const { buildWeek, allocate, invalidate, semanaDaData, rendaEfetiva, ehAgendado } = await import("../js/core/plan.js");
 
 let ok = 0, falhou = 0;
 const t = (nome, fn) => { try { fn(); ok++; console.log("✓", nome); } catch (e) { falhou++; console.log("✗", nome, "→", e.message); } };
@@ -112,6 +112,56 @@ t("conta marcada 'não pode atrasar' vem antes das outras atrasadas e não some 
   const { cover } = semana(st, DEZ4);
   eq([cover.aluguel, cover.seguro], [450, 50], "aluguel antes do seguro");
   sim(item(semana(st, DEZ11).w, /^aluguel@/), "coberto mas não marcado: continua na lista");
+});
+
+t("incluir atrasada com o orçamento todo comprometido: mantém tudo e mostra a falta exata", () => {
+  const st = carteira({ parcelas: [{ id: "debito", nome: "Débito", valor: 1440, dia: 8, grupo: "minimos", debito: "chase", desde: "2026-11-01" }],
+    pontuais: [{ id: "net", nome: "Internet", valor: 52.57, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  st.renda[DEZ4] = { salario: "1440" };
+  let r = semana(st, DEZ4);
+  eq([r.cover.debito, r.cover.net || 0, r.falta], [1440, 0, 0], "antes: a atrasada não cabe");
+  st.incluidos = { [DEZ4]: { net: true } };
+  r = semana(st, DEZ4);
+  eq([r.cover.debito, r.cover.net, r.falta], [1440, 52.57, 52.57], "incluída: fica no plano e a falta aparece");
+  sim(r.w.items.find((i) => i.id === "net").atrasado, "continua atrasada");
+  sim(item(semana(st, DEZ11).w, /^net@/), "incluir não é pagar: sem pagamento, segue para a próxima");
+  delete st.incluidos[DEZ4];
+  r = semana(st, DEZ4);
+  eq([r.cover.net || 0, r.falta], [0, 0], "desfazer: volta como antes");
+});
+
+t("incluir não tira dinheiro de outra conta (nada passa sozinho para a próxima)", () => {
+  const st = carteira({ semanais: [{ id: "comida", nome: "Alimentação", valor: 100, grupo: "vida" }],
+    mensais: [{ id: "luz", nome: "Luz", valor: 80, dia: 7, freq: "mensal", grupo: "contas" }],
+    pontuais: [{ id: "agua", nome: "Água", valor: 60, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  st.renda[DEZ4] = { salario: "180" };
+  st.ordem = { [DEZ4]: ["comida", "luz", "agua"] };
+  st.incluidos = { [DEZ4]: { agua: true } };
+  const r = semana(st, DEZ4);
+  eq([r.cover.comida, r.cover.luz, r.cover.agua, r.falta], [100, 80, 60, 60]);
+});
+
+t("parcial no plano: mostra o que cabe e o resto vai para a próxima", () => {
+  const st = carteira({ mensais: [{ id: "luz", nome: "Luz", valor: 80, dia: 7, freq: "mensal", grupo: "contas" }] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  st.renda[DEZ4] = { salario: "50" };
+  const r = semana(st, DEZ4);
+  eq(r.cover.luz, 50);
+  eq(item(semana(st, DEZ11).w, /^luz@/).valor, 30, "só o resto passa adiante");
+});
+
+t("agendado: continua agendado até confirmar, e conta uma vez só", () => {
+  sim(ehAgendado({ valor: 1, data: "2026-12-04", agendado: true }, "2026-12-10"), "data passou, sem confirmação: agendado");
+  sim(!ehAgendado({ valor: 1, data: "2026-12-04", agendado: false }, "2026-12-01"), "confirmado");
+  sim(ehAgendado({ valor: 1, data: "2026-12-04" }, "2026-12-01") && !ehAgendado({ valor: 1, data: "2026-12-04" }, "2026-12-05"), "registro antigo: pela data");
+  const st = carteira({ semanais: [{ id: "comida", nome: "Alimentação", valor: 100, grupo: "vida" }] });
+  const { w: w0 } = semana(st, DEZ4);
+  const id = item(w0, /^min-apple@/).id;
+  st.pagos[DEZ4] = { [id]: { valor: 120, data: DEZ4, quitado: true, agendado: true } };
+  const r = semana(st, DEZ4);
+  eq([r.cover[id], r.cover.comida, r.ataque], [120, 100, 280], "500 − 120 agendado − 100 = 280 (uma vez só)");
 });
 
 t("semana de uma data: o último pagamento até ela", () => {

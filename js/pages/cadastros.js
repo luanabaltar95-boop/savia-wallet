@@ -308,7 +308,7 @@ function salvar(ctx, c) {
     const w = buildWeek(seed, state, payday);
     // Se há mínimo desse cartão em aberto nessa semana (do mês ou atrasado), o pagamento é dele
     const minimo = w.ordem.find((i) => i.cartao === cartao.id && !i.avulso && !pagamentoDe(state, iso, i.id));
-    const reg = { valor, juros: 0, data: d.data, banco: d.banco || (contasCorrentes(state)[0] || {}).id, ts: Date.now() };
+    const reg = { valor, juros: 0, data: d.data, banco: d.banco || (contasCorrentes(state)[0] || {}).id, ts: Date.now(), ...(d.data > toISO(new Date()) ? { agendado: true } : {}) };
     let id;
     if (minimo) {
       id = minimo.id;

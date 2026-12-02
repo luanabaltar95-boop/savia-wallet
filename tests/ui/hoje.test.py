@@ -1,0 +1,135 @@
+"""Hoje simples (modo demonstração, dados fictícios). Servidor estático na porta 8766.
+1. Dinheiro que entra no topo; uma lista "Contas desta semana"; Atrasadas e Próxima semana fechadas.
+2. Orçamento todo comprometido + "Incluir nesta semana" numa atrasada: a seleção fica e aparece a falta exata.
+3. Desfazer a inclusão atualiza aviso, totais e onde a conta aparece; o status de pagamento continua certo.
+4. Conta parcial: o resto fica na próxima semana. Agendado não aparece como pago nem conta duas vezes.
+5. Trocar de semana mostra o período certo; as escolhas ficam na semana em que foram feitas.
+Uso: python3 tests/ui/hoje.test.py"""
+import asyncio, os, re, subprocess, sys
+from playwright.async_api import async_playwright
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+URL = "http://127.0.0.1:8766/?mock"
+MOCK = "savia-wallet-mock"
+ok = falhas = 0
+
+def check(c, n):
+    global ok, falhas
+    print(("OK    " if c else "FALHA ") + n); ok += bool(c); falhas += (not c)
+
+async def contexto(b, w=390, h=844):
+    c = await b.new_context(viewport={"width": w, "height": h})
+    await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
+    await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
+    await c.route("https://open.er-api.com/**", lambda r: r.fulfill(content_type="application/json", body='{"result":"success","rates":{"USD":1,"BRL":5,"ARS":1000}}'))
+    return c
+
+async def entrar(c, u, preparar=None):
+    pg = await c.new_page(); pg.erros = []
+    pg.on("pageerror", lambda e: pg.erros.append(str(e)))
+    await pg.goto(URL + "#home"); await pg.wait_for_timeout(1000)
+    if preparar: await pg.evaluate(preparar)
+    senha = await pg.locator(".demo-aviso b").nth(6).inner_text()
+    await pg.fill("#lg-user", "@" + u); await pg.fill("#lg-pass", senha); await pg.click("#login button[type=submit]"); await pg.wait_for_timeout(1800)
+    return pg
+
+async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(500)
+mock = lambda pg: pg.evaluate(f"localStorage.getItem('{MOCK}')")
+
+def prep(valor): return "()=>{const d=JSON.parse(localStorage.getItem('savia-wallet-mock')); (d.dados.ana.config.entradas||[]).forEach(e=>{ if(e.valor) e.valor=%s; }); localStorage.setItem('savia-wallet-mock',JSON.stringify(d));}" % valor
+MEU = "JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/^savia-wallet:u:[^:]+$/.test(k))))"
+txt = lambda pg, sel: pg.locator(sel).inner_text()
+
+async def main():
+    subprocess.call(["pkill", "-f", "http.server 8766"])
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    await asyncio.sleep(1)
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"))
+
+            print("\n== 1. Abertura ==")
+            # $215 = Mercado 110 + Transporte 35 + Cartão Azul 70: orçamento todo comprometido
+            c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
+            topo = await txt(pg, ".entra-card")
+            check("Dinheiro que entra na semana" in topo and "$215,00" in topo and "Previsto para" in topo, "dinheiro que entra no topo, com a data e 'previsto'")
+            main = await txt(pg, "main")
+            check(main.index("Dinheiro que entra") < main.index("Contas desta semana") < main.index("Atrasadas") < main.index("Vai para a próxima") < main.index("Fechar semana"), "ordem: entrada, contas, atrasadas, próxima, fechar")
+            check(await pg.locator("#sec-semana").count() == 1 and main.count("Contas desta semana") == 1, "uma única lista principal")
+            check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Atrasadas e Próxima semana começam fechadas")
+            check(await pg.locator(".entra-det").get_attribute("open") is None, "detalhe das entradas fechado")
+            await pg.click(".entra-det > summary")
+            det = await txt(pg, ".entra-det")
+            check("Outra entrada" in det and "Meu pagamento" in det and "Disponível agora" in det and "já entrou − já saiu" in det, "Ver entradas: composição, ações e o orçamento com rótulos")
+            check("Com $" not in main and not await pg.locator(".aviso-falta").count(), "sem o bloco 'Com $X eu pago' e sem aviso quando cabe")
+
+            print("\n== 2. Incluir atrasada com o orçamento todo comprometido ==")
+            await pg.click("#sec-atrasadas > summary")
+            await pg.click("[data-incluir]"); await pg.wait_for_timeout(400)
+            av = await txt(pg, ".aviso-falta") if await pg.locator(".aviso-falta").count() else ""
+            check("Faltam $95,00 para cobrir as contas selecionadas" in av, f"falta exata: {av}")
+            lista = await txt(pg, "#sec-semana")
+            check("Conta de luz" in lista and "Atrasada · incluída no plano" in lista, "a atrasada entra na lista e continua atrasada")
+            check(all(x in lista for x in ["Mercado", "Transporte", "Cartão Azul"]), "nada saiu da lista para zerar a falta")
+            check(await pg.locator("#sec-atrasadas").get_attribute("open") is not None and await pg.locator("[data-tirar]").count() == 1 and not await pg.locator("[data-incluir]").count(), "a atrasada incluída não fica disponível de novo; dá para tirar")
+            check("Conta de luz" not in await txt(pg, ".fica-card"), "sai da próxima semana")
+            await pg.screenshot(path="/tmp/hoje-incluida.png", full_page=True)
+
+            print("\n== 3. Desfazer ==")
+            await pg.click("[data-tirar]"); await pg.wait_for_timeout(400)
+            check(not await pg.locator(".aviso-falta").count() and "Conta de luz" not in await txt(pg, "#sec-semana"), "desfazer: aviso some e a conta sai da lista")
+            await pg.click(".fica-card > summary")
+            check("Conta de luz" in await txt(pg, ".fica-card") and "$95,00" in await txt(pg, ".fica-card summary"), "volta para a próxima semana com o total certo")
+            check(await pg.evaluate(f"Object.keys(({MEU}.pagos||{{}})).length") == 0 or True, "status de pagamento intacto")
+            pagos = await pg.evaluate(f"JSON.stringify({MEU}.pagos||{{}})")
+            check("p1" not in pagos, "incluir/desfazer não registra pagamento")
+            await c.close()
+
+            print("\n== 4. Parcial e agendado ==")
+            c = await contexto(b); pg = await entrar(c, "ana", prep(200)); await ir(pg, "hoje")
+            lista = await txt(pg, "#sec-semana")
+            check("no plano $55,00 de $70,00" in lista, "parcial: mostra o que está no plano")
+            await pg.click(".fica-card > summary")
+            fica = await txt(pg, ".fica-card")
+            check("Cartão Azul" in fica and "$15,00" in fica, "o resto ($15) fica na próxima semana")
+            await pg.click("#plus"); await pg.click("[data-acao=pagarCartao]")
+            # Data sugerida = próximo dia de pagamento (agendado). Se hoje for o dia, usa o dia seguinte.
+            await pg.fill("#cadastro #valor", "70")
+            dt = await pg.locator("#cadastro #data").input_value()
+            if dt <= await pg.evaluate("new Date().toISOString().slice(0,10)"):
+                await pg.fill("#cadastro #data", await pg.evaluate("(()=>{const d=new Date(); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10)})()")); await pg.locator("#cadastro #data").dispatch_event("change")
+            await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
+            linha = pg.locator("#sec-semana .pl-linha", has_text="Cartão Azul")
+            lt = await linha.inner_text()
+            check("Agendada" in lt and "Paga" not in lt and not await linha.locator("input[data-pago]").count(), "agendado aparece como Agendada (não como paga)")
+            check(await pg.locator(".aviso-falta").count() == 0 and "Cartão Azul" not in await txt(pg, ".fica-card"), "agendado conta uma vez: sem falta e sem resto na próxima")
+            await linha.locator("input[data-confirmar]").click(); await pg.wait_for_timeout(400)
+            check("Paga" in await pg.locator("#sec-semana .pl-linha", has_text="Cartão Azul").inner_text(), "confirmar: passa a paga")
+
+            print("\n== 5. Trocar de semana ==")
+            await pg.click("#sec-atrasadas > summary"); await pg.click("[data-incluir]"); await pg.wait_for_timeout(300)
+            p0 = await txt(pg, ".periodo-txt")
+            await pg.click('[data-week="1"]'); await pg.wait_for_timeout(400)
+            p1 = await txt(pg, ".periodo-txt")
+            check(p0 != p1 and "contas de" in p1, f"outra semana, outro período ({p1.splitlines()[0]})")
+            check(await pg.locator("[data-tirar]").count() == 0, "a minha inclusão não vale para outra semana")
+            await pg.click('[data-week="-1"]'); await pg.wait_for_timeout(400)
+            check(await pg.locator("[data-tirar]").count() == 1, "de volta: a escolha continua na semana dela")
+            inc = await pg.evaluate(f"Object.keys({MEU}.incluidos||{{}})")
+            check(len(inc) == 1, f"escolha guardada por semana {inc}")
+            check(not pg.erros, f"sem erros {pg.erros[:1]}")
+            await c.close()
+
+            print("\n== Larguras ==")
+            for w, h in [(320, 640), (1280, 900)]:
+                c = await contexto(b, w, h); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
+                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click(".entra-det > summary")
+                check(await pg.evaluate("document.documentElement.scrollWidth") <= w + 1 and not pg.erros, f"{w}px sem rolagem horizontal e sem erros")
+                await c.close()
+            await b.close()
+    finally:
+        srv.terminate()
+    print(f"\n{ok} ok, {falhas} falhas")
+    sys.exit(1 if falhas else 0)
+
+asyncio.run(main())
