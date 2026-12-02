@@ -7,11 +7,11 @@
 //   modulos:  módulos do app que o objetivo liga
 // =========================================================
 export const TIPOS = [
-  { id: "dividas", label: "Sair das dívidas", desc: "Atrasados, cartões e empréstimos", icone: "⛰️",
-    dinheiro: false, precisa: ["pagamento", "contas", "dividas"], modulos: ["dividas", "financiamentos", "metas"] },
-  { id: "organizar", label: "Organizar minhas finanças", desc: "Contas em dia, saldo conferido", icone: "🗂️",
+  { id: "organizar", label: "Colocar minhas contas em dia", desc: "Pagar o que venceu e manter tudo organizado", icone: "🗂️",
     dinheiro: false, continuo: true, precisa: ["pagamento", "bancos", "contas"], modulos: ["metas"] },
-  { id: "economizar", label: "Economizar dinheiro", desc: "Guardar um valor por semana", icone: "🌱",
+  { id: "dividas", label: "Quitar minhas dívidas", desc: "Atrasados, cartões e empréstimos", icone: "⛰️",
+    dinheiro: false, precisa: ["pagamento", "contas", "dividas"], modulos: ["dividas", "financiamentos", "metas"] },
+  { id: "economizar", label: "Guardar dinheiro", desc: "Um valor por semana, para o que eu quiser", icone: "🌱",
     dinheiro: true, precisa: ["pagamento", "bancos", "valor"], modulos: ["metas"] },
   { id: "reserva", label: "Reserva de emergência", desc: "Meses de contas guardados", icone: "🛟",
     dinheiro: true, precisa: ["pagamento", "bancos", "contas", "valor"], modulos: ["metas"] },

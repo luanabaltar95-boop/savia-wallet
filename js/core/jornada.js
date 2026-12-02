@@ -35,11 +35,10 @@ export function jornada(seed, state) {
   const protegidos = seed.pedidos || [];
   const protegidosOk = protegidos.every((p) => feito(state, p.id));
   const ultimaData = (l) => l.reduce((m, p) => (!m || p.vence > m ? p.vence : m), "");
-  const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
   // Fases geradas pelos dados de cada pessoa
   const fases = [
-    ...(atrasados.length ? [{ id: "atrasados", titulo: "Apagar os incêndios", desc: `Pagar ${plural(atrasados.length, "conta atrasada", "contas atrasadas")}`, ok: atrasadosOk, quando: quandoAtrasados }] : []),
+    ...(atrasados.length ? [{ id: "atrasados", titulo: "Colocar as contas em dia", desc: "Pagar as contas que já venceram", ok: atrasadosOk, quando: quandoAtrasados }] : []),
     ...(protegidos.length ? [{ id: "protegidos", titulo: "Reservas protegidas", desc: protegidos.map((p) => p.nome).join(", "), ok: protegidosOk, quando: fromISO(ultimaData(protegidos)) }] : []),
     { id: "emdia", titulo: "Tudo em dia", desc: "Nenhuma conta passando de um pagamento para outro", ok: atrasadosOk && protegidosOk && proj.emDia && proj.emDia <= from, quando: proj.emDia },
     ...seed.alvos.map((id) => {

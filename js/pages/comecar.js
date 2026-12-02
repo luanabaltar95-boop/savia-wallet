@@ -99,7 +99,7 @@ function passoDados(root, ctx, d) {
         <div class="card-head"><h2>${tipo(t).icone} ${esc(tipo(t).label)}</h2></div>
         <div class="fields stack">${camposObjetivo({ ...state, bancos: state.bancos || [] }, normalizar({ tipo: t, ...(d.objetivos[t] || {}) }), `ob-${t}`)}</div>
       </section>`).join("")}
-      ${tipos.includes("dividas") ? `<section class="card"><div class="card-head"><h2>⛰️ Sair das dívidas</h2></div>
+      ${tipos.includes("dividas") ? `<section class="card"><div class="card-head"><h2>⛰️ Quitar minhas dívidas</h2></div>
         <p class="hint">${seed.cartoes.length + seed.outras.length ? "Vou usar os cartões e dívidas que já estão aqui." : "Cartões, empréstimos e atrasados eu cadastro em Ajustes, no meu ritmo. As etapas aparecem conforme eu cadastro."}</p></section>` : ""}
       ${falta("contas") ? `<p class="hint onb-nota">Minhas contas (aluguel, internet…) cadastro depois em Ajustes → Minhas contas.</p>` : ""}
       ${tipos.includes("familia") ? `<p class="hint onb-nota">Para dividir contas com alguém, uso o Dividir e as Conexões.</p>` : ""}

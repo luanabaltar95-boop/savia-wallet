@@ -75,4 +75,6 @@ export function quandoTexto(iso) {
   return (d - new Date()) / 86400000 > 120 ? monthYear(d) : shortDate(d);
 }
 
-export const fonteTag = (f) => `<span class="origem ${f}">${ROTULO_FONTE[f] || f}</span>`;
+// Selo de origem só quando muda a leitura do valor (previsto, estimativa, falta dado).
+// Valor realizado/conferido não leva selo: é o padrão.
+export const fonteTag = (f) => (!f || f === "confirmado" || f === "informado" ? "" : `<span class="origem ${f}">${ROTULO_FONTE[f] || f}</span>`);
