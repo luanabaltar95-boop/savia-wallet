@@ -93,5 +93,11 @@ python3 tests/ui/redesign.test.py   # 29: ações e cadastros, Home/Hoje e atras
 ```
 Sem pilha local: sobe um servidor estático na porta 8766 e usa os perfis fictícios (`?mock`). Os testes de ponta a ponta usam a folha nova (`#add-gasto`, `#cadastro`).
 
+## 11d. Pagamentos da semana
+```
+node tests/pagamentos.test.mjs        # 10: cartão nunca some, comprometido primeiro, débito automático, minha ordem, adiar, parcial
+python3 tests/ui/pagamentos.test.py   # 26: alerta do cartão, novo plano, ordem, pagar cartão agendado, débito automático (390 e 1280 px)
+```
+
 ## 12. Função `entrar` em produção (você roda, do seu computador)
 `bash tests/producao/testar_entrar.sh`: credenciais digitadas localmente, nada no histórico. Use só a conta de teste. Detalhes em `RELEASE_001.md`, etapa F.

@@ -51,6 +51,7 @@ export function formDe(state, src, r) {
     nome: r.nome || "", valor: outra ? r.valorMoeda : (r.valor || ""), moeda: outra ? r.moeda : moedaBase(state),
     categoria: r.categoria || "outras", ate: r.ate || "", divida: r.divida || "",
     semParcial: !!r.semParcial, investimento: r.grupo === "investimento", compartilhado: !!r.compartilhado,
+    debito: r.debito || "",
   };
   if (src === "semanais") return { ...base, repete: true, freq: "semanal", vence: r.desde || "" };
   if (src === "mensais") return { ...base, repete: true, freq: r.freq || "mensal", vence: r.diaConfirmar ? "" : toISO(proximoVencimento(r.dia)) };
@@ -81,7 +82,7 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
   if (f.divida) r.divida = f.divida; else delete r.divida;
 
   if (f.repete && f.freq === "semanal") {
-    ["freq", "dia", "diaConfirmar", "semana", "venceEm", "atrasado", "acao", "semParcial", "divida"].forEach((k) => delete r[k]);
+    ["freq", "dia", "diaConfirmar", "semana", "venceEm", "atrasado", "acao", "semParcial", "divida", "debito"].forEach((k) => delete r[k]);
     r.grupo = "vida";
     if (f.vence) r.desde = f.vence; else if (!antes) delete r.desde;
     if (f.compartilhado) r.compartilhado = true; else delete r.compartilhado;
@@ -89,6 +90,8 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
   }
   delete r.compartilhado;
   if (f.semParcial) r.semParcial = true; else delete r.semParcial;
+  // Débito automático: o banco tira sozinho na data (o plano reserva o valor inteiro)
+  if (f.debito) r.debito = f.debito; else delete r.debito;
   if (f.repete) {
     ["semana", "venceEm", "atrasado", "acao"].forEach((k) => delete r[k]);
     const d = fromISO(f.vence);

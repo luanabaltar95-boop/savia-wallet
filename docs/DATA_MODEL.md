@@ -80,6 +80,13 @@ beneficio: { id, cartao, tipo, valor, periodo, usado }
 ## Objetivo "dividas": `vinculos`
 `config.objetivos[].vinculos: [id…]` (opcional) — ids de cartões (`config.cartoes`), dívidas (`config.outras`) e parcelamentos que contam para o objetivo. Ausente = todos. Nada é copiado: o objetivo só aponta para os registros existentes.
 
+## Pagamentos da semana (Evolução 002)
+- `debito: <id do banco>` em contas fixas (`config.mensais`), parcelamentos (`config.parcelas`) e cartões (`config.cartoes`, mínimo automático): o banco tira sozinho na data.
+- `pagos[<semana>][<item>].data` no futuro = **agendado** (já conta como comprometido).
+- `ordem: { <semana>: [id…] }` — minha ordem da semana (só o que não está comprometido).
+- `adiados: { <semana>: { <id>: true } }` — passei para a próxima semana.
+- `avulsos: [{ id, nome, valor, data, banco, cartao, semana }]` — pagamento de cartão sem mínimo em aberto naquela semana.
+
 ## No aparelho (por conta)
 - `savia-wallet:u:<id>` — cópia da carteira.
 - `savia-wallet:u:<id>:sinc` — controle da sincronização (0012): `versao` do banco que o aparelho conhece, `base` (a carteira dessa versão, usada para juntar) e `pendente`.

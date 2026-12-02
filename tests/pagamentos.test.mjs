@@ -1,0 +1,113 @@
+// Pagamentos da semana (Evolução 002): cartão nunca some, comprometido primeiro
+// (pago, agendado, débito automático), minha ordem da semana e passar para a próxima.
+// Dados fictícios. Pagamento toda sexta; carteira começa em 20/11/2026.
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.location = { hash: "", search: "" };
+const { getSeed } = await import("../js/core/config.js");
+const { setCiclo, fromISO } = await import("../js/core/calendar.js");
+const { buildWeek, allocate, invalidate, semanaDaData, rendaEfetiva } = await import("../js/core/plan.js");
+
+let ok = 0, falhou = 0;
+const t = (nome, fn) => { try { fn(); ok++; console.log("✓", nome); } catch (e) { falhou++; console.log("✗", nome, "→", e.message); } };
+const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m} esperado ${JSON.stringify(b)}, veio ${JSON.stringify(a)}`); };
+const sim = (v, m) => { if (!v) throw new Error(m || "falso"); };
+setCiclo({ tipo: "semanal", diaSemana: 5 });
+
+const NOV27 = "2026-11-27", DEZ4 = "2026-12-04", DEZ11 = "2026-12-11";
+const carteira = (extra = {}) => ({
+  renda: { "2026-11-20": { salario: "500" }, [NOV27]: { salario: "500" }, [DEZ4]: { salario: "500" }, [DEZ11]: { salario: "500" } },
+  pagos: {}, bancos: [{ id: "chase", banco: "Chase", tipo: "checking" }],
+  config: {
+    inicio: "2026-11-20", moeda: "USD",
+    cartoes: [{ id: "apple", nome: "Apple Card", dia: 30, minimo: 60, saldo: 2000, apr: 20, limite: 2000, confirmado: true }],
+    ...extra,
+  },
+});
+const semana = (st, iso) => { invalidate(st); const seed = getSeed(st); const w = buildWeek(seed, st, fromISO(iso)); return { w, ...allocate(w, rendaEfetiva(seed, st, iso).valor) }; };
+const item = (w, re) => w.items.find((i) => re.test(i.id));
+
+t("mínimo de cartão coberto mas não marcado como pago passa adiante como atrasado", () => {
+  const st = carteira();
+  const { w: w1, cover } = semana(st, NOV27);
+  sim(cover["min-apple"] >= 60, "o plano cobria o mínimo de 30/11");
+  const { w } = semana(st, DEZ4);
+  const a = item(w, /^min-apple@/);
+  sim(a, "o mínimo do Apple continua na semana seguinte");
+  eq([a.valor, a.atrasado], [60, true]);
+});
+
+t("mínimo marcado como pago não passa adiante", () => {
+  const st = carteira();
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  sim(!item(semana(st, DEZ4).w, /^min-apple/), "pago: some");
+});
+
+t("conta comum coberta continua como antes (não vira atrasada)", () => {
+  const st = carteira({ mensais: [{ id: "net", nome: "Internet", valor: 50, dia: 1, freq: "mensal", grupo: "contas" }] });
+  sim(!item(semana(st, DEZ4).w, /^net@/), "regra de sempre para o que não é cartão");
+});
+
+t("cartão vem antes das outras contas atrasadas", () => {
+  const st = carteira({ pontuais: [{ id: "seguro", nome: "Seguro", valor: 500, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  st.renda[DEZ4] = { salario: "100" };
+  const { w, cover } = semana(st, DEZ4);
+  const a = item(w, /^min-apple@/);
+  eq([cover[a.id], cover.seguro], [60, 40]);
+});
+
+t("pagamento agendado (maior que o mínimo) fica no topo e conta o que saiu", () => {
+  const st = carteira({ pontuais: [{ id: "seguro", nome: "Seguro", valor: 500, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  const { w: w0 } = semana(st, DEZ4);
+  const id = item(w0, /^min-apple@/).id;
+  st.pagos[DEZ4] = { [id]: { valor: 120, data: DEZ4, quitado: true, banco: "chase" } };
+  const { w, cover } = semana(st, DEZ4);
+  eq([w.ordem[0].id, cover[id], cover.seguro], [id, 120, 380], "120 comprometidos, o resto vai para o seguro");
+  sim(!item(semana(st, DEZ11).w, /^min-apple/), "não passa adiante");
+});
+
+t("débito automático sai inteiro na data, mesmo sem dinheiro bastante, e mostra a falta", () => {
+  const st = carteira({ parcelas: [{ id: "affirm", nome: "Affirm", valor: 332.26, dia: 8, grupo: "minimos", debito: "chase", desde: "2026-11-01" }],
+    semanais: [{ id: "comida", nome: "Alimentação", valor: 100, grupo: "vida" }] });
+  st.renda[DEZ4] = { salario: "300" };
+  const { w, cover, falta } = semana(st, DEZ4);
+  eq([w.ordem[0].id, cover.affirm, cover.comida, falta], ["affirm", 332.26, 0, 32.26]);
+});
+
+t("minha ordem da semana manda (comprometido continua no topo)", () => {
+  const st = carteira({ mensais: [{ id: "net", nome: "Internet", valor: 50, dia: 7, freq: "mensal", grupo: "contas" }],
+    semanais: [{ id: "comida", nome: "Alimentação", valor: 100, grupo: "vida" }],
+    pontuais: [{ id: "conv", nome: "Convênio", valor: 300, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  st.renda[DEZ4] = { salario: "400" };
+  let r = semana(st, DEZ4);
+  eq([r.cover.comida, r.cover.conv, r.cover.net], [100, 300, 0], "ordem sugerida");
+  st.ordem = { [DEZ4]: ["net", "comida", "conv"] };
+  r = semana(st, DEZ4);
+  eq([r.cover.net, r.cover.comida, r.cover.conv], [50, 100, 250], "minha ordem");
+});
+
+t("passar para a próxima: não recebe agora e vai inteiro para a semana seguinte", () => {
+  const st = carteira({ pontuais: [{ id: "conv", nome: "Convênio", valor: 300, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  st.adiados = { [DEZ4]: { conv: true } };
+  const { cover } = semana(st, DEZ4);
+  eq(cover.conv, 0);
+  eq(item(semana(st, DEZ11).w, /^conv@/).valor, 300);
+});
+
+t("pagamento parcial marcado: compromete só o que saiu e o resto passa adiante", () => {
+  const st = carteira({ pontuais: [{ id: "conv", nome: "Convênio", valor: 300, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }] });
+  st.pagos[NOV27] = { "min-apple": { valor: 60, data: "2026-11-30", quitado: true } };
+  st.pagos[DEZ4] = { conv: { valor: 100, data: DEZ4, quitado: false } };
+  const { cover } = semana(st, DEZ4);
+  eq(cover.conv, 100);
+  eq(item(semana(st, DEZ11).w, /^conv@/).valor, 200);
+});
+
+t("semana de uma data: o último pagamento até ela", () => {
+  eq(semanaDaData(fromISO(DEZ4)).toISOString().slice(0, 10), DEZ4);
+  eq(semanaDaData(fromISO("2026-12-02")).toISOString().slice(0, 10), NOV27);
+});
+
+console.log(`\n${ok} ok, ${falhou} falharam`);
+process.exit(falhou ? 1 : 0);

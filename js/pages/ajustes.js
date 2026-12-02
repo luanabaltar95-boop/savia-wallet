@@ -26,6 +26,7 @@ import { money, shortDate } from "../core/format.js";
 import { fromISO, toISO, addDays, pagamentoAte, nextPayday } from "../core/calendar.js";
 import { field, select, segmented, esc, toast } from "../components/ui.js";
 import { ICONE, ICO } from "../components/icones.js";
+import { contasCorrentes } from "../core/caixa.js";
 
 // Linha resumida: nome e detalhe à esquerda, valor à direita
 const resumoRow = (nome, [valor, detalhe]) => `<summary>
@@ -33,6 +34,9 @@ const resumoRow = (nome, [valor, detalhe]) => `<summary>
   <span class="value">${valor}</span></summary>`;
 
 const blocoDe = (chave) => (["mensais", "semanais"].includes(chave) ? "contas" : (SECOES.find((x) => x.chave === chave) || {}).bloco || null);
+
+// Débito automático: o banco tira sozinho na data (o plano reserva o valor inteiro)
+const opcoesDebito = (st) => [{ id: "", label: "Não, eu pago" }, ...contasCorrentes(st).map((b) => ({ id: b.id, label: `Sim, da ${b.banco}` }))];
 
 // ---------- Contas: uma lista só, por frequência ----------
 const FREQ_CONTAS = [{ id: "semanal", label: "Toda semana" }, ...FREQS];
@@ -50,6 +54,7 @@ const CAMPOS_CONTA = [
   { f: "divida", label: "Abate a dívida", type: "select", options: (st) => opcoesDivida(st), so: "mes" },
   { f: "investimento", label: "É investimento", type: "checkbox", so: "mes" },
   { f: "semParcial", label: "Só aceita o valor inteiro (sem pagamento parcial)", type: "checkbox", so: "mes" },
+  { f: "debito", label: "Débito automático", type: "select", options: (st) => opcoesDebito(st), so: "mes" },
   { f: "compartilhado", label: "Dividido (aba Dividir)", type: "checkbox", so: "semanal" },
 ];
 function linhaConta(src, r, i, state) {
@@ -238,6 +243,7 @@ const SECOES = [
       { f: "apr", label: "Juros ao ano (%)" },
       { f: "limite", label: "Limite" },
       { f: "dia", label: "Dia do vencimento" },
+      { f: "debito", label: "Pagamento automático do mínimo", type: "select", options: opcoesDebito },
     ],
     novo: () => ({ id: novoId(), nome: "", saldo: 0, minimo: 0, apr: 0, limite: 0, dia: 1 }),
     resumo: (r) => [money(r.saldo), `vence dia ${r.dia} · mínimo ${money(r.minimo)}`],
@@ -266,6 +272,7 @@ const SECOES = [
       { f: "ate", label: "Última parcela", type: "date" },
       { f: "total", label: "Total financiado (opcional)" },
       { f: "divida", label: "Abate a dívida", type: "select", options: opcoesDivida },
+      { f: "debito", label: "Débito automático", type: "select", options: opcoesDebito },
     ],
     novo: () => ({ id: novoId(), nome: "", valor: 0, dia: 1, grupo: "minimos", ate: "" }),
     resumo: (r) => [money(r.valor, true), `dia ${r.dia}${r.ate ? ` · até ${shortDate(fromISO(r.ate))}` : ""}`],
@@ -500,7 +507,7 @@ export function renderAjustes(root, ctx) {
         if (el.type === "checkbox") r[f] = el.checked;
         else if (f === "semana") r[f] = el.value ? sextaDe(el.value) : r[f];
         else if (el.type === "number") r[f] = el.value === "" ? 0 : Number(el.value);
-        else if (el.tagName === "SELECT" && f === "divida") { if (el.value) r.divida = el.value; else delete r.divida; }
+        else if (el.tagName === "SELECT" && (f === "divida" || f === "debito")) { if (el.value) r[f] = el.value; else delete r[f]; }
         else if (el.type === "date" && !el.value && ["desde", "ate"].includes(f)) delete r[f];
         else r[f] = el.value;
         if (r[f] === antes) return;
@@ -574,6 +581,7 @@ export function renderAjustes(root, ctx) {
         ["desde", "ate"].forEach((f) => { if (v(f).value) novo[f] = v(f).value; else delete novo[f]; });
         if (v("divida").value) novo.divida = v("divida").value; else delete novo.divida;
         if (v("semParcial").checked) novo.semParcial = true; else delete novo.semParcial;
+        if (v("debito") && v("debito").value) novo.debito = v("debito").value; else delete novo.debito;
       }
       if (destino === src) {
         salvarParte(state, src, parte(state, src).map((x, k) => (k === i ? novo : x)));

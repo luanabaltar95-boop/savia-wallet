@@ -12,7 +12,7 @@ import { contaDestino } from "../core/objetivo.js";
 const contaDoGuardar = (state, i) => (state.bancos || []).find((b) => b.id === i.conta) || contaDestino(state);
 import { recebidoDa } from "../core/receber.js";
 import { addMov, removeMov } from "../core/config.js";
-import { toISO, addDays, semanaAberta, getCiclo, pagamentoSeguinte, DIAS_SEMANA } from "../core/calendar.js";
+import { toISO, fromISO, addDays, semanaAberta, getCiclo, pagamentoSeguinte, weekDays, DIAS_SEMANA } from "../core/calendar.js";
 import { contasAtrasadas } from "../core/atrasos.js";
 import { money, shortDate, simbolo } from "../core/format.js";
 import { card, field, select, planoRow, stats, segmented, esc, toast } from "../components/ui.js";
@@ -55,8 +55,53 @@ export function renderHoje(root, ctx) {
   const atrasados = contasAtrasadas(seed, state, payday).itens;
   const fazer = week.ordem.filter((i) => (cover[i.id] || 0) > 0.005 || pagos[i.id]);
   const falta = (i) => restante(state, iso, i, cover[i.id]);
-  const fica = week.ordem.filter((i) => ["contas", "minimos", "pedidos"].includes(i.grupo) && falta(i) > 0.005);
+  // O que fica: contas que faltam e tudo o que eu passei para a próxima (inclusive gastos da semana)
+  const fica = week.ordem.filter((i) => (["contas", "minimos", "pedidos"].includes(i.grupo) || i.adiado) && falta(i) > 0.005);
   const totalFica = fica.reduce((a, i) => a + falta(i), 0);
+
+  // Cartão sem dinheiro: alerta com quanto falta e um novo plano (a pessoa decide)
+  const cartoesSemDinheiro = week.ordem.filter((i) => i.cartao && !pagos[i.id] && !i.adiado && falta(i) > 0.005);
+  const faltaCartao = Math.round(cartoesSemDinheiro.reduce((a, i) => a + falta(i), 0) * 100) / 100;
+  const alertaCartao = cartoesSemDinheiro.length ? `<section class="card alerta-cartao" role="alert" aria-labelledby="ac-tit">
+      <h2 id="ac-tit"><span aria-hidden="true">⚠</span> Faltam ${money(faltaCartao, true)} para não atrasar ${cartoesSemDinheiro.length === 1 ? esc(cartoesSemDinheiro[0].nome.replace(/ — mínimo$/, "")) : "os cartões"}</h2>
+      <p class="hint">${cartoesSemDinheiro.map((i) => `${esc(i.nome)}: ${money(falta(i), true)}${i.vence ? ` (vence ${shortDate(i.vence)})` : ""}`).join(" · ")}. Atrasar cartão tira crédito e pode bloquear o cartão.</p>
+      <button class="btn primary block" type="button" id="novo-plano-cartao">Montar novo plano</button>
+    </section>` : "";
+  // Novo plano: escolho o que passa para a próxima para liberar o dinheiro do cartão, ou deixo o cartão atrasar
+  const candidatos = week.ordem.filter((i) => !i.travado && !i.cartao && !i.adiado && (cover[i.id] || 0) > 0.005 && !pagos[i.id]);
+  const planoCartaoHtml = ctx.planoCartao && cartoesSemDinheiro.length ? `<div class="sheet-backdrop">
+      <form class="sheet" id="plano-cartao" role="dialog" aria-modal="true" aria-labelledby="pc-title" novalidate>
+        <div class="sheet-grip"></div>
+        <h2 id="pc-title">Preciso de ${money(faltaCartao, true)} para o cartão</h2>
+        <p class="hint">Marque o que pode passar para a próxima semana. O dinheiro liberado vai para o cartão.</p>
+        ${candidatos.length ? `<fieldset class="vinculos"><legend class="sr-only">O que passa para a próxima</legend>
+          ${candidatos.map((i) => `<label class="check-field"><input class="check" type="checkbox" name="liberar" value="${esc(i.id)}" data-v="${cover[i.id]}"><span><b>${esc(i.nome)}</b> <small>${money(cover[i.id], true)}${i.atrasado ? " · já atrasada" : ""}</small></span></label>`).join("")}
+        </fieldset>` : `<p class="hint">Não há outra conta nesta semana para trocar.</p>`}
+        <p class="sheet-total"><span>Liberado</span><b id="pc-liberado">${money(0, true)}</b></p>
+        <p class="hint" id="pc-msg" aria-live="polite">Ainda faltam ${money(faltaCartao, true)}.</p>
+        <div class="folha-acoes"><button class="btn" type="button" id="pc-cancelar">Cancelar</button><button class="btn primary" type="submit">Usar este plano</button></div>
+        <button class="link" type="button" id="pc-atrasar">Deixar o cartão atrasar nesta semana</button>
+      </form>
+    </div>` : "";
+
+  // Mudar a ordem de uma conta (⋯)
+  const itemMover = ctx.moverItem && week.items.find((i) => i.id === ctx.moverItem);
+  const moverHtml = itemMover ? `<div class="sheet-backdrop">
+      <div class="sheet" id="mover-sheet" role="dialog" aria-modal="true" aria-labelledby="mv-title">
+        <div class="sheet-grip"></div>
+        <h2 id="mv-title">${esc(itemMover.nome)}</h2>
+        <p class="hint">Hoje na posição ${week.ordem.findIndex((i) => i.id === itemMover.id) + 1}. A ordem vale só para esta semana.</p>
+        <div class="sheet-acoes">
+          ${itemMover.adiado ? `<button class="btn block" type="button" data-mv="voltar">Trazer de volta para esta semana</button>` : `
+          <button class="btn primary block" type="button" data-mv="topo">Pagar primeiro</button>
+          <button class="btn block" type="button" data-mv="subir">Subir uma posição</button>
+          <button class="btn block" type="button" data-mv="descer">Descer uma posição</button>
+          <button class="btn block" type="button" data-mv="adiar">Passar para a próxima semana</button>`}
+          <button class="btn block" type="button" data-mv="fechar">Cancelar</button>
+        </div>
+        ${!itemMover.adiado && itemMover.cartao ? `<p class="hint"><span aria-hidden="true">⚠</span> Cartão: atrasar tira crédito e pode bloquear o cartão.</p>` : ""}
+      </div>
+    </div>` : "";
 
   // Confirmação de pagamento
   const itemPagar = ctx.pagarItem && week.items.find((i) => i.id === ctx.pagarItem);
@@ -72,7 +117,7 @@ export function renderHoje(root, ctx) {
           ${moedaItem ? field({ id: "pg-orig", label: `Paguei em ${moedaItem}`, value: Math.round(itemPagar.valorMoeda) }) : ""}
           ${field({ id: "pg-valor", label: moedaItem ? "Saiu da conta" : "Valor pago", value: sugerido, prefix: simbolo() })}
           ${field({ id: "pg-juros", label: "Juros / multa", value: "", prefix: simbolo(), placeholder: "0,00" })}
-          ${field({ id: "pg-data", label: "Data do pagamento", type: "date", value: toISO(new Date()) })}
+          ${field({ id: "pg-data", label: "Data do pagamento ou do agendamento", type: "date", value: toISO(new Date()), note: '<span id="pg-agendado"></span>' })}
           ${contasPg.length > 1 ? select({ id: "pg-banco", label: "Saiu de", options: contasPg, value: bancoDoItem(state, itemPagar.id) }) : ""}
         </div>
         ${itemPagar.semParcial ? `<p class="hint">Essa conta só aceita o valor inteiro.</p>` : segmented({ name: "pg-tipo", label: "Essa conta", options: [{ id: "tudo", label: "Paguei tudo" }, { id: "parte", label: "Paguei uma parte" }], value: "tudo" })}
@@ -129,17 +174,42 @@ export function renderHoje(root, ctx) {
     return;
   }
 
+  // Título: o dinheiro de qual dia paga as contas de quais dias
+  const dias = weekDays(payday);
+  const rotuloContas = `dinheiro de ${shortDate(payday)} · contas de ${shortDate(dias[0])} a ${shortDate(dias[dias.length - 1])}`;
+  const minhaOrdem = !!((state.ordem || {})[iso] || []).length || Object.keys((state.adiados || {})[iso] || {}).length > 0;
+  const faltaComprometido = allocate(week, efetiva.valor).falta;
+  // Risco (só aviso: a minha ordem manda)
+  const avisoDe = (i, info, cabe) => {
+    if (info || cabe || i.grupo === "vida" || i.acao === "guardar") return "";
+    if (i.cartao) return "Cartão: atrasar tira crédito e pode bloquear o cartão.";
+    return "";
+  };
+
   // Seções: Atrasadas · Vencem neste período · Dinheiro que entra
   const masc = PER === "mês" || PER === "período";
   const PER_NESTA = masc ? `neste ${PER}` : `nesta ${PER}`;
-  const linhaPlano = (i, k) => {
+  // Número = posição na ordem da semana (a sugerida ou a minha)
+  const posicao = new Map(week.ordem.map((i, k) => [i.id, k + 1]));
+  const nomeBanco = (id) => ((state.bancos || []).find((b) => b.id === id) || {}).banco || "";
+  const hojeISO = toISO(new Date());
+  const linhaPlano = (i) => {
     const info = pagamento(state, iso, i.id);
     const cabe = (cover[i.id] || 0) > 0.005;
-    const item = !info && !cabe ? { ...i, detalhe: [i.detalhe, "não cabe no que entra agora"].filter(Boolean).join(" · ") } : i;
-    return planoRow(item, { n: k + 1, valorAgora: info && info.valor != null ? info.valor : cabe ? cover[i.id] : i.valor, pago: !!info, info, destino: i.grupo === "colchao" ? contaDoGuardar(state, i).banco : vaiParaPoupanca(i, payday) ? pp.banco : "" });
+    const item = !info && !cabe && !i.adiado ? { ...i, detalhe: [i.detalhe, "não cabe no que entra agora"].filter(Boolean).join(" · ") } : i;
+    return planoRow(item, {
+      n: posicao.get(i.id), valorAgora: info && info.valor != null ? info.valor : cabe ? cover[i.id] : i.valor, pago: !!info, info,
+      destino: i.grupo === "colchao" ? contaDoGuardar(state, i).banco : vaiParaPoupanca(i, payday) ? pp.banco : "",
+      agendado: info && info.data && info.data > hojeISO ? fromISO(info.data) : null,
+      debito: i.debito ? nomeBanco(i.debito) || "banco" : "",
+      aviso: avisoDe(i, info, cabe),
+      menu: !i.travado,
+    });
   };
   const atrasadosTodos = week.ordem.filter((i) => i.atrasado);
-  const semana = fazer.filter((i) => !i.atrasado);
+  // Vencem neste período: o que tem dinheiro ou já foi pago, e os gastos da semana mesmo sem dinheiro
+  // (para eu ver o que ficou de fora); o que passei para a próxima vai para o resumo de baixo
+  const semana = week.ordem.filter((i) => !i.atrasado && !i.adiado && ((cover[i.id] || 0) > 0.005 || pagos[i.id] || i.grupo === "vida"));
   const nPagosSem = semana.filter((i) => pagos[i.id]).length;
   const secAtrasadas = atrasadosTodos.length ? `<section class="card plano-card sec-atrasadas" id="sec-atrasadas" aria-labelledby="tit-atrasadas">
       <div class="card-head"><h2 id="tit-atrasadas" tabindex="-1"><span class="pend">Atrasadas</span></h2><span class="total">${atrasados.length ? `${atrasados.length} · ${money(atrasados.reduce((a, b) => a + b.valor, 0), true)}` : "em dia ✓"}</span></div>
@@ -153,12 +223,17 @@ export function renderHoje(root, ctx) {
   const proxima = masc ? `o próximo ${PER}` : `a próxima ${PER}`;
   const resumoFica = `<section class="card fica-card" aria-labelledby="tit-fica">
       <div class="card-head"><h2 id="tit-fica">Vai para ${proxima}</h2><span class="total num">${fica.length ? money(totalFica, true) : "nada"}</span></div>
-      ${fica.length ? `<ul class="resumo-lista">${fica.map((i) => `<li><div class="rs-nome"><span>${esc(i.nome)}</span>${i.atrasado ? `<span class="pend">atrasada</span>` : ""}</div><b class="num">${money(falta(i), true)}</b></li>`).join("")}</ul>`
+      ${fica.length ? `<ul class="resumo-lista">${fica.map((i) => { const av = avisoDe(i, null, false); return `<li class="${av ? "com-aviso" : ""}"><div class="rs-nome"><span>${esc(i.nome)}</span>${i.atrasado ? `<span class="pend">atrasada</span>` : ""}${i.adiado ? `<span class="hint">passei para a próxima</span>` : ""}${av ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(av)}</span>` : ""}</div><b class="num">${money(falta(i), true)}</b>${!i.travado ? `<button class="pl-menu" type="button" data-mover="${esc(i.id)}" aria-label="Mudar a ordem de ${esc(i.nome)}">⋯</button>` : ""}</li>`; }).join("")}</ul>`
         : `<p class="hint">Tudo o que vence ${PER_NESTA} cabe no que entra.</p>`}
     </section>`;
 
   root.innerHTML = `
-    ${weekNav(payday, "Pagamentos")}
+    ${weekNav(payday, "Pagamentos", rotuloContas)}
+
+    ${minhaOrdem ? `<p class="minha-ordem" role="status">Você mudou a ordem desta ${PER}. <button class="link" type="button" id="ordem-sugerida">Voltar à ordem sugerida</button></p>` : ""}
+    ${faltaComprometido ? `<p class="banner warn" role="alert">O que já está comprometido (pago, agendado ou débito automático) passa do que entra em ${money(faltaComprometido, true)}. Confira o saldo do banco antes da data.</p>` : ""}
+
+    ${alertaCartao}
 
     ${secAtrasadas}
 
@@ -203,10 +278,13 @@ export function renderHoje(root, ctx) {
 
     ${resumoFica}
 
+    <p class="hint" id="fechar-aviso" role="status"></p>
     <button class="btn primary block" id="fechar-semana">Fechar ${PER}</button>
 
     ${syncNote(ctx)}
     ${sheetHtml}
+    ${moverHtml}
+    ${planoCartaoHtml}
     ${entradasSheet(ctx, iso)}
   `;
 
@@ -242,7 +320,15 @@ export function renderHoje(root, ctx) {
   // Fechar semana: o que faltou já vai para a próxima; abro a próxima semana
   const fs = root.querySelector("#fechar-semana");
   if (fs) fs.onclick = () => {
-    if (!fs.dataset.confirma) { fs.dataset.confirma = "1"; fs.textContent = `Confirmar: fechar ${PER}`; return; }
+    if (!fs.dataset.confirma) {
+      fs.dataset.confirma = "1";
+      // Contas que o dinheiro cobria mas não foram marcadas como pagas
+      const semMarcar = week.ordem.filter((i) => i.acao === "pagar" && (cover[i.id] || 0) > 0.005 && !pagos[i.id] && !i.travado);
+      const av = root.querySelector("#fechar-aviso");
+      if (semMarcar.length && av) av.innerHTML = `Sem marcar como pago: ${semMarcar.map((i) => esc(i.nome)).join(", ")}. Cartões continuam na lista até eu marcar; o resto conta como pago.`;
+      fs.textContent = semMarcar.length ? `Fechar ${PER} mesmo assim` : `Confirmar: fechar ${PER}`;
+      return;
+    }
     state.fechadas = { ...(state.fechadas || {}), [iso]: Date.now() };
     persist();
     ctx.payday = pagamentoSeguinte(payday);
@@ -250,6 +336,85 @@ export function renderHoje(root, ctx) {
     ctx.rerender();
     window.scrollTo(0, 0);
   };
+
+  // Novo plano para o cartão
+  const npc = root.querySelector("#novo-plano-cartao");
+  if (npc) npc.onclick = () => { ctx.planoCartao = true; ctx.rerender(); };
+  const pc = root.querySelector("#plano-cartao");
+  if (pc) {
+    const fecharPc = () => { ctx.planoCartao = false; ctx.rerender(); root.querySelector("#novo-plano-cartao")?.focus(); };
+    const soma = () => [...pc.querySelectorAll('input[name="liberar"]:checked')].reduce((a, x) => a + Number(x.dataset.v), 0);
+    const atualiza = () => {
+      const lib = soma();
+      pc.querySelector("#pc-liberado").textContent = money(lib, true);
+      const resta = faltaCartao - lib;
+      pc.querySelector("#pc-msg").textContent = resta > 0.005 ? `Ainda faltam ${money(resta, true)}.` : "Dá para pagar o cartão ✓";
+    };
+    pc.addEventListener("change", atualiza);
+    pc.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharPc(); });
+    pc.querySelector("#pc-cancelar").onclick = fecharPc;
+    root.querySelector(".sheet-backdrop:has(#plano-cartao)")?.addEventListener("click", (e) => { if (e.target.classList.contains("sheet-backdrop")) fecharPc(); });
+    pc.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ids = [...pc.querySelectorAll('input[name="liberar"]:checked')].map((x) => x.value);
+      // O que marquei passa para a próxima; os cartões vão para o topo da minha ordem
+      const ad = { ...((state.adiados || {})[iso] || {}) };
+      ids.forEach((id) => (ad[id] = true));
+      state.adiados = { ...(state.adiados || {}), [iso]: ad };
+      const cartoes = cartoesSemDinheiro.map((i) => i.id);
+      const lista = week.ordem.filter((i) => !i.travado).map((i) => i.id).filter((id) => !cartoes.includes(id));
+      state.ordem = { ...(state.ordem || {}), [iso]: [...cartoes, ...lista] };
+      ctx.planoCartao = false;
+      persist(); toast(soma() + 0.005 >= faltaCartao ? "Novo plano: o cartão está coberto ✓" : "Novo plano salvo (ainda falta para o cartão)"); ctx.rerender();
+    });
+    pc.querySelector("#pc-atrasar").onclick = () => {
+      const ad = { ...((state.adiados || {})[iso] || {}) };
+      cartoesSemDinheiro.forEach((i) => (ad[i.id] = true));
+      state.adiados = { ...(state.adiados || {}), [iso]: ad };
+      ctx.planoCartao = false;
+      persist(); toast("Cartão passou para a próxima semana (vai atrasar)"); ctx.rerender();
+    };
+    (pc.querySelector('input[name="liberar"]') || pc.querySelector("button")).focus();
+  }
+
+  // Mudar a ordem (só desta semana): a lista é a ordem atual, sem o que já está comprometido
+  root.querySelectorAll("[data-mover]").forEach((b) => (b.onclick = () => { ctx.moverItem = b.dataset.mover; ctx.rerender(); }));
+  const os = root.querySelector("#ordem-sugerida");
+  if (os) os.onclick = () => {
+    if (state.ordem) delete state.ordem[iso];
+    if (state.adiados) delete state.adiados[iso];
+    persist(); toast("Ordem sugerida de volta"); ctx.rerender();
+  };
+  const mv = root.querySelector("#mover-sheet");
+  if (mv) {
+    const fecharMv = () => { const id = ctx.moverItem; ctx.moverItem = null; ctx.rerender(); const b = document.querySelector(`[data-mover="${CSS.escape(id)}"]`); if (b) b.focus(); };
+    root.querySelector(".sheet-backdrop:has(#mover-sheet)")?.addEventListener("click", (e) => { if (e.target.classList.contains("sheet-backdrop")) fecharMv(); });
+    mv.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharMv(); });
+    mv.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => {
+      const acao = b.dataset.mv, id = ctx.moverItem;
+      if (acao === "fechar") return fecharMv();
+      if (acao === "adiar" || acao === "voltar") {
+        const ad = { ...((state.adiados || {})[iso] || {}) };
+        if (acao === "adiar") ad[id] = true; else delete ad[id];
+        state.adiados = { ...(state.adiados || {}), [iso]: ad };
+        toast(acao === "adiar" ? "Passei para a próxima semana" : "De volta para esta semana");
+      } else {
+        const lista = week.ordem.filter((i) => !i.travado).map((i) => i.id);
+        const k = lista.indexOf(id);
+        if (k >= 0) {
+          lista.splice(k, 1);
+          const para = acao === "topo" ? 0 : acao === "subir" ? Math.max(0, k - 1) : Math.min(lista.length, k + 1);
+          lista.splice(para, 0, id);
+          state.ordem = { ...(state.ordem || {}), [iso]: lista };
+          toast(acao === "topo" ? "Vai ser paga primeiro" : "Ordem mudada");
+        }
+      }
+      ctx.moverItem = null;
+      persist();
+      ctx.rerender();
+    }));
+    mv.querySelector("[data-mv]").focus();
+  }
 
   // Marcar: abre a confirmação (valor + juros). Desmarcar: desfaz na hora.
   root.querySelectorAll("[data-pago]:not([disabled])").forEach((el) => {
@@ -280,6 +445,10 @@ export function renderHoje(root, ctx) {
       sheet.querySelector("#pg-total").textContent = money(v + j, true);
     };
     sheet.addEventListener("input", total);
+    // Data futura = pagamento agendado: o valor já conta como comprometido
+    const dt = sheet.querySelector("#pg-data"), ag = sheet.querySelector("#pg-agendado");
+    const agendado = () => { if (ag) ag.textContent = dt.value > toISO(new Date()) ? "Fica agendado: esse valor já conta como comprometido." : ""; };
+    dt.addEventListener("input", agendado); dt.addEventListener("change", agendado);
     sheet.querySelector("#pg-cancel").onclick = fechar;
     root.querySelector(".sheet-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("sheet-backdrop")) fechar(); });
     sheet.addEventListener("submit", (e) => {

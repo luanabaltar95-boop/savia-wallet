@@ -11,7 +11,9 @@
 import { field, select, escolhas, esc, toast, conquista } from "../components/ui.js";
 import { ICO, icoCat } from "../components/icones.js";
 import { simbolo, money } from "../core/format.js";
-import { toISO } from "../core/calendar.js";
+import { toISO, fromISO, proximoPagamento } from "../core/calendar.js";
+import { buildWeek, semanaDaData, pagamento as pagamentoDe } from "../core/plan.js";
+import { contasCorrentes } from "../core/caixa.js";
 import { parte, salvarParte, addMov } from "../core/config.js";
 import { MOEDAS, moedaBase } from "../core/cambio.js";
 import { CATEGORIAS, nomeCat, meiosDePagamento, ehCartao, bancosDe } from "../core/gastos.js";
@@ -20,7 +22,9 @@ import { FREQ_PAGAR, conferir, formDe, salvarContaPagar, removerContaPagar } fro
 import { ativo } from "../core/modulos.js";
 
 const num = (v) => Number(String(v ?? "").replace(",", ".").trim());
-const TITULOS = { gasto: "Registrar gasto", pagar: "Adicionar conta a pagar", banco: "Adicionar banco", cartao: "Adicionar cartão" };
+const TITULOS = { gasto: "Registrar gasto", pagar: "Adicionar conta a pagar", banco: "Adicionar banco", cartao: "Adicionar cartão", pagarCartao: "Pagar cartão" };
+// Débito automático: em qual conta o banco tira sozinho
+const opcoesDebito = (state) => [{ id: "", label: "Não, eu pago" }, ...contasCorrentes(state).map((b) => ({ id: b.id, label: `Sim, da ${b.banco}` }))];
 const EDITAR = { pagar: "Editar conta a pagar", banco: "Editar banco", cartao: "Editar cartão" };
 
 // Abre uma folha. opts: { onde } para editar, { categoria } para pré-selecionar.
@@ -38,7 +42,11 @@ export function abrirCadastro(ctx, tipo, opts = {}) {
     dados = b ? { banco: b.banco, tipo: b.tipo || "checking", conta: b.conta || "", routing: b.routing || "", taxa: b.taxa ?? "" } : { banco: "", tipo: "checking", conta: "", routing: "", taxa: "" };
   } else if (tipo === "cartao") {
     const c = onde != null ? parte(state, "cartoes")[onde] : null;
-    dados = c ? { nome: c.nome, saldo: c.saldo, minimo: c.minimo, dia: c.dia, limite: c.limite || "", apr: c.apr || "" } : { nome: "", saldo: "", minimo: "", dia: "", limite: "", apr: "" };
+    dados = c ? { nome: c.nome, saldo: c.saldo, minimo: c.minimo, dia: c.dia, limite: c.limite || "", apr: c.apr || "", debito: c.debito || "" } : { nome: "", saldo: "", minimo: "", dia: "", limite: "", apr: "", debito: "" };
+  } else if (tipo === "pagarCartao") {
+    // Data padrão: o próximo dia de pagamento (agendado para quando o dinheiro cai)
+    const cartoes = parte(state, "cartoes");
+    dados = { cartao: opts.cartao || (cartoes[0] || {}).id || "", valor: "", data: toISO(proximoPagamento(new Date())), banco: (contasCorrentes(state)[0] || {}).id || "" };
   }
   ctx.cadastro = { tipo, onde, dados, erros: {}, novo: true, mais: false, volta: document.activeElement && document.activeElement.id };
   desenharCadastro(ctx);
@@ -64,6 +72,22 @@ function campo(c, opts) {
   const note = msg ? `<span class="erro-campo" id="er-${opts.id}" role="alert">${esc(msg)}</span>` : (opts.note || "");
   const attrs = `${opts.attrs || ""} ${msg ? `aria-invalid="true" aria-describedby="er-${opts.id}"` : ""}`;
   return field({ ...opts, note, attrs, value: c.dados[opts.name || opts.id] });
+}
+
+// Pagar cartão: lança um pagamento (ou agendamento) de qualquer valor
+function corpoPagarCartao(ctx, c) {
+  const { state } = ctx;
+  const d = c.dados;
+  const cartoes = parte(state, "cartoes").map((x) => ({ id: x.id, label: x.nome || "Cartão", icon: ICO.cartao }));
+  const bancos = contasCorrentes(state).map((b) => ({ id: b.id, label: b.banco, icon: ICO.banco }));
+  const agendado = d.data && d.data > toISO(new Date());
+  return `
+    ${cartoes.length <= 4 ? escolhas({ name: "cartao", label: "Cartão", value: d.cartao, options: cartoes }) : `<div class="fields stack">${select({ id: "cartao", label: "Cartão", options: cartoes, value: d.cartao })}</div>`}
+    <div class="fields stack">
+      ${campo(c, { id: "valor", name: "valor", label: "Valor", prefix: simbolo(), placeholder: "0,00", type: "text", attrs: 'inputmode="decimal" autocomplete="off"' })}
+      ${campo(c, { id: "data", name: "data", label: "Data do pagamento ou do agendamento", type: "date", note: agendado ? "Fica agendado: o valor já conta como comprometido nessa semana." : "" })}
+    </div>
+    ${bancos.length > 1 ? (bancos.length <= 4 ? escolhas({ name: "banco", label: "Sai de", value: d.banco, options: bancos }) : `<div class="fields stack">${select({ id: "banco", label: "Sai de", options: bancos, value: d.banco })}</div>`) : ""}`;
 }
 
 function corpoGasto(ctx, c) {
@@ -92,6 +116,7 @@ function corpoPagar(ctx, c) {
     d.repete ? campo(c, { id: "ate", name: "ate", label: "Termina em (opcional)", type: "date" }) : "",
     !semanal && dividas.length ? select({ id: "divida", label: "Abate a dívida", options: [{ id: "", label: "Nenhuma" }, ...dividas.map((o) => ({ id: o.id, label: o.nome || "Sem nome" }))], value: d.divida || "" }) : "",
     !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="semParcial" ${d.semParcial ? "checked" : ""}><span>Só aceita o valor inteiro</span></label>` : "",
+    !semanal && contasCorrentes(state).length ? select({ id: "debito", label: "Débito automático", options: opcoesDebito(state), value: d.debito || "", note: "O banco tira sozinho na data: o plano reserva o valor inteiro." }) : "",
     d.repete && !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="investimento" ${d.investimento ? "checked" : ""}><span>É investimento</span></label>` : "",
     semanal && ativo(state, "dividir") ? `<label class="check-field"><input class="check" type="checkbox" name="compartilhado" ${d.compartilhado ? "checked" : ""}><span>Dividida com outra pessoa</span></label>` : "",
   ].filter(Boolean).join("");
@@ -139,6 +164,7 @@ function corpoCartao(ctx, c) {
       <div class="fields stack">
         ${campo(c, { id: "limite", name: "limite", label: "Limite (opcional)", type: "text", prefix: simbolo(), placeholder: "0,00", attrs: 'inputmode="decimal"' })}
         ${campo(c, { id: "apr", name: "apr", label: "Juros ao ano, % (opcional)", type: "text", placeholder: "0", attrs: 'inputmode="decimal"' })}
+        ${contasCorrentes(ctx.state).length ? select({ id: "debito", label: "Pagamento automático do mínimo", options: opcoesDebito(ctx.state), value: c.dados.debito || "" }) : ""}
       </div>
     </details>`;
 }
@@ -147,7 +173,7 @@ export function cadastroHtml(ctx) {
   const c = ctx.cadastro;
   if (!c || !ctx.usuario) return "";
   const titulo = c.onde != null && EDITAR[c.tipo] ? EDITAR[c.tipo] : TITULOS[c.tipo];
-  const corpo = { gasto: corpoGasto, pagar: corpoPagar, banco: corpoBanco, cartao: corpoCartao }[c.tipo](ctx, c);
+  const corpo = { gasto: corpoGasto, pagar: corpoPagar, banco: corpoBanco, cartao: corpoCartao, pagarCartao: corpoPagarCartao }[c.tipo](ctx, c);
   return `<div class="sheet-backdrop" id="folha-fundo">
     <form class="sheet folha" id="cadastro" data-tipo="${c.tipo}" role="dialog" aria-modal="true" aria-labelledby="folha-titulo" novalidate>
       <div class="sheet-grip" aria-hidden="true"></div>
@@ -191,7 +217,7 @@ export function desenharCadastro(ctx) {
   form.addEventListener("change", (e) => {
     ler(form, c);
     // Escolhas que mudam os campos visíveis redesenham só a folha
-    if (["repete", "freq"].includes(e.target.name)) desenharCadastro(ctx);
+    if (["repete", "freq", "data"].includes(e.target.name)) desenharCadastro(ctx);
   });
   const det = form.querySelector("details.mais-det");
   if (det) det.addEventListener("toggle", () => { if (det.isConnected) c.mais = det.open; });
@@ -262,8 +288,37 @@ function salvar(ctx, c) {
     const lista = parte(state, "cartoes");
     const antes = c.onde != null ? lista[c.onde] : null;
     const cartao = { ...(antes || { id: "u-" + Date.now().toString(36) }), nome: d.nome.trim(), saldo: num(d.saldo) || 0, minimo: num(d.minimo) || 0, dia, limite: num(d.limite) || 0, apr: num(d.apr) || 0, confirmado: true };
+    if (d.debito) cartao.debito = d.debito; else delete cartao.debito;
     if (!antes || cartao.saldo !== antes.saldo) cartao.saldoEm = Date.now();
     salvarParte(state, "cartoes", antes ? lista.map((x, k) => (k === c.onde ? cartao : x)) : [...lista, cartao]);
     return concluir(ctx, antes ? "Cartão atualizado" : "Seu cartão já está na carteira", !antes);
+  }
+  if (c.tipo === "pagarCartao") {
+    const e = {};
+    const cartao = parte(state, "cartoes").find((x) => x.id === d.cartao);
+    if (!cartao) e.cartao = "Escolha o cartão.";
+    if (!(num(d.valor) > 0)) e.valor = "Coloque um valor maior que zero.";
+    if (!d.data) e.data = "Escolha a data.";
+    if (erro(ctx, c, e)) return;
+    const valor = num(d.valor);
+    // Semana do dinheiro que paga: o último dia de pagamento até a data
+    const payday = semanaDaData(fromISO(d.data));
+    const iso = toISO(payday);
+    const w = buildWeek(seed, state, payday);
+    // Se há mínimo desse cartão em aberto nessa semana (do mês ou atrasado), o pagamento é dele
+    const minimo = w.ordem.find((i) => i.cartao === cartao.id && !i.avulso && !pagamentoDe(state, iso, i.id));
+    const reg = { valor, juros: 0, data: d.data, banco: d.banco || (contasCorrentes(state)[0] || {}).id, ts: Date.now() };
+    let id;
+    if (minimo) {
+      id = minimo.id;
+      state.pagos[iso] = { ...(state.pagos[iso] || {}), [id]: { ...reg, quitado: valor >= minimo.valor - 0.005, nome: minimo.nome } };
+    } else {
+      id = "pc" + Date.now().toString(36);
+      state.avulsos = [...(state.avulsos || []), { id, nome: `${cartao.nome} — pagamento`, valor, data: d.data, banco: reg.banco, cartao: cartao.id, semana: iso }];
+      state.pagos[iso] = { ...(state.pagos[iso] || {}), [id]: { ...reg, quitado: true, nome: `${cartao.nome} — pagamento` } };
+    }
+    addMov(state, { id: `pg:${iso}:${id}`, cartao: cartao.id, tipo: "pagamento", valor, semana: iso, desc: `${cartao.nome} — pagamento`, data: d.data });
+    const agendado = d.data > toISO(new Date());
+    return concluir(ctx, `${agendado ? "Agendado" : "Pago"}: ${money(valor, true)} no ${cartao.nome}${minimo ? " (cobre o mínimo)" : ""}`);
   }
 }
