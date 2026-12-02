@@ -1,7 +1,9 @@
 // =========================================================
-// PÁGINA AJUSTES — onde a carteira é montada, em 5 passos:
-// 1 quando eu recebo · 2 minhas contas (fixas por categoria, da semana,
-// em atraso) · 3 cartões · 4 dívidas · 5 financiamentos e parcelamentos.
+// PÁGINA AJUSTES — onde a carteira é montada (grupos com ícone e rótulo):
+// meu pagamento · objetivos · bancos · contas a pagar (fixas por categoria,
+// da semana, em atraso) · cartões · dívidas · parcelamentos.
+// O dia a dia (registrar gasto, pagar, conferir saldo) fica nas próprias telas;
+// o topo de Ajustes tem atalhos para elas.
 // Nada muda até tocar em Salvar; aí a carteira inteira se recalcula.
 // =========================================================
 import { syncNote, sairDaConta } from "../core/sync.js";
@@ -23,7 +25,7 @@ import { FREQS, pagoDe } from "../core/plan.js";
 import { money, shortDate } from "../core/format.js";
 import { fromISO, toISO, addDays, pagamentoAte, nextPayday } from "../core/calendar.js";
 import { field, select, segmented, esc, toast } from "../components/ui.js";
-import { ICONE } from "../components/icones.js";
+import { ICONE, ICO } from "../components/icones.js";
 
 // Linha resumida: nome e detalhe à esquerda, valor à direita
 const resumoRow = (nome, [valor, detalhe]) => `<summary>
@@ -153,7 +155,7 @@ function contasHtml(state, ctx) {
         ${org ? `<button class="link" data-por-dia="${esc(g.id)}">por dia do vencimento</button>` : ""}
       </div>` : ""}
       <div class="rows">${org ? g.its.map((x, k) => linhaOrdem(x, k, g.its.length, state)).join("") : g.its.map((x) => linhaConta(x.src, x.r, x.i, state)).join("")}</div>
-      <button class="txt-acao" type="button" data-add-cat="${esc(g.id)}">${ICONE.mais} Adicionar em ${esc(g.label)}</button>
+      <button class="txt-acao" type="button" data-cadastro="pagar" data-cat="${esc(g.id)}">${ICONE.mais} Adicionar em ${esc(g.label)}</button>
     </div>`;
   }).join("");
   return `<section class="sub" data-sub="contas">
@@ -166,12 +168,13 @@ function contasHtml(state, ctx) {
 
 // Blocos de Ajustes, na ordem em que a carteira é montada
 const BLOCOS = [
-  { id: "ciclo", n: 1, titulo: "Meu pagamento" },
-  { id: "contas", n: 2, titulo: "Minhas contas" },
-  { id: "cartoes", n: 3, titulo: "Cartões" },
-  { id: "dividas", n: 4, titulo: "Dívidas" },
-  { id: "financiamentos", n: 5, titulo: "Parcelamentos" },
+  { id: "ciclo", titulo: "Meu pagamento", icone: ICO.moedas },
+  { id: "contas", titulo: "Contas a pagar", icone: ICO.pagar },
+  { id: "cartoes", titulo: "Cartões", icone: ICO.cartao },
+  { id: "dividas", titulo: "Dívidas", icone: ICO.alerta },
+  { id: "financiamentos", titulo: "Parcelamentos", icone: ICO.transferir },
 ];
+const ico = (svg) => `<span class="sec-ico" aria-hidden="true">${svg}</span>`;
 
 const novoId = () => "u-" + Date.now().toString(36);
 const opcoesMoeda = (state) => MOEDAS.map((m) => ({ id: m.id, label: m.id === moedaBase(state) ? `${m.label} · principal` : m.label }));
@@ -314,6 +317,9 @@ function linha(sec, r, i, state) {
 export function renderAjustes(root, ctx) {
   const { state, persist } = ctx;
   const ciclo = parte(state, "ciclo");
+  // Link direto para uma seção: #ajustes/<seção> (abre uma vez por navegação)
+  if (ctx.sub && ctx.subAjustes !== location.hash) { ctx.openSec = ctx.sub; ctx.subAjustes = location.hash; }
+  if (!ctx.sub) ctx.subAjustes = null;
 
   // Uma lista (subseção) dentro de um bloco
   const lista = (sec, _, todas) => {
@@ -362,7 +368,7 @@ export function renderAjustes(root, ctx) {
         <button class="link" type="button" data-ja-paguei="${x.i}">Já paguei</button></div></div>`;
     return `<section class="sub" data-sub="pontuais">
       ${abertas.length ? `<div class="rows">${abertas.map(linhaAberta).join("")}</div>` : `<p class="hint">Nada em atraso. 🎉</p>`}
-      <button class="btn primary add-btn" data-add="pontuais">+ Adicionar</button>
+      <button class="btn primary add-btn" type="button" data-cadastro="pagar">+ Adicionar conta a pagar</button>
       ${pagas.length ? `<details class="sub pagas"><summary class="sub-head"><h3>Pagas</h3><span class="total">${pagas.length}</span></summary>
         <ul class="resumo-lista">${pagas.map((x) => `<li><div class="rs-nome"><span>${esc(x.r.nome)}</span><small class="hint">paga${x.p.data ? ` em ${shortDate(fromISO(x.p.data))}` : ""}</small></div><b>${money(x.p.total || x.r.valor, true)}</b></li>`).join("")}</ul></details>` : ""}
     </section>`;
@@ -391,15 +397,15 @@ export function renderAjustes(root, ctx) {
 
 
   // Blocos de módulos desligados não aparecem (numeração segue a ordem)
-  const blocos = BLOCOS.filter((b) => blocoLiberado(state, b.id)).map((b, i) => ({ ...b, n: i === 0 ? 1 : i + 3 })).map((b) => `
+  const blocos = BLOCOS.filter((b) => blocoLiberado(state, b.id)).map((b) => `
     <details class="card sec" data-sec="${b.id}" ${ctx.openSec === b.id ? "open" : ""}>
-      <summary class="sec-head"><h2><span class="passo">${b.n}</span>${b.titulo}</h2><span class="total">${resumoBloco(b)}</span></summary>
+      <summary class="sec-head"><h2>${ico(b.icone)}${b.titulo}</h2><span class="total">${resumoBloco(b)}</span></summary>
       <div class="sec-body">
         ${b.id === "ciclo" ? pagamentoHtml(ctx) : b.id === "contas" ? contasAbas() : SECOES.filter((x) => x.bloco === b.id).map(lista).join("")}
       </div>
     </details>${b.id === "ciclo" ? `<details class="card sec" data-sec="objetivo" ${ctx.openSec === "objetivo" ? "open" : ""}>
-        <summary class="sec-head"><h2><span class="passo">2</span>Meus objetivos</h2><span class="total">${objetivoResumo(ctx)}</span></summary>
-        <div class="sec-body">${objetivoHtml(ctx)}</div></details>` + bancosAjustesHtml(ctx, 3) : ""}`).join("");
+        <summary class="sec-head"><h2>${ico(ICO.estrela)}Meus objetivos</h2><span class="total">${objetivoResumo(ctx)}</span></summary>
+        <div class="sec-body">${objetivoHtml(ctx)}</div></details>` + bancosAjustesHtml(ctx) : ""}`).join("");
   const grupo = (titulo, html) => (html.trim() ? `<section class="grupo"><h3 class="grupo-t">${titulo}</h3><div class="grupo-card">${html}</div></section>` : "");
 
 
@@ -407,8 +413,14 @@ export function renderAjustes(root, ctx) {
     <header class="page-head">
       <p class="eyebrow">Ajustes</p>
       <h1>Meus números</h1>
-      
     </header>
+
+    <nav class="atalhos-dia" aria-label="No dia a dia">
+      <button type="button" class="atalho" data-cadastro="gasto">${ICO.gasto}<span>Registrar gasto</span></button>
+      <a class="atalho" href="#hoje">${ICO.pagar}<span>Pagar contas</span></a>
+      <a class="atalho" href="#contas/bancos">${ICO.banco}<span>Conferir saldo</span></a>
+      <a class="atalho" href="#home">${ICO.estrela}<span>Meu caminho</span></a>
+    </nav>
 
     ${grupo("Meu dinheiro", blocos)}
 
@@ -453,6 +465,9 @@ export function renderAjustes(root, ctx) {
   // Lembra qual categoria está aberta (uma por vez)
   root.querySelectorAll("details.sec").forEach((d) => {
     d.addEventListener("toggle", () => {
+      // Evento atrasado de um desenho anterior (o elemento já saiu da página): ignora,
+      // senão ele fecharia a seção que acabou de abrir no desenho novo
+      if (!d.isConnected) return;
       if (d.open) {
         ctx.openSec = d.dataset.sec;
         root.querySelectorAll("details.sec").forEach((o) => { if (o !== d) o.open = false; });
@@ -663,13 +678,6 @@ export function renderAjustes(root, ctx) {
     ["semanais", "mensais"].forEach((src) => salvarParte(state, src, parte(state, src).map((r) => (r.categoria === id ? { ...r, categoria: "outras" } : r))));
     fimCat(); salvar(); toast("Categoria removida");
   }));
-  root.querySelectorAll("[data-add-cat]").forEach((b) => (b.onclick = () => {
-    const rows = [...parte(state, "mensais"), { id: novoId(), nome: "", valor: 0, dia: 1, freq: "mensal", categoria: b.dataset.addCat, grupo: "contas", diaConfirmar: true }];
-    salvarParte(state, "mensais", rows);
-    ctx.abrirConta = `mensais|${rows.length - 1}`;
-    organizando = null; fimCat(); salvar();
-  }));
-
   if (ctx.abrirConta) {
     const [src, i] = ctx.abrirConta.split("|");
     const f = root.querySelector(`form.conta-form[data-src="${src}"][data-i="${i}"]`);
@@ -744,7 +752,7 @@ export function renderAjustes(root, ctx) {
 
   // Editando um item: só ele fica aberto; Cancelar fecha sem salvar
   root.querySelectorAll("details.row-edit").forEach((d) => d.addEventListener("toggle", () => {
-    if (!d.open) return;
+    if (!d.open || !d.isConnected) return;
     root.querySelectorAll("details.row-edit[open]").forEach((o) => { if (o !== d) o.open = false; });
   }));
   root.querySelectorAll("[data-fechar-row]").forEach((b) => (b.onclick = () => {

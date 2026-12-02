@@ -83,4 +83,4 @@ export function recomendacoes(seed, state, avaliados, foco = null, hoje = new Da
   return out;
 }
 
-export const ROTULO_FONTE = { confirmado: "confirmado", projecao: "projeção", estimativa: "estimativa", pendente: "falta dado" };
+export const ROTULO_FONTE = { confirmado: "confirmado", projecao: "previsto", estimativa: "estimativa", pendente: "falta dado" };

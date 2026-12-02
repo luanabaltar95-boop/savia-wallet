@@ -1,9 +1,11 @@
 // =========================================================
-// NAVEGAÇÃO — barra inferior: Home | (atalho) | + | (atalho) | Hoje.
-// O "+" abre o menu: Minhas contas, os módulos ligados (na ordem
-// que escolhi) e Ajustes. Atalhos e ordem: Ajustes → Meu menu.
+// NAVEGAÇÃO — barra inferior: Home | Hoje | + | (atalho) | Mais.
+//   "+"   só ações de adicionar (registrar gasto, conta a pagar, banco, cartão)
+//   "Mais" o menu de páginas: Minhas contas, os módulos ligados (na ordem
+//          que escolhi) e Ajustes. Atalho e ordem: Ajustes → Meu menu.
 // =========================================================
-import { ordemMenu, ativo, atalhosDe } from "../core/modulos.js";
+import { ordemMenu, ativo, atalhosDe, blocoLiberado } from "../core/modulos.js";
+import { ICO } from "./icones.js";
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
 export const PRINCIPAIS = [
@@ -12,12 +14,12 @@ export const PRINCIPAIS = [
 ];
 
 export const MENU = [
-  { id: "contas", label: "Minhas contas", desc: "Bancos, gastos e números", icon: svg('<path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>') },
-  { id: "planejar", label: "Planejar", desc: "Pedidos para datas e ocasiões", icon: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>') },
-  { id: "extra", label: "Extra Money", desc: "Calculadoras do dinheiro extra", icon: svg('<path d="M5 16l1.5-5a2 2 0 0 1 2-1.5h7a2 2 0 0 1 2 1.5L19 16"/><rect x="4" y="16" width="16" height="3" rx="1.5"/>') },
-  { id: "dividas", label: "Dívidas", desc: "Cartões e outras dívidas", icon: svg('<path d="M4 18V9M10 18V5M16 18v-6M22 18H2"/>') },
-  { id: "dividir", label: "Dividir", desc: "Contas divididas e a receber", icon: svg('<circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M14 15c3 0 6 1.5 6 4"/>') },
-  { id: "ajustes", label: "Ajustes", desc: "Meus números", icon: svg('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') },
+  { id: "contas", label: "Minhas contas", desc: "Bancos, gastos e contas a pagar", icon: svg('<path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>') },
+  { id: "planejar", label: "Planejar uma compra", desc: "Quanto custa e como muda a semana", icon: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>') },
+  { id: "extra", label: "Dinheiro extra", desc: "Quanto entrou a mais na semana", icon: svg('<path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/>') },
+  { id: "dividas", label: "Dívidas", desc: "Quanto falta e por onde começar", icon: svg('<path d="M4 18V9M10 18V5M16 18v-6M22 18H2"/>') },
+  { id: "dividir", label: "Dividir", desc: "Quem paga e quem recebe", icon: svg('<circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M14 15c3 0 6 1.5 6 4"/>') },
+  { id: "ajustes", label: "Ajustes", desc: "Pagamento, objetivos e conta", icon: svg('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') },
 ];
 
 export const PAGINAS = [...PRINCIPAIS, ...MENU].map((p) => p.id);
@@ -29,25 +31,39 @@ export function menuDe(state) {
   return [porId("contas"), ...mods, porId("ajustes")];
 }
 
-const PLUS = svg('<path d="M12 5v14M5 12h14"/>');
+// Ações do "+" (cartão só com o módulo de dívidas ligado)
+export function acoesDe(state) {
+  return [
+    { id: "gasto", label: "Registrar gasto", desc: "Uma despesa que aconteceu", icon: ICO.gasto },
+    { id: "pagar", label: "Adicionar conta a pagar", desc: "Futura ou que se repete", icon: ICO.pagar },
+    { id: "banco", label: "Adicionar banco", desc: "Uma conta bancária", icon: ICO.banco },
+    ...(blocoLiberado(state, "cartoes") ? [{ id: "cartao", label: "Adicionar cartão", desc: "Cartão de crédito", icon: ICO.cartao }] : []),
+  ];
+}
 
 export function renderNav(nav, page, aberto, state) {
   if (page.startsWith("extra-")) page = "extra";
   const menu = menuDe(state);
-  const atalhos = atalhosDe(state).map((id) => porId(id)).filter(Boolean);
-  const noMenu = menu.some((m) => m.id === page) && !atalhos.some((a) => a.id === page);
+  const atalho = atalhosDe(state).map((id) => porId(id)).filter(Boolean)[0];
+  const noMais = menu.some((m) => m.id === page) && (!atalho || atalho.id !== page);
   const tab = (t) => `<li><a href="#${t.id}" ${t.id === page ? 'aria-current="page"' : ""}>${t.icon}<span>${t.label}</span></a></li>`;
-  nav.innerHTML = `
-    ${aberto ? `<div class="menu-backdrop" data-close></div>
-      <div class="menu-sheet" id="menu-sheet" role="menu">
+  const folha = aberto === "mais"
+    ? `<div class="menu-sheet" id="menu-mais" role="menu" aria-label="Páginas">
         ${menu.map((m) => `<a role="menuitem" href="#${m.id}" class="menu-item ${m.id === page ? "on" : ""}">
           <span class="menu-icon">${m.icon}</span><span><b>${m.label}</b><small>${m.desc}</small></span></a>`).join("")}
-      </div>` : ""}
+      </div>`
+    : aberto === "acoes"
+    ? `<div class="menu-sheet acoes" id="menu-acoes" role="menu" aria-label="Adicionar">
+        ${acoesDe(state).map((a) => `<button type="button" role="menuitem" class="menu-item" data-acao="${a.id}">
+          <span class="menu-icon add">${a.icon}</span><span><b>${a.label}</b><small>${a.desc}</small></span></button>`).join("")}
+      </div>` : "";
+  nav.innerHTML = `
+    ${aberto ? `<div class="menu-backdrop" data-close></div>${folha}` : ""}
     <ul>
       ${tab(PRINCIPAIS[0])}
-      ${atalhos[0] ? tab(atalhos[0]) : ""}
-      <li><button class="plus ${aberto ? "open" : ""} ${noMenu ? "on" : ""}" id="plus" aria-expanded="${!!aberto}" aria-controls="menu-sheet" aria-label="Mais páginas">${PLUS}</button></li>
-      ${atalhos[1] ? tab(atalhos[1]) : ""}
       ${tab(PRINCIPAIS[1])}
+      <li><button class="plus ${aberto === "acoes" ? "open" : ""}" id="plus" aria-expanded="${aberto === "acoes"}" aria-controls="menu-acoes" aria-label="Adicionar">${ICO.mais}</button></li>
+      ${atalho ? tab(atalho) : ""}
+      <li><button class="tab-mais ${noMais ? "on" : ""}" id="mais" aria-expanded="${aberto === "mais"}" aria-controls="menu-mais" ${noMais ? 'aria-current="page"' : ""}>${ICO.menu}<span>Mais</span></button></li>
     </ul>`;
 }

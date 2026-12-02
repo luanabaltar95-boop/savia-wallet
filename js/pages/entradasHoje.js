@@ -7,7 +7,7 @@
 import { entradasDaSemana, confirmar, desconfirmar, mudarValor, voltarPadrao, avulsas, addAvulsa, editAvulsa, rmAvulsa } from "../core/entradas.js";
 import { contasCorrentes } from "../core/contasCorrentes.js";
 import { fromISO, toISO, DIAS_SEMANA } from "../core/calendar.js";
-import { money, shortDate } from "../core/format.js";
+import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, esc, toast } from "../components/ui.js";
 import { ICONE } from "../components/icones.js";
 
@@ -77,7 +77,7 @@ export function entradasSheet(ctx, iso) {
   if (ctx.entEdit) {
     const e = entradasDaSemana(ctx.seed, state, iso).find((x) => x.id === ctx.entEdit);
     if (e) return casca(e.nome, `<form class="sheet-form" data-ent-form="${esc(e.id)}" novalidate>
-        ${field({ id: `ev-${e.id}`, label: e.pendente ? "Quanto caiu" : "Valor desta semana", value: e.valor, prefix: "$" })}
+        ${field({ id: `ev-${e.id}`, label: e.pendente ? "Quanto caiu" : "Valor desta semana", value: e.valor, prefix: simbolo() })}
         <div class="inline-btns"><button class="btn primary" type="submit">${e.tipo === "variavel" ? "Confirmar" : "Salvar"}</button><button class="btn" type="button" data-sheet-fechar>Cancelar</button></div>
       </form>`);
   }
@@ -86,7 +86,7 @@ export function entradasSheet(ctx, iso) {
     return casca(a.id ? "Editar entrada" : "Outra entrada", `<form class="sheet-form" id="av-form" data-id="${esc(a.id || "")}" novalidate>
         <div class="fields stack">
           ${field({ id: "av-nome", name: "nome", label: "O que entrou", type: "text", value: a.nome || "", placeholder: "Ex.: hora extra, presente, reembolso" })}
-          ${field({ id: "av-valor", name: "valor", label: "Valor", prefix: "$", value: a.valor ?? "", placeholder: "0,00" })}
+          ${field({ id: "av-valor", name: "valor", label: "Valor", prefix: simbolo(), value: a.valor ?? "", placeholder: "0,00" })}
           ${select({ id: "av-conta", label: "Caiu na conta", options: contas.map((b) => ({ id: b.id, label: b.banco })), value: a.conta || contas[0].id })}
           ${field({ id: "av-data", name: "data", label: "Quando", type: "date", value: a.data || toISO(new Date()) })}
         </div>

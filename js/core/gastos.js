@@ -23,11 +23,12 @@ export const somaGastos = (l) => l.reduce((a, g) => a + n(g.valor), 0);
 
 // Semana do pagamento a que o gasto pertence (mesma regra dos turnos)
 export function gastosDaSemana(state, iso) {
-  return (state.gastos || []).filter((g) => semanaDoTurno(g.data) === iso).sort((a, b) => b.data.localeCompare(a.data));
+  // Registro sem data (ex.: gravado por outra versão) não entra no período, mas fica guardado
+  return (state.gastos || []).filter((g) => g && g.data && semanaDoTurno(g.data) === iso).sort((a, b) => b.data.localeCompare(a.data));
 }
 export function gastosDoMes(state, ano, mes) {
   const p = `${ano}-${String(mes + 1).padStart(2, "0")}`;
-  return (state.gastos || []).filter((g) => g.data.startsWith(p));
+  return (state.gastos || []).filter((g) => g && typeof g.data === "string" && g.data.startsWith(p));
 }
 export function porCategoria(lista) {
   const m = {};

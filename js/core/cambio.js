@@ -91,4 +91,16 @@ export async function atualizarMercado(ctx) {
   buscando = false;
 }
 
-export const fmtMoeda = (valor, moeda) => `${simboloDe(moeda)}${Number(valor || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}`;
+// Carteira com mais de uma moeda: o símbolo sozinho pode confundir ("$" é USD e ARS),
+// então os valores mostram o código (USD 12, BRL 50, ARS 900). Com uma moeda só, o símbolo.
+let CODIGOS = false;
+export const usaCodigos = () => CODIGOS;
+export function multimoeda(state) {
+  const b = moedaBase(state);
+  return moedasUsadas(state).length > 0 || (state.bancos || []).some((x) => x.moeda && x.moeda !== b);
+}
+export function prepararSimbolos(state) {
+  CODIGOS = multimoeda(state);
+  return CODIGOS ? `${moedaBase(state)} ` : simboloDe(moedaBase(state));
+}
+export const fmtMoeda = (valor, moeda) => `${CODIGOS ? `${moeda} ` : simboloDe(moeda)}${Number(valor || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}`;

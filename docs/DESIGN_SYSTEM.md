@@ -6,19 +6,28 @@ Tokens em `styles/tokens.css`. Mobile primeiro.
 |---|---|
 | Fundo | `#F3F0E8` |
 | Cards | `#FCFAF5` |
-| Verde principal | `#388565` (ações, confirmado) |
+| Verde principal | `#388565` (a ação principal de cada contexto) |
 | Texto | `#292720` |
 | Terracota | `#B5654A` (saídas, atraso, falta dado) |
-| Lilás | `#7467B3` (projeção, etapa da vez) |
+| Lilás | `#7467B3` (jornada, previsão) |
+| Âmbar suave | `#B97624` / `#F8E9D2` (pendências: atrasadas, falta dado) |
 | Margens | 16 · padding de card 16 · espaço entre cards 12 · relacionados 4–8 |
 | Raio | cards 20, campos/linhas 12–16, pílulas cheias |
 | Números | `font-variant-numeric: tabular-nums` (`.num`) |
 
 ## Padrões
-- Botão principal verde "+ Adicionar …"; ações secundárias em texto verde com ícone (`.txt-acao`).
-- Linhas compactas (ícone · nome · detalhe · valor · ⋯) com divisores sutis.
+- **Navegação:** Home · Hoje · **+** · (atalho) · **Mais**. O "+" só inicia ações de adicionar (Registrar gasto, Adicionar conta a pagar, Adicionar banco, Adicionar cartão); "Mais" abre as páginas.
+- **Nomes explícitos:** "Adicionar banco" (conta bancária), "Registrar gasto" (despesa que aconteceu), "Adicionar conta a pagar" (futura ou recorrente). Nunca dois "+ Adicionar" com destinos diferentes na mesma tela.
+- **Cadastros em folha** (`pages/cadastros.js`, `.folha`): poucos campos primeiro, o resto em "Mais detalhes"; opções visuais (`escolhas()`) quando há poucas; Cancelar e Salvar fixos no rodapé; erro perto do campo (`.erro-campo`, `aria-invalid`); mensagem curta ao salvar. Cancelar, ✕, fundo ou Esc não mexem em nenhum registro. Abrir de qualquer tela: `data-cadastro="gasto|pagar|banco|cartao"` (+ `data-cat`).
+- **Uma ação principal por contexto** (botão verde cheio, `.btn.primary.block`); secundárias em botão claro.
+- Ações secundárias em texto verde com ícone (`.txt-acao`).
+- Linhas compactas (`.linha-item`: ícone · nome · detalhe · valor · ›) com divisores sutis.
+- Filtros com ícone e rótulo (`.filtro`, `aria-pressed`).
 - Opções em **bottom sheet** (`.sheet`, `.sheet-acoes`), toque ≥ 44px.
-- Etiqueta de origem do número: `.fonte.confirmado|projecao|estimativa|pendente`.
+- Etiqueta de origem só quando muda a leitura do valor (`fonteTag`): **previsto**, estimativa, falta dado. Valor realizado/conferido não leva selo. Previsão no texto: `.previsto` ("≈ previsão …").
+- Moeda: com uma moeda só, o símbolo; com mais de uma, o código (USD, BRL, ARS) — `prepararSimbolos()`.
+- Cor nunca é a única pista: pendência leva "!" e texto (`.pend`), opção escolhida leva ✓.
 - Etapas: `.cam-lista` / `.cam-etapa.ok|atual` com número em círculo.
 - Textos curtos, em primeira pessoa ("Guardo por semana", "Meu pagamento").
-- Cenário da jornada (`scene.js`): paisagem que clareia com o progresso; o cachorro anda até a etapa atual. Vale para qualquer objetivo.
+- Cenário da jornada (`scene.js`): paisagem que clareia com o progresso (começo nublado, sem tempestade); o **gatinho** anda até a etapa atual pela fração real e pula numa conquista de organização (`scene(p, { feliz })`, só animação). Vale para qualquer objetivo.
+- Home: objetivo principal (★) → próximo passo (uma ação que abre o lugar certo) → jornada compacta com o próximo marco e "Ver caminho completo" → outros objetivos.

@@ -5,6 +5,7 @@
 //     inicio, ate, valorInicial, alvo, conta, semanal,
 //     status: "ativo" | "pausado" | "arquivado",
 //     etapas: [{ id, nome, feito }]  (personalizado sem valor)
+//     vinculos: [id…] | null  (dívidas: cartões/dívidas que contam; null = todos)
 //     historico: { [semana ISO]: { p, prev } }
 //   }]
 // Migração: carteiras antigas (config.objetivo + colchaoSemanal + dívidas)
@@ -40,7 +41,8 @@ export function normalizar(g) {
   return { id: g.id || novoIdObjetivo(), dono: g.dono || "", tipo: tipo(g.tipo).id, nome: g.nome || "", descricao: g.descricao || "",
     prioridade: n(g.prioridade) || 99, principal: !!g.principal, inicio: g.inicio || "", ate: g.ate || "",
     valorInicial: g.valorInicial == null ? null : n(g.valorInicial), alvo: n(g.alvo), conta: g.conta || "", semanal: n(g.semanal),
-    status: g.status || "ativo", etapas: Array.isArray(g.etapas) ? g.etapas : [], historico: g.historico || {}, ...(g.migrado ? { migrado: true } : {}) };
+    status: g.status || "ativo", etapas: Array.isArray(g.etapas) ? g.etapas : [], historico: g.historico || {},
+    ...(Array.isArray(g.vinculos) ? { vinculos: g.vinculos } : {}), ...(g.migrado ? { migrado: true } : {}) };
 }
 
 // Todos (inclui pausados e arquivados), por prioridade

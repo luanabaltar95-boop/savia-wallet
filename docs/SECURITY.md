@@ -90,6 +90,13 @@ Sem mexer em dados; pode rodar mais de uma vez.
   - o IP vem de `CF-Connecting-IP`, porque o `X-Forwarded-For` pode ser inventado pelo cliente;
   - o destino do e-mail de recuperação só é aceito se estiver em `SAVIA_ORIGENS`, além da lista de Redirect URLs do Auth.
 
+## Sincronização com versão (Evolução 002, fase S — migração 0012)
+- `wallet_salvar_carteira` é **security invoker** com `search_path` vazio: grava só com as permissões e a RLS de quem chama. Anônimo não executa; uma conta não grava a carteira de outra (testado em `tests/rls/20_sincronizacao.sql`).
+- Só aceita objeto JSON (outro tipo → erro 22023). O gatilho de versão não pode ser chamado direto.
+- Em conflito, devolve só a carteira de quem chamou.
+- Ao sair com tudo enviado, a cópia financeira da conta é apagada do aparelho (P10). Com pendência, fica guardada e o login avisa; ela só é lida pela mesma conta.
+- Rollback: `supabase/rollback/0012_reverter.sql` (remove função, gatilho e coluna; os dados ficam).
+
 ## Outras verificações
 - Chaves no frontend: só a **publishable/anon** (pública por definição). Nenhuma `service_role`/`sb_secret`/JWT de serviço no repositório nem no histórico.
 - Dados pessoais versionados: nenhum (busca por nomes, bancos, valores e e-mails no código, docs, testes e histórico). Arquivos `*PRIVADO*` no `.gitignore`.

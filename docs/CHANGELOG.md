@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-01 — Redesign mobile (branch `redesign-mobile`, só preview em demonstração)
+- **Contas e cadastros:** "+" só com ações (Registrar gasto, Adicionar conta a pagar, Adicionar banco, Adicionar cartão); "Mais" abre as páginas. Minhas contas em Bancos, Gastos e Contas a pagar. Banco com ícone, nome e saldo; conferir saldo, editar e copiar dados no detalhe; transferir e importar extrato na área de Bancos. Cadastro do banco com Banco e Tipo primeiro, conta/routing/taxa em "Mais detalhes" (routing com dígito verificador). Conta a pagar começa por nome, valor e vencimento; moeda trocável; "Repete?" revela a frequência; categoria pré-selecionada ao entrar por ela.
+- **Corrigido:** em Ajustes, "Adicionar em <categoria>" não mostrava o formulário. Causa: a tela é desenhada duas vezes seguidas e o evento atrasado do primeiro desenho fechava a seção aberta no segundo.
+- **Home:** objetivo principal (★) → próximo passo com ação direta → jornada compacta (gatinho maior, próximo marco, "Ver caminho completo") → outros objetivos. "Apagar os incêndios" virou "Colocar as contas em dia"; cenário mais suave; selos só para previsto, estimativa e falta dado.
+- **Atrasos:** a Home contava só as contas cadastradas em atraso; a Hoje, também as que passaram de um pagamento anterior sem pagar (por isso 6 × 7). Agora as duas usam `core/atrasos.js` no mesmo período.
+- **Hoje:** Atrasadas, Vencem nesta semana, Dinheiro que entra; o que vai para a próxima semana aparece antes de "Fechar semana".
+- **Objetivos e Dívidas:** primeiro uso com "Colocar minhas contas em dia", "Quitar minhas dívidas" e "Guardar dinheiro". "Quitar minhas dívidas" oferece os cartões e dívidas já cadastrados (`vinculos`). Organizar dá feedback do gatinho sem mexer no progresso. Dívidas mostra "Quanto falta pagar" e "Por onde começar"; quitação como previsão.
+- **Demais telas:** Dividir com "Você precisa pagar" e "Você tem a receber"; "Dinheiro extra" com o total primeiro; "Planejar uma compra" com "Quanto custa" e "Como muda sua semana"; Ajustes sem numeração, com ícones e atalhos. Carteira com mais de uma moeda mostra o código (USD, BRL, ARS); nenhum "$" fixo nos campos.
+- **Segurança e dados:** a folha de cadastro some ao sair da conta (antes ficava sobre o login com o rascunho da conta anterior). Sincronização: um erro ao desenhar a tela não interrompe mais a gravação; novas tentativas em 3 s, 10 s e depois a cada 30 s.
+- Testes: `tests/ui/redesign.test.py` (29); e2e atualizados para a folha nova; regressão completa verde.
+
+## 2026-12-01 — Evolução 002, fase S: sincronização robusta (branch `evolucao-002`, não publicada)
+- **P4 (duas abas ou aparelhos):** cada gravação leva a versão que o aparelho conhecia. Se o banco mudou, o app junta as alterações (listas por id, campos por campo) em vez de sobrescrever, e avisa "Juntei alterações feitas em outro aparelho". Migração `0012_sincronizacao.sql` (coluna `versao`, gatilho e RPC `wallet_salvar_carteira`), com rollback e verificações antes/depois.
+- **P5 (sem internet):** envia sozinho ao voltar a internet, ao voltar para a aba e a cada 30 s em erro. A aba parada busca a versão nova quando volta a ficar visível.
+- **P10 (sair):** com tudo enviado, a cópia da conta é apagada do aparelho. Com pendência, fica guardada, o login avisa e ela é enviada no próximo login.
+- Compatível com a versão publicada (que grava direto: o gatilho sobe a versão e o app novo junta) e com banco sem a 0012 (grava como antes).
+- Testes: RLS 43 (11 novos), `mesclar.test.mjs` 12, `sincronizacao.test.py` 17; `fundacao` (38) passa a rodar com a 0012 e verifica o conflito entre aparelhos e a volta sozinha; `dados_locais` (28) atualizado para a limpeza ao sair. Regressão completa verde.
+- Plano de aplicação da 0012: `docs/RELEASE_002.md`. Nada aplicado em produção.
+
+## 2026-12-01 — Proposta da Evolução 002 (só documentação)
+- `ROADMAP.md`: pagamentos que pensam no risco. Cobre: valor inteiro como padrão (cartões aceitam parcial); débito automático; reserva antes do vencimento; motor de risco; ranking da pessoa; mover no plano; valor variável do mês; atraso com valor devido; cartões com moeda própria e com limite garantido por depósito. Nada implementado.
+
+## 2026-11-29 — Produção: Release 001 publicada (etapa G)
+- PR #2 (`evolucao-001` → `main`) mergeado no `fcae0a9`, com a autorização da proprietária. Deploy de produção concluído na Vercel.
+- No ar: login pela função `entrar` (login legado mantido até a 0011), links de e-mail (convite, confirmação, recuperação, troca de e-mail), Goal Engine, cópia local pelo id da conta e proteção na troca de conta.
+- Sem migração neste deploy; a 0011 não foi aplicada e os modelos de e-mail continuam os padrão. Release **não encerrada**: faltam os testes pós-merge (etapa H).
+
 ## 2026-11-28 — Produção: etapa F concluída
 - Edge Function `entrar` atualizada com o código do commit `c252bf0` (IP pelo `CF-Connecting-IP`; destino só nas origens da Savia) e testada no Supabase hospedado: 14/14, zero alertas. Logs conferidos pela proprietária.
 - Preparação da etapa G registrada no `RELEASE_001.md`: PR #2 sem conflitos, regressão final, rollback compatível e checklist GO/NO-GO. O app novo ainda não foi publicado.

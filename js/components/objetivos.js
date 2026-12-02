@@ -5,7 +5,7 @@ import { TIPOS, tipo } from "../goals/tipos.js";
 import { ROTULO_FONTE } from "../goals/recomendacoes.js";
 import { poupanca } from "../core/destino.js";
 import { fromISO } from "../core/calendar.js";
-import { shortDate, monthYear } from "../core/format.js";
+import { shortDate, monthYear, simbolo } from "../core/format.js";
 import { field, select, esc } from "./ui.js";
 
 const n = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
@@ -35,10 +35,10 @@ export function camposObjetivo(state, g, p = "ob") {
   if (t.dinheiro) {
     const alvoLabel = g.tipo === "patrimonio" ? "Patrimônio que quero ter" : g.tipo === "reserva" ? "Valor da reserva (opcional)" : g.tipo === "personalizado" ? "Valor (opcional)" : "Quanto quero juntar";
     const alvoNota = g.tipo === "reserva" ? "Sem valor, uso 3 meses das minhas contas" : g.tipo === "personalizado" ? "Sem valor, sigo por etapas" : "";
-    out.push(field({ id: `${p}-alvo`, label: alvoLabel, value: g.alvo || "", prefix: "$", placeholder: "0,00", note: alvoNota }));
+    out.push(field({ id: `${p}-alvo`, label: alvoLabel, value: g.alvo || "", prefix: simbolo(), placeholder: "0,00", note: alvoNota }));
     out.push(field({ id: `${p}-ate`, label: "Até quando (opcional)", type: "date", value: g.ate || "" }));
     if (g.tipo !== "patrimonio") {
-      out.push(field({ id: `${p}-semanal`, label: "Guardo por semana", value: g.semanal || "", prefix: "$", placeholder: "0,00", note: "Entra no meu plano como “Guardar”" }));
+      out.push(field({ id: `${p}-semanal`, label: "Guardo por semana", value: g.semanal || "", prefix: simbolo(), placeholder: "0,00", note: "Entra no meu plano como “Guardar”" }));
       out.push(select({ id: `${p}-conta`, label: "Guardo na conta", options: contas, value: g.conta || poupanca(state).id }));
     }
   }
@@ -55,6 +55,12 @@ export function lerCamposObjetivo(root, g, p = "ob") {
   if (q("ate")) v.ate = q("ate").value;
   if (q("semanal")) v.semanal = n(q("semanal").value);
   if (q("conta")) v.conta = q("conta").value;
+  // Dívidas vinculadas: todas marcadas = sem filtro (entra o que for cadastrado depois)
+  const vinc = [...root.querySelectorAll('input[name="vinc"]')];
+  if (vinc.length) {
+    const ids = vinc.filter((x) => x.checked).map((x) => x.value);
+    if (ids.length === vinc.length) delete v.vinculos; else v.vinculos = ids;
+  }
   if (q("etapas")) {
     const nomes = q("etapas").value.split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
     v.etapas = nomes.map((nome, i) => { const ant = (g.etapas || []).find((e) => e.nome === nome); return ant || { id: `e${i}${Date.now().toString(36)}`, nome, feito: false }; });
@@ -75,4 +81,6 @@ export function quandoTexto(iso) {
   return (d - new Date()) / 86400000 > 120 ? monthYear(d) : shortDate(d);
 }
 
-export const fonteTag = (f) => `<span class="origem ${f}">${ROTULO_FONTE[f] || f}</span>`;
+// Selo de origem só quando muda a leitura do valor (previsto, estimativa, falta dado).
+// Valor realizado/conferido não leva selo: é o padrão.
+export const fonteTag = (f) => (!f || f === "confirmado" || f === "informado" ? "" : `<span class="origem ${f}">${ROTULO_FONTE[f] || f}</span>`);

@@ -22,9 +22,12 @@ export const NECESSIDADES = {
     ok: (seed) => seed.mensais.length + seed.semanais.length > 0 },
   dividas: { label: "Cartões e dívidas", onde: { sec: "cartoes" },
     ok: (seed) => seed.cartoes.length + seed.outras.length + seed.parcelas.length + seed.pontuais.filter((p) => p.atrasado).length > 0,
-    pendencias: (seed) => {
-      const semJuros = seed.cartoes.filter((c) => n(c.saldo) > 0 && !n(c.apr)).length;
-      const semMinimo = seed.cartoes.filter((c) => n(c.saldo) > 0 && !n(c.minimo)).length;
+    // Pede só o que falta nos cartões que contam para este objetivo (vinculados ou todos)
+    pendencias: (seed, state, g) => {
+      const vinc = g && Array.isArray(g.vinculos) && g.vinculos.length ? new Set(g.vinculos) : null;
+      const cartoes = seed.cartoes.filter((c) => !vinc || vinc.has(c.id));
+      const semJuros = cartoes.filter((c) => n(c.saldo) > 0 && !n(c.apr)).length;
+      const semMinimo = cartoes.filter((c) => n(c.saldo) > 0 && !n(c.minimo)).length;
       return [
         semJuros ? { id: "apr", label: `Juros (APR) de ${semJuros} ${semJuros === 1 ? "cartão" : "cartões"}`, onde: { sec: "cartoes" } } : null,
         semMinimo ? { id: "minimo", label: `Pagamento mínimo de ${semMinimo} ${semMinimo === 1 ? "cartão" : "cartões"}`, onde: { sec: "cartoes" } } : null,

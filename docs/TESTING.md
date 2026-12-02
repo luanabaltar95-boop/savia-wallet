@@ -77,8 +77,21 @@ PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e
 ## 11. Integridade dos dados no aparelho e troca de conta
 ```
 node tests/legado.test.mjs   # cópia antiga: só com prova de dono (10)
-PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/dados_locais.test.py   # 28
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/dados_locais.test.py   # 28 (sair com tudo enviado apaga a cópia da conta)
 ```
+
+## 11b. Sincronização com versão (Evolução 002, fase S)
+```
+node tests/mesclar.test.mjs   # junção em três vias (12)
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/sincronizacao.test.py   # 17
+```
+Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da versão publicada durante uma pendência, sair com e sem pendência, e banco sem a 0012. `subir.sh` aceita `PULAR="0011"` para subir até a 0012 sem a 0011 (como a produção). `auth.test.py` e `sessoes.test.py` precisam da caixa falsa: `python3 tests/e2e/smtp.py &`.
+
+## 11c. Redesign mobile (modo demonstração)
+```
+python3 tests/ui/redesign.test.py   # 29: ações e cadastros, Home/Hoje e atrasos, objetivos e dívidas, demais telas, 320–1280 px
+```
+Sem pilha local: sobe um servidor estático na porta 8766 e usa os perfis fictícios (`?mock`). Os testes de ponta a ponta usam a folha nova (`#add-gasto`, `#cadastro`).
 
 ## 12. Função `entrar` em produção (você roda, do seu computador)
 `bash tests/producao/testar_entrar.sh`: credenciais digitadas localmente, nada no histórico. Use só a conta de teste. Detalhes em `RELEASE_001.md`, etapa F.

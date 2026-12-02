@@ -33,24 +33,7 @@ function notaMeio(seed, state, id) {
   return s != null ? `Saldo na conta: ${money(s, true)}` : "";
 }
 
-// Botão + formulário (fica no topo da página)
-export function gastoFormHtml(ctx) {
-  const { seed, state } = ctx;
-  if (!ctx.gastoAberto) return `<button class="btn primary add-btn" id="g-abrir">+ Adicionar</button>`;
-  const draft = ctx.gastoDraft || { data: toISO(new Date()), cat: "alimentacao", conta: bancosDe(state)[0].id };
-  return `<form class="card" id="gasto" novalidate>
-      <div class="card-head"><h2>Novo gasto</h2><button class="link" type="button" id="g-fechar">fechar</button></div>
-      <div class="fields stack">
-        ${field({ id: "g-valor", name: "valor", label: "Valor", value: draft.valor, prefix: "$", placeholder: "0,00" })}
-        ${field({ id: "g-desc", name: "desc", label: "O que foi", type: "text", value: draft.desc })}
-        ${select({ id: "g-conta", label: "Pago com", options: meiosDePagamento(seed, state), value: draft.conta, note: notaMeio(seed, state, draft.conta) })}
-        ${select({ id: "g-cat", label: "Categoria", options: CATEGORIAS, value: draft.cat })}
-        ${field({ id: "g-data", name: "data", label: "Data", type: "date", value: draft.data })}
-      </div>
-      <p class="preview" id="g-msg"></p>
-      <button class="btn primary" type="submit">Salvar gasto</button>
-    </form>`;
-}
+// O formulário de gasto agora é a folha "Registrar gasto" (pages/cadastros.js).
 
 // Lista do período + resumo do mês (fica embaixo das contas)
 export function gastosListaHtml(ctx) {
@@ -69,7 +52,7 @@ export function gastosListaHtml(ctx) {
     <span class="reg-dia">${diaCurto(g.data)}</span>
     <span class="reg-info">${g.desc ? `${esc(g.desc)}<small> · ${esc(nomeCat(g.cat))}</small>` : esc(nomeCat(g.cat))}<small> · ${esc(nomeMeio(seed, state, g.conta))}</small></span>
     <span class="reg-val">−${money(Number(g.valor), true)}</span>
-    <button class="link" data-delg="${esc(g.id)}">apagar</button></li>`).join("");
+    <button class="link" type="button" data-delg="${esc(g.id)}" aria-label="Apagar gasto ${esc(g.desc || nomeCat(g.cat))}">apagar</button></li>`).join("");
   const cats = porCategoria(mes).map((c) => `<li><span>${esc(c.label)}</span><span>${money(c.valor, true)}</span></li>`).join("");
 
   return `
@@ -88,36 +71,9 @@ export function gastosListaHtml(ctx) {
 
 export function bindGastos(root, ctx) {
   const { seed, state, persist } = ctx;
-  const abrir = root.querySelector("#g-abrir");
-  if (abrir) abrir.onclick = () => { ctx.gastoAberto = true; ctx.rerender(); root.querySelector("#g-valor")?.focus(); };
-
-  const form = root.querySelector("#gasto");
-  if (form) {
-    form.querySelector("#g-fechar").onclick = () => { ctx.gastoAberto = false; ctx.rerender(); };
-    const lerDraft = () => ({ ...Object.fromEntries(new FormData(form)), cat: form.querySelector("#g-cat").value, conta: form.querySelector("#g-conta").value });
-    form.addEventListener("input", () => { ctx.gastoDraft = lerDraft(); });
-    form.querySelector("#g-conta").addEventListener("change", (e) => {
-      ctx.gastoDraft = lerDraft();
-      e.target.closest(".field").querySelector(".note").textContent = notaMeio(seed, state, e.target.value);
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const d = Object.fromEntries(new FormData(form));
-      const cat = form.querySelector("#g-cat").value;
-      const meio = form.querySelector("#g-conta").value;
-      if (!d.data || !(Number(d.valor) > 0)) { root.querySelector("#g-msg").innerHTML = `<span class="status warn">Preencha o valor e a data.</span>`; return; }
-      const g = { id: "s" + Date.now().toString(36), data: d.data, valor: Number(d.valor), desc: d.desc || "", cat, conta: meio, ts: Date.now() };
-      state.gastos = [...(state.gastos || []), g];
-      if (ehCartao(seed, meio)) addMov(state, { id: `gs:${g.id}`, cartao: meio, tipo: "compra", valor: g.valor, data: g.data, desc: g.desc || nomeCat(cat) });
-      ctx.gastoDraft = { data: d.data, cat, conta: meio };
-      ctx.gastoAberto = false;
-      persist(); ctx.rerender();
-      toast("Salvo ✓");
-    });
-  }
-
   root.querySelectorAll("[data-delg]").forEach((b) => {
     b.onclick = () => {
+      if (!b.dataset.confirma) { b.dataset.confirma = "1"; b.textContent = "confirmar"; return; }
       state.gastos = state.gastos.filter((g) => g.id !== b.dataset.delg);
       removeMov(state, `gs:${b.dataset.delg}`);
       persist(); ctx.rerender();

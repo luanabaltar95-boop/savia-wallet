@@ -6,7 +6,7 @@
 // =========================================================
 import { saldoAtual, conferir } from "./saldo.js";
 
-export const TIPOS = [{ id: "checking", label: "Checking" }, { id: "savings", label: "Savings" }];
+export const TIPOS = [{ id: "checking", label: "Conta corrente" }, { id: "savings", label: "Poupança" }];
 export const final4 = (n) => String(n || "").slice(-4);
 export const mascara = (n) => (n ? `•••• ${final4(n)}` : "—");
 
@@ -14,3 +14,26 @@ export const mascara = (n) => (n ? `•••• ${final4(n)}` : "—");
 export const saldoBanco = (state, b) => saldoAtual(state, b);
 // Atualizar saldo = conferir com o banco (a diferença vira taxas e câmbio)
 export const salvarSaldo = (state, b, valor) => conferir(state, b, valor);
+
+// Cadastro do banco: só Banco é obrigatório; o resto é conferido quando preenchido.
+// Routing (EUA): 9 dígitos com o dígito verificador da ABA. Agência (Brasil): 4 dígitos (+ dígito opcional).
+export function routingValido(v) {
+  const d = String(v || "").replace(/\D/g, "");
+  if (d.length !== 9) return false;
+  const n = d.split("").map(Number);
+  return (3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8])) % 10 === 0;
+}
+export function conferirBanco(f) {
+  const e = {};
+  if (!String(f.banco || "").trim()) e.banco = "Escreva o nome do banco.";
+  const conta = String(f.conta || "").replace(/\s/g, "");
+  if (conta && !/^[0-9][0-9-]{2,18}[0-9Xx]?$/.test(conta)) e.conta = "Use só números (e hífen, se tiver dígito).";
+  const rt = String(f.routing || "").replace(/\s/g, "");
+  if (rt) {
+    const agencia = /^\d{4}(-?\d)?$/.test(rt);
+    if (!agencia && !routingValido(rt)) e.routing = /^\d{9}$/.test(rt) ? "Esse routing não confere. Confira os 9 dígitos." : "Routing tem 9 dígitos; agência, 4 (mais o dígito, se tiver).";
+  }
+  const tx = String(f.taxa ?? "").replace(",", ".").trim();
+  if (tx && !(Number(tx) >= 0)) e.taxa = "Use um valor igual ou maior que zero.";
+  return e;
+}

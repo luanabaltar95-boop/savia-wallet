@@ -76,7 +76,7 @@ Instituição ─┐
 Conta da pessoa (dono/workspace) ─┤
                                    ├── Cartão ──┬── Limite e utilização (calculada)
 Conexão/Conta externa (opcional) ──┘            ├── Faturas ── Transações
-                                                ├── Dívida (saldo, juros, mínimo) → Goal Engine "Sair das dívidas"
+                                                ├── Dívida (saldo, juros, mínimo) → Goal Engine "Quitar minhas dívidas"
                                                 ├── Programa de pontos (saldo em PONTOS, não em dinheiro)
                                                 ├── Benefícios de viagem / créditos anuais
                                                 └── Objetivos (reduzir utilização, quitar, viajar)

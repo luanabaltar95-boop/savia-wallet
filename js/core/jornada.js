@@ -3,6 +3,7 @@
 // Cada fase é cumprida por pagamentos marcados / saldos zerados.
 // O progresso (0→1) mistura fases cumpridas e dívida quitada.
 // =========================================================
+import { money } from "./format.js";
 import { toISO, fromISO, nextPayday } from "./calendar.js";
 import { serieAtaque, projetar, rendaDa, buildWeek, allocate, rendaEfetiva } from "./plan.js";
 import { pagamentoSeguinte } from "./calendar.js";
@@ -35,16 +36,15 @@ export function jornada(seed, state) {
   const protegidos = seed.pedidos || [];
   const protegidosOk = protegidos.every((p) => feito(state, p.id));
   const ultimaData = (l) => l.reduce((m, p) => (!m || p.vence > m ? p.vence : m), "");
-  const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
   // Fases geradas pelos dados de cada pessoa
   const fases = [
-    ...(atrasados.length ? [{ id: "atrasados", titulo: "Apagar os incêndios", desc: `Pagar ${plural(atrasados.length, "conta atrasada", "contas atrasadas")}`, ok: atrasadosOk, quando: quandoAtrasados }] : []),
+    ...(atrasados.length ? [{ id: "atrasados", titulo: "Colocar as contas em dia", desc: "Pagar as contas que já venceram", ok: atrasadosOk, quando: quandoAtrasados }] : []),
     ...(protegidos.length ? [{ id: "protegidos", titulo: "Reservas protegidas", desc: protegidos.map((p) => p.nome).join(", "), ok: protegidosOk, quando: fromISO(ultimaData(protegidos)) }] : []),
     { id: "emdia", titulo: "Tudo em dia", desc: "Nenhuma conta passando de um pagamento para outro", ok: atrasadosOk && protegidosOk && proj.emDia && proj.emDia <= from, quando: proj.emDia },
     ...seed.alvos.map((id) => {
       const c = seed.cartoes.find((x) => x.id === id);
-      return { id, titulo: `${c.nome} quitado`, desc: `Saldo agora: $${Math.round(c.saldo).toLocaleString("pt-BR")}`, ok: c.saldo <= 0, quando: sim.quitacao[id], cartao: true };
+      return { id, titulo: `${c.nome} quitado`, desc: `Saldo agora: ${money(c.saldo)}`, ok: c.saldo <= 0, quando: sim.quitacao[id], cartao: true };
     }),
     // Financiamentos e parcelamentos sem dívida ligada: quitados na última parcela
     ...(seed.parcelas || []).filter((p) => p.ate && p.naJornada !== false && !p.divida).map((p) => ({
@@ -52,7 +52,7 @@ export function jornada(seed, state) {
     })),
     // Outras dívidas: quitadas quando o saldo zera (previsão = "ate", se tiver)
     ...[...seed.outras].sort((x, y) => (x.ate || "9999").localeCompare(y.ate || "9999")).map((o) => ({
-      id: o.id, titulo: o.fase || `${o.nome} quitado`, desc: o.nota || `Saldo agora: $${Math.round(o.saldo).toLocaleString("pt-BR")}`,
+      id: o.id, titulo: o.fase || `${o.nome} quitado`, desc: o.nota || `Saldo agora: ${money(o.saldo)}`,
       ok: o.saldo <= 0 || (o.ate && hojeISO > o.ate), quando: o.ate ? fromISO(o.ate) : null,
     })),
   ];

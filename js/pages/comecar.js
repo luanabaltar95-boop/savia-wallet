@@ -6,6 +6,7 @@
 //            e nada que já está na carteira é perguntado de novo.
 // O resto (contas, cartões…) é cadastrado aos poucos em Ajustes.
 // =========================================================
+import { simbolo } from "../core/format.js";
 import { MARCA } from "../config/marca.js";
 import { MODULOS } from "../core/modulos.js";
 import { MOEDAS } from "../core/cambio.js";
@@ -90,7 +91,7 @@ function passoDados(root, ctx, d) {
         <div class="fields stack">
           ${select({ id: "cm-freq", label: "Recebo", options: FREQ, value: d.freq })}
           ${d.freq === "mensal" ? field({ id: "cm-diames", label: "Dia do mês", value: d.diaMes }) : select({ id: "cm-dia", label: "Dia", options: DIAS, value: d.dia })}
-          ${field({ id: "cm-salario", label: "Salário fixo (se tiver)", value: d.salario, prefix: "$", placeholder: "0,00" })}
+          ${field({ id: "cm-salario", label: "Salário fixo (se tiver)", value: d.salario, prefix: simbolo(), placeholder: "0,00" })}
           ${field({ id: "cm-banco", label: "Meu banco principal", type: "text", value: d.banco, placeholder: "Ex.: Nubank, Itaú" })}
           ${select({ id: "cm-moeda", label: d.tipos.includes("moedas") ? "Moeda principal" : "Minha moeda", note: d.tipos.includes("moedas") ? "As outras moedas cadastro no Câmbio" : "", options: MOEDAS, value: d.moeda })}
         </div></section>` : ""}
@@ -99,7 +100,7 @@ function passoDados(root, ctx, d) {
         <div class="card-head"><h2>${tipo(t).icone} ${esc(tipo(t).label)}</h2></div>
         <div class="fields stack">${camposObjetivo({ ...state, bancos: state.bancos || [] }, normalizar({ tipo: t, ...(d.objetivos[t] || {}) }), `ob-${t}`)}</div>
       </section>`).join("")}
-      ${tipos.includes("dividas") ? `<section class="card"><div class="card-head"><h2>⛰️ Sair das dívidas</h2></div>
+      ${tipos.includes("dividas") ? `<section class="card"><div class="card-head"><h2>⛰️ Quitar minhas dívidas</h2></div>
         <p class="hint">${seed.cartoes.length + seed.outras.length ? "Vou usar os cartões e dívidas que já estão aqui." : "Cartões, empréstimos e atrasados eu cadastro em Ajustes, no meu ritmo. As etapas aparecem conforme eu cadastro."}</p></section>` : ""}
       ${falta("contas") ? `<p class="hint onb-nota">Minhas contas (aluguel, internet…) cadastro depois em Ajustes → Minhas contas.</p>` : ""}
       ${tipos.includes("familia") ? `<p class="hint onb-nota">Para dividir contas com alguém, uso o Dividir e as Conexões.</p>` : ""}

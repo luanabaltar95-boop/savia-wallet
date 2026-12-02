@@ -6,7 +6,7 @@
 import { syncNote } from "../core/sync.js";
 import { liquido, porHora, turnosDaSemana, turnosDoMes, resumo, FONTES, gasDaSemana, gasDoMes, custoGas, totalGas, semanaDoTurno } from "../core/lyft.js";
 import { toISO, fromISO, addDays, nextPayday, pagamentoAnterior } from "../core/calendar.js";
-import { money, dayLabel, shortDate } from "../core/format.js";
+import { money, dayLabel, shortDate, simbolo } from "../core/format.js";
 import { card, field, segmented, stats, esc, chip } from "../components/ui.js";
 import { weekNav, bindWeekNav } from "../components/weekNav.js";
 
@@ -95,7 +95,7 @@ export function renderLyft(root, ctx, fonte = { id: "lyft", nome: "Lyft" }) {
   ].sort((a, b) => b.data.localeCompare(a.data)).map((r) => r.html).join("");
 
   root.innerHTML = `
-    <a class="back" href="#extra">‹ Extra Money</a>
+    <a class="back" href="#extra">‹ Dinheiro extra</a>
     ${weekNav(ctx.payday, esc(fonte.nome), `turnos ${shortDate(pagamentoAnterior(ctx.payday))} – ${shortDate(addDays(ctx.payday, -1))}`)}
 
     ${ctx.lyftUndo ? `<div class="banner calm">Registro apagado. <button class="link" id="undo">Desfazer</button></div>` : ""}
@@ -118,10 +118,10 @@ export function renderLyft(root, ctx, fonte = { id: "lyft", nome: "Lyft" }) {
         <div class="fields">
           ${field({ id: "data", label: "Data", type: "date", value: draft.data })}
           ${field({ id: "horas", label: "Horas", value: draft.horas, suffix: "h" })}
-          ${field({ id: "ganho", label: "Ganho no app", value: draft.ganho, prefix: "$", placeholder: "0,00" })}
+          ${field({ id: "ganho", label: "Ganho no app", value: draft.ganho, prefix: simbolo(), placeholder: "0,00" })}
           ${field({ id: "milhas", label: "Milhas", value: draft.milhas, suffix: "mi" })}
-          ${field({ id: "pedagioPago", label: "Pedágio pago", value: draft.pedagioPago, prefix: "$", placeholder: "0,00" })}
-          ${field({ id: "pedagioReemb", label: "Pedágio devolvido", value: draft.pedagioReemb, prefix: "$", placeholder: "0,00" })}
+          ${field({ id: "pedagioPago", label: "Pedágio pago", value: draft.pedagioPago, prefix: simbolo(), placeholder: "0,00" })}
+          ${field({ id: "pedagioReemb", label: "Pedágio devolvido", value: draft.pedagioReemb, prefix: simbolo(), placeholder: "0,00" })}
         </div>
       </div>
       <div class="preview-box" id="previa">${previa(draft)}</div>
@@ -132,7 +132,7 @@ export function renderLyft(root, ctx, fonte = { id: "lyft", nome: "Lyft" }) {
       <div class="card-head"><h2>Abasteci</h2></div>
       <div class="fields">
         ${field({ id: "g-data", name: "data", label: "Data", type: "date", value: gdraft.data })}
-        ${field({ id: "g-valor", name: "valor", label: "Valor", value: gdraft.valor, prefix: "$", placeholder: "0,00" })}
+        ${field({ id: "g-valor", name: "valor", label: "Valor", value: gdraft.valor, prefix: simbolo(), placeholder: "0,00" })}
       </div>
       ${segmented({ name: "fonte", label: "Pago com", options: FONTES_GAS, value: gdraft.fonte })}
       <p class="preview" id="g-msg"></p>

@@ -7,9 +7,9 @@ import { syncNote } from "../core/sync.js";
 import { MODELOS, liquidoFonte, simplesLiquido, simplesDaSemana, simplesDoMes } from "../core/extra.js";
 import { parte, salvarParte } from "../core/config.js";
 import { toISO, fromISO, addDays, nextPayday, pagamentoAnterior } from "../core/calendar.js";
-import { money, shortDate } from "../core/format.js";
+import { money, shortDate, simbolo } from "../core/format.js";
 import { card, field, segmented, stats, esc, chip } from "../components/ui.js";
-import { weekNav, bindWeekNav } from "../components/weekNav.js";
+import { weekNav, periodoNav, bindWeekNav } from "../components/weekNav.js";
 import { renderLyft } from "./lyft.js";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -33,9 +33,14 @@ function renderCentral(root, ctx) {
     </a>`).join("");
 
   root.innerHTML = `
-    ${weekNav(ctx.payday, "Extra Money")}
+    <header class="page-head"><p class="eyebrow">Dinheiro extra</p><h1>Quanto entrou a mais</h1></header>
+    ${periodoNav(ctx.payday)}
 
-    ${card({ title: "Dinheiro extra da semana", body: `<div class="big">${money(total)}</div>` })}
+    <section class="card objetivo-card" aria-labelledby="ex-total">
+      <p class="eyebrow" id="ex-total">Total desta semana</p>
+      <div class="big num">${money(total, true)}</div>
+      <p class="hint">Já descontados os custos que as calculadoras registram. Entra no plano da semana.</p>
+    </section>
 
     ${card({ title: "Minhas calculadoras", body: fontes.length ? `<div class="fontes">${lista}</div>` : `<p class="hint">Nenhuma calculadora ainda.</p>` })}
 
@@ -46,7 +51,7 @@ function renderCentral(root, ctx) {
           ${MODELOS.map((m, i) => `<label class="modelo"><input type="radio" name="modelo" value="${m.id}" ${i === 0 ? "checked" : ""}><span><b>${m.label}</b><small>${m.desc}</small></span></label>`).join("")}
         </fieldset>
         <div class="inline-btns"><button class="btn primary" type="submit">Criar</button><button class="btn" type="button" id="nf-cancel">Cancelar</button></div>
-      </form>` : `<button class="btn primary add-btn" id="nf-open">+ Adicionar</button>`}
+      </form>` : `<button class="btn block add-btn" type="button" id="nf-open">+ Adicionar calculadora</button>`}
 
     ${syncNote(ctx)}
   `;
@@ -90,7 +95,7 @@ function renderSimples(root, ctx, fonte) {
     <button class="link" data-dels="${esc(e.id)}">apagar</button></li>`).join("");
 
   root.innerHTML = `
-    <a class="back" href="#extra">‹ Extra Money</a>
+    <a class="back" href="#extra">‹ Dinheiro extra</a>
     ${weekNav(ctx.payday, esc(fonte.nome), `entradas ${shortDate(pagamentoAnterior(ctx.payday))} – ${shortDate(addDays(ctx.payday, -1))}`)}
 
     ${card({
@@ -103,8 +108,8 @@ function renderSimples(root, ctx, fonte) {
       <div class="card-head"><h2>Nova entrada</h2></div>
       <div class="fields stack">
         ${field({ id: "s-data", name: "data", label: "Data", type: "date", value: draft.data })}
-        ${field({ id: "s-valor", name: "valor", label: "Valor recebido", value: draft.valor, prefix: "$", placeholder: "0,00" })}
-        ${field({ id: "s-custo", name: "custo", label: "Custo", value: draft.custo, prefix: "$", placeholder: "0,00" })}
+        ${field({ id: "s-valor", name: "valor", label: "Valor recebido", value: draft.valor, prefix: simbolo(), placeholder: "0,00" })}
+        ${field({ id: "s-custo", name: "custo", label: "Custo", value: draft.custo, prefix: simbolo(), placeholder: "0,00" })}
         ${field({ id: "s-desc", name: "desc", label: "Descrição", type: "text", value: draft.desc })}
       </div>
       <p class="preview" id="s-msg"></p>

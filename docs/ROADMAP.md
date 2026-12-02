@@ -54,6 +54,64 @@ O Financial Core (não iniciado) será desenhado para: Banking & Open Finance (b
 | I6 | **Travel & Rewards:** programas de pontos e benefícios onde houver acesso oficial; senão manual |
 Nenhum fornecedor escolhido; nada contratado.
 
+## Evolução 002: pagamentos que pensam no risco (em implementação na branch `evolucao-002`, não publicada)
+Origem: pedidos da proprietária em 2026-12-01, a partir do uso real. Tudo genérico, para qualquer pessoa e qualquer país.
+
+### Decisões já tomadas pela proprietária
+- **Valor inteiro é o padrão** para todas as contas e parcelas. **Exceção: cartões de crédito.** A fatura do cartão aceita pagamento parcial, mas nunca abaixo do mínimo.
+- **Débito automático** é um jeito de pagar: tem conta de origem (ex.: conta corrente) e data fixa, e o valor inteiro precisa estar naquela conta no dia.
+- **Atraso:** ao marcar "X meses em atraso", o app pergunta **quanto é devido hoje**. A diferença entre o devido e X × valor vira o custo de atraso (multa e juros), que fica **gravado na conta** e passa a valer como estimativa daí em diante.
+- **Cartões com moeda própria:** cada cartão tem a sua moeda (ex.: um no Brasil em BRL, outro nos EUA em USD).
+- **Cartão com limite garantido por depósito** (ex.: depósito rendendo CDI que vira o limite) em reais.
+- **Valor variável** (ex.: condomínio): poder mudar **o valor deste mês** na tela Hoje, sem mudar o cadastro.
+- **Ranking de prioridade da pessoa:** a carteira sugere uma ordem, a pessoa pode reordenar ("às vezes atrasar o aluguel pode ser ok") e mover o que vai pagar em cada período.
+- **A carteira precisa "pensar":** analisar o que gera mais problema e risco antes de decidir a ordem.
+- **A ordem da pessoa manda**, sempre. O risco só é mostrado (quanto custa, o que pode acontecer); o app não insiste nem reordena por conta própria.
+- **Cartão garantido:** o limite é igual ao depósito; usar o depósito para pagar a fatura reduz o limite até um novo depósito.
+- **Cobrança automática em cartão** (ex.: assinatura de streaming cobrada todo mês num cartão): toda conta ou assinatura pode ser **associada a um cartão ou a uma conta bancária**.
+- **Ordem das fases aprovada:** sincronização primeiro (Fase S), depois 2a → 2e.
+
+### Causa do "pagamento quebrado" (código atual)
+- `js/core/plan.js`: a conta mensal só entra no plano **na semana do vencimento**. Se a renda daquela semana não cobre, `allocate` paga uma parte e o resto vai para a semana seguinte como **atrasado**. Não há reserva nas semanas anteriores.
+- `semParcial` existe, mas vem desligado, não aparece em Financiamentos e parcelamentos nem no mínimo do cartão, e, quando falta dinheiro, joga a conta para **depois** do vencimento.
+- Ordem atual (`js/goals/estrategia.js`): essenciais → **atrasados** → contas e mínimos empatados → … Um atraso sem multa passa na frente do mínimo de um cartão que vence agora.
+
+### Desenho proposto
+1. **Jeito de pagar** em cada conta ou parcela: `inteiro` (padrão), `parcial` ou `debito_automatico` (com conta de origem). Cartão: `parcial`, com mínimo obrigatório inteiro.
+2. **Reserva antecipada:** cada item `inteiro` ou `debito_automatico` é guardado aos poucos nos pagamentos que caem antes do vencimento, na conta de onde ele sai. No dia, o valor inteiro já está lá. É o "Futuras automáticas" do Próximo, generalizado.
+3. **Motor de risco** (nova regra de negócio, em `js/goals/`): para cada item, estima o **custo de atrasar um período**:
+   - multa, juros e tarifa de débito recusado;
+   - consequência, com peso escolhido: nenhuma, juros, negativação, corte de serviço, perda do bem, despejo;
+   - tolerância em dias.
+
+   Ordena pelo maior risco e **explica** ("mínimo do cartão primeiro: atrasar custa cerca de $40 e juros"). Sem dado de custo, fica marcado como estimativa ou falta dado, nunca como confirmado (mesma regra do P1).
+4. **Ranking da pessoa:** a lista vem na ordem do motor; a pessoa arrasta para reordenar, e o item fica "fixado por mim". Quando a escolha dela aumenta o risco, o app avisa quanto custa, mas a decisão é dela.
+5. **Mover no plano:** em Hoje e Planejar, "adiar para o próximo pagamento", "pagar agora" e "mudar o valor deste mês", sempre com o aviso de risco.
+6. **Situação da conta:** em dia, ou X meses em atraso com o valor devido. Cria uma pendência ligada à conta, sem cadastro duplicado, e aprende o custo de atraso.
+7. **Cobrada em cartão ou conta:** toda conta ou assinatura tem "como é paga":
+   - **dinheiro**, ou **débito automático na conta X**: o valor sai da conta no dia e é guardado antes do vencimento;
+   - **cobrança automática no cartão Y**: o valor **não sai do dinheiro do período**. Ele entra na **fatura** do cartão, aumentando a fatura e o uso do limite, e é pago junto com ela. Nunca conta duas vezes (como conta e como fatura).
+
+   Para saber em qual fatura a cobrança cai, o cartão ganha o **dia de fechamento** (opcional). Sem ele, a fatura prevista fica marcada como estimativa.
+8. **Cartões:**
+   - campo `moeda` em cada cartão, com conversão pela cotação que já existe;
+   - tipo `garantido`: o depósito aparece como investimento (com rendimento informado, ex.: % do CDI) e define o limite;
+   - o plano mostra duas escolhas: pagar a fatura com o dinheiro do período, ou usar o depósito (o limite cai até um novo depósito).
+
+### Fases sugeridas (cada uma com testes, preview e aprovação)
+| Fase | Entrega | Por quê nessa ordem |
+|---|---|---|
+| S ✅ (branch) | Sincronização robusta: versão, conflito, juntar alterações independentes, reenvio ao reconectar, limpeza ao sair (P4, P5, P10) | Mais dados e mais telas de edição aumentam o risco de perder alterações |
+| 2a | Jeito de pagar + padrão inteiro + reserva antecipada + mínimo inteiro + débito automático em conta + **cobrança automática em cartão** (com dia de fechamento) | Resolve o "pagamento quebrado", o Affirm e as assinaturas no cartão |
+| 2b | Números honestos (P1, P2, P3) + valor variável do mês | Mesma regra de origem dos números |
+| 2c | Motor de risco + situação em atraso com aprendizado do custo | Base para o ranking |
+| 2d | Ranking da pessoa + mover/adiar no plano | Controle da pessoa sobre a sugestão |
+| 2e | Cartões com moeda própria + cartão garantido por depósito | Independente das outras fases |
+
+### Migração dos dados existentes
+- Itens sem o campo passam a ser tratados como `inteiro`; os cartões, como `parcial` com mínimo inteiro. Nada é apagado.
+- Os cadastros da proprietária (ex.: parcelamentos com débito automático na conta corrente) só são ajustados com a autorização dela, depois que as funções existirem.
+
 ## Próximo
 1. **Futuras automáticas:** distribuir o valor pelas semanas até a data conforme a folga de cada semana; avisar quanto falta e sugerir extra.
 2. **Carteira familiar:** tabela `wallet_workspaces` + `wallet_membros (papel: dono|editor|leitor)`; objetivos com `workspace_id`; RLS por membro.

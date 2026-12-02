@@ -7,8 +7,10 @@
 |---|---|
 | Branch da release | `evolucao-001` |
 | Correção isolada | `seguranca-0009` (só SQL + verificações + guia) |
-| Versão publicada hoje | `main` em `ca59997` até o merge da etapa G |
-| Commit da release | preencher no merge (etapa G). Último commit com código: `c252bf0`; os seguintes mudam só `docs/`. |
+| Versão publicada hoje | `main` em `fcae0a9` (Release 001), desde 2026-11-29 |
+| Commit da release | `fcae0a9` (merge do PR #2, 2026-11-29). Último commit com código: `c252bf0`. |
+| Deploy de produção | Vercel `Cto9AAEK24pybifknvzjRHtDEWht` (status "Deployment has completed" no `fcae0a9`) |
+| Rollback | commit `ca59997` · deploy `https://savia-wallet-f3caphxp6-the-pickle-open-edition-01.vercel.app` → Promote to Production |
 | Pull Request | #2 `evolucao-001` → `main`: https://github.com/luanabaltar95-boop/savia-wallet/pull/2 |
 | Domínio oficial | https://savia-wallet.vercel.app |
 | Preview da branch | https://savia-wallet-git-evolucao-001-the-pickle-open-edition-01.vercel.app — existe e está protegido pela Vercel (pede login na Vercel antes de abrir; só a dona vê). Conferir a faixa na etapa B. |
@@ -22,8 +24,8 @@
 | D. Edge Function `entrar` | ✅ concluída | 2026-11-28 | Publicada; `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` configurados; Verify JWT desligado. |
 | E. Auth e confirmação de e-mail | 🔄 em andamento | 2026-11-28 | SMTP pelo Resend (domínio `gosavia.com` verificado, remetente "Savia Wallet"), entrega de convite confirmada. **Falha no aceite do convite** identificada e corrigida na branch (ver E.2); falta publicar o app (etapa G) e, opcionalmente, trocar os modelos de e-mail. |
 | F. Testes reais da função | ✅ concluída | 2026-11-28 | Função atualizada com o código do `c252bf0` e testada no Supabase hospedado: **14/14, zero alertas**. Logs conferidos pela proprietária, sem dados sensíveis. |
-| G. Aprovação e merge da `evolucao-001` | 🔄 GO dado pela proprietária em 2026-11-29 00:19 (horário de Nova York) | 2026-11-29 | Checklist GO/NO-GO completo (seção "GO da etapa G"). Merge do PR #2 com "Create a merge commit". |
-| H. Validação no domínio oficial | ⏸ | | |
+| G. Aprovação e merge da `evolucao-001` | ✅ concluída | 2026-11-29 | GO da proprietária às 00:19 (horário de Nova York). PR #2 mergeado ("Create a merge commit") no `fcae0a9`, com a árvore idêntica à do `d179751` validado. Deploy de produção concluído na Vercel; domínio oficial servindo o código novo com `api/config` = production. |
+| H. Validação no domínio oficial | 🔄 auditoria em andamento | 2026-11-29 | Produção: teste rápido 5/5, acesso sem login 11/11, função 14/14. Local: 36/37 + 2 inconsistências reproduzidas. 8 problemas (2 altos), nenhum corrigido ainda. A–L e banco aguardam a proprietária. Release **não** encerrada. |
 | I. Migração 0011 | ⏸ | | |
 | J. Desativar o login antigo | ⏸ | | |
 | K. Testes finais e encerramento | ⏸ | | |
@@ -348,85 +350,80 @@ O Site URL precisa ser `https://savia-wallet.vercel.app`, **sem barra no fim**.
 7. **Teste pós-merge** com a conta de teste (seção acima), itens A a L.
 8. Se tudo der ✅: etapa H concluída. Me avise para eu atualizar o CHANGELOG e o RELEASE_001. Os modelos de e-mail só entram depois disso, com sua autorização (passo 7 da sequência).
 
+**Resultado da etapa G (2026-11-29):**
+1. ✅ Checks da Vercel verdes no `d179751`. Desde o `c252bf0` mudaram só `docs/RELEASE_001.md` e `docs/CHANGELOG.md`. PR "clean", 0 commits atrás.
+2. ✅ Merge do PR #2 com "Create a merge commit", travado no `d179751`, gerou o `fcae0a9`. O conteúdo do merge é idêntico ao validado.
+3. ✅ Vercel concluiu o deploy de produção do `fcae0a9` (`Cto9AAEK24pybifknvzjRHtDEWht`).
+4. ✅ No domínio oficial:
+   - `api/config` responde `ambiente: production`, sem `SUPABASE_URL`/`SUPABASE_ANON_KEY`, então usa o projeto fixo no código;
+   - os arquivos novos estão no ar e `LOGIN_TRANSICAO = true` (login legado mantido);
+   - aparece a tela de login sem faixa de teste nem "indisponível";
+   - nenhum erro no console e todas as requisições com 200;
+   - um link de convite fictício abre a tela de convite e sai da URL (sem tocar em "Aceitar");
+   - a tela cabe em 375 px.
+5. ⏳ Testes pós-merge A–L com a conta de teste: proprietária.
+6. ⏳ Comparar as contagens depois dos testes. A conta de teste e o 2º convite acrescentam linhas esperadas; as carteiras existentes não podem mudar.
+
 **Interromper se:** algum item dos passos 5 a 7 falhar.
 **Recuperação:** rollback (tabela acima), promovendo o deploy anotado no passo 1.
 
-## H. Validação no domínio oficial
-**Objetivo:** usar o login novo de verdade.
-**Instruções:** entrar com @, com e-mail; errar a senha; esqueci a senha (e-mail chega, link abre o app, nova senha funciona); criar um usuário de teste; Conexões (privacidade do @); sair e entrar de novo; carteira com os dados de sempre.
-**Esperado:** tudo funcionando pela função (DevTools → Network: chamadas a `functions/v1/entrar`, nenhuma a `wallet_email_do_usuario`).
-**Interromper se:** qualquer login falhar.
-**Recuperação:** promover o deploy anterior (G).
+## Auditoria pós-publicação (etapa H, em andamento desde 2026-11-29)
+Produção em `fcae0a9`. Nenhuma correção aplicada: as correções esperam a aprovação deste relatório.
 
-## I. Migração 0011
-**Objetivo:** fechar as consultas públicas antigas.
-**Instruções:** snapshot (A.1) → colar `0011_fechar_consultas_publicas.sql` → Run → repetir o teste de login da etapa H.
-**Esperado:** login segue funcionando; `wallet_email_do_usuario` inacessível do navegador.
-**Interromper se:** login falhar.
-**Recuperação segura:** primeiro verificar a função (logs). Só em último caso e com decisão sua: `0011_reverter.sql` (reabre a consulta antiga).
-
-## J. Desativar definitivamente o login antigo
-**Objetivo:** remover o caminho antigo do código.
-**Instruções:** commit que muda `LOGIN_TRANSICAO` para `false` em `js/config/backend.js` e apaga `emailDoLoginAntigo` e os ramos de transição em `js/core/backend.js`; testes; merge com sua aprovação.
-**Esperado:** nenhuma referência a `wallet_email_do_usuario`/`wallet_usuario_livre` no app.
-**Interromper se:** testes falharem.
-**Recuperação:** reverter o commit (o login novo não depende dele).
-
-## K. Testes finais e encerramento
-**Objetivo:** fechar a release.
-**Instruções:** repetir H; rodar `supabase/verificacao/*_depois.sql`; atualizar este documento e o CHANGELOG com datas, commit e versão.
-**Esperado:** tudo verde.
-
----
-
-## Testes realizados antes da release (local, só dados fictícios)
-| Grupo | Resultado |
+### Testes em produção (reais)
+| Teste | Resultado |
 |---|---|
-| Regras financeiras (`tests/goals.test.mjs`) | 23/23 |
-| Ambientes (`tests/ambiente.test.mjs`) | 17/17 |
-| Produção indisponível no domínio oficial (`tests/ui/producao_indisponivel.test.py`) | 22/22 |
-| Lógica da função de login (`logica.test.ts`) | 14/14 (16/16 depois da validação pré-merge) |
-| 0010 revisada: concorrência, bloqueio malicioso, privacidade, gatilho, HMAC, compatibilidade (`tests/e2e/login_0010.test.py`) | 22/22 |
-| Verificações 0010 antes/depois | 13/13 · 22/22 `ok` |
-| Login de ponta a ponta com o Auth oficial (`tests/e2e/auth.test.py`) | 33/33 |
-| Sessões: expiração, renovação, logout, revogação, recuperação, CORS (`tests/e2e/sessoes.test.py`) | 14/14 |
-| Interface do login e transição (`tests/e2e/ui_auth.test.py`) | 15/15 |
-| Isolamento SQL / API (`tests/rls`) | 32/32 · 11/11 |
-| 0009 × versão publicada (`tests/e2e/correcao_0009.test.py`) | 9/9 |
-| Links de e-mail com o Auth v2.199 configurado como a produção: convite (novo, com outra sessão, expirado, reutilizado), confirmação de cadastro (mesmo e outro navegador), recuperação, troca de senha com senha atual e reautenticação, troca de e-mail em 2 passos, links inválidos, isolamento, URL sem tokens, 320–430 px (`tests/e2e/links.test.py`, modelos padrão e da Savia) | 94/94 |
-| Leitura dos links e regra de senha (`tests/link.test.mjs`) | 13/13 |
-| Pré-merge: cópia antiga com prova de dono, sem prova, troca de conta, gravação antes da leitura, redirecionamentos, token do histórico (`tests/e2e/dados_locais.test.py`) | 28/28 |
-| Regras da cópia antiga (`tests/legado.test.mjs`) | 10/10 |
-| **Regressão final no `c252bf0` (preparação da G):** unitários 23 + 17 + 13 + 10; função 16; RLS 32 + 11; links 94; dados locais 28; login/sessões/0010/0009/interface 33 + 14 + 22 + 9 + 15 nas duas versões do Auth; indisponível 22; demonstração 9 | ✅ tudo |
-| Demonstração no celular (320/375/430 px: 7 telas, Meu perfil e link) | 33/33 |
-| Rollback: versão publicada (`main`) lê e grava a carteira da nova, no mesmo aparelho | 7/7 |
-| Lógica da função com IP confiável e destino seguro (`logica.test.ts`) | 16/16 |
-| Roteiro da etapa F contra a pilha local (`tests/producao/testar_entrar.sh`) | 13 ✅ + origem conferida direto na função (o gateway local não repassa `Origin`) |
-| Suítes de login acima repetidas com o Auth v2.199 | todas iguais |
-| Verificações 0009 antes/depois | todas `ok` |
+| Teste rápido do deploy: `api/config` = production, código novo no ar, sem faixa de teste, sem erros, link de convite fictício limpo da URL, 375 px | ✅ 5/5 (2026-11-29) |
+| **Sem login (chave pública), 11 verificações:** | ✅ 11/11 |
+| · as 6 tabelas do app (carteiras, perfis, conexões, compartilhados, importações, tentativas) | recusadas (401/42501) |
+| · funções internas (`wallet_buscar_usuario`, `wallet_email_para_login`) | recusadas (401) |
+| · `wallet_email_do_usuario` e `wallet_usuario_livre` | abertas, **como esperado até a 0011** (o login legado depende delas) |
+| · sessão no navegador de teste | nenhuma |
+| Função `entrar` (etapa F) | ✅ 14/14 |
+| D · credenciais inválidas pela tela (2026-11-29): @ e e-mail inexistentes | ✅ mesma mensagem ("Usuário ou senha incorretos."); **só** `functions/v1/entrar` foi chamada (o caminho antigo não é usado); nenhuma sessão |
+| Recuperação com @ inexistente | ✅ mensagem genérica, só a função chamada |
+| K · telas de acesso (Entrar, Criar, Esqueci) em 320/375/390/430 px | ✅ sem rolagem lateral |
+| **Com `@teste.savia` (2026-11-30, navegador do app desktop, só a conta de teste):** | |
+| A · login por @ (senha digitada pela proprietária) | ✅ login por senha (`amr: password`); a Home abre a carteira da conta de teste |
+| Persistência remota e isolamento | ✅ o banco devolve **1** carteira (a própria), 1 perfil (o próprio), 0 conexões e 0 compartilhados; a cópia local fica guardada pelo id da conta |
+| B · lançamento fictício "TESTE-POS-MERGE", recarregar | ✅ continua na tela depois de recarregar e está gravado no banco |
+| P1 e P2 em produção | ❌ reproduzidos na conta de teste: "R$6.000,00 · CONFIRMADO" com "Falta: Contas que pago"; "$10.000" numa carteira em BRL |
+| P4 em produção (duas abas da mesma conta) | ❌ reproduzido: a mudança da aba A sumiu do banco quando a aba B gravou; os dados anteriores ficaram intactos |
+| H · link de convite com outra conta aberta | ✅ aviso "Este aparelho está conectado como @teste.savia"; "Voltar para minha carteira" volta sem trocar a sessão (P9: maiúscula no meio da frase) |
+| K · 7 páginas logadas em 320/375/390/430 px | ✅ nenhuma rolagem lateral |
+| L · sair | ✅ a sessão é apagada; as páginas voltam para "Entrar"; nenhum dado na tela. A cópia local da carteira **continua** no aparelho (P10) |
+| E · pedido de recuperação para `@teste.savia` | ✅ mensagem genérica, só a função `entrar` foi chamada. Falta abrir o link do e-mail e criar a nova senha (proprietária) |
+| E · link de recuperação → nova senha | ✅ feito pela proprietária no navegador dela ("deu certo"). Confirmado indiretamente: o login seguinte entrou com a **nova** senha |
+| C · login pelo e-mail com a nova senha (2026-12-01, painel do app) | ✅ login por senha, só pela função `entrar`; carteira de teste aberta com "TESTE-POS-MERGE" intacto |
+| J · trocar senha em Ajustes (senha atual + nova, digitadas pela proprietária) | ✅ o Supabase aceitou (`/auth/v1/user` 200); sem pedido de código (sessão com menos de 24 h, como esperado) |
+| F, G, I | ⏳ precisam da proprietária (convite pelo painel; olhar a carteira principal) |
+| Contagens e integridade do banco (2026-11-30, rodadas pela proprietária) | ✅ íntegro. Detalhes em "Banco: resultado" |
 
-Nenhum teste toca o banco de produção: tudo roda em Postgres local, Auth local, PostgREST local e, na interface, em modo demonstração ou na pilha local. O preview sem variáveis de banco de teste roda em demonstração (dados no navegador).
+### Testes locais (pilha local com o Auth oficial; dados fictícios)
+`tests/e2e/fundacao.test.py`: 36 de 37 aprovados.
 
-## Problemas identificados
-- Pré-merge: cópia local antiga não seria lida (alterações não sincronizadas ficariam fora do banco); estado da conta anterior na memória ao trocar de conta; gravação de carteira vazia possível durante a abertura. Corrigidos na branch (seção "Validação pré-merge").
-- Função publicada: limite por IP baseado no 1º `X-Forwarded-For` (o cliente pode inventar). O passo 6 do roteiro F diagnostica; a correção está na branch.
-- Convite aceito abria o login comum, com o token na URL. A causa está no app, não no Supabase. Corrigido na branch (E.2); em produção só depois da etapa G.
-- Diferença de tempo residual (~20 ms) entre conta existente e inexistente no login.
-- Cadastro revela @ em uso (inevitável) e, sem "Confirm email", e-mail em uso.
-- Limites do Auth hospedado com logins passando pela função: verificar na etapa F.
-- Preview protegido por login da Vercel (Deployment Protection): bom para privacidade; a faixa "Teste · dados fictícios" é conferida na etapa B, já logada na Vercel.
+O que passou:
+- **Carteira vazia:** carteira vazia sem erros e sem números "confirmados".
+- **Onboarding:** com 3 objetivos e um principal.
+- **Gravação no banco:** objetivos, valor, ritmo, banco, salário e moeda.
+- **Objetivos:** editar e trocar o principal (gravado no banco, e a Home acompanha). O progresso do Organizar sobe de 3 para 4 de 6 ao cadastrar uma conta.
+- **Sem internet:** aviso de "salvo neste aparelho", e o gasto chega ao banco ao reabrir o app.
+- **Reaproveitamento:** um objetivo novo não pergunta de novo salário nem banco, e nada é duplicado.
+- **Isolamento:** cada conta só lê a própria carteira.
+- **Telas:** 320, 375, 390 e 430 px sem rolagem lateral.
 
-## Pendências
-- GO da etapa G: preview validado, variáveis da Vercel conferidas, backup de hoje, aparelhos sincronizados, URL do deploy atual anotada.
-- Publicar a correção dos links (etapa G) antes de mandar novos convites; depois, opcionalmente, os modelos de `supabase/templates/`.
-- `supabase/verificacao/0011_antes.sql`/`0011_depois.sql` (preparar antes de I).
-- Etapa J (remoção do código antigo) depois da I.
+A trajetória muda por objetivo: céu, etapas e texto próprios (`f7-vistas.png`).
 
-## Procedimentos de recuperação (resumo)
-| Situação | Primeiro | Último recurso (com decisão sua) |
-|---|---|---|
-| 0009 quebrou algo | liberar só a coluna necessária / função indisponível temporariamente | `0009_reverter.sql` |
-| 0010 com problema | `0010_reverter.sql` (transação, seguro, não reabre falhas) | — |
-| Função com problema | corrigir/apagar a função (antes de G nada depende dela) | — |
-| App novo com problema | Vercel → promover o deploy anterior | — |
-| 0011 com problema | conferir a função e o app | `0011_reverter.sql` |
+### Problemas encontrados
+| # | Problema | Gravidade | Causa | Arquivos | Impacto | Correção sugerida |
+|---|---|---|---|---|---|---|
+| P1 | "Depois das contas sobram R$6.000,00 · CONFIRMADO" aparece junto com "Falta: Contas que pago". Reproduzido. **Decisão da proprietária (2026-11-29):** ter uma despesa cadastrada não prova que todas as despesas são conhecidas; distinguir confirmado, estimado, incompleto e desconhecido. | **Alta** | O rótulo da sobra vem só da origem da **entrada** (`r.entraFonte`). O cálculo subtrai apenas as contas cadastradas, então sem contas a sobra é a entrada inteira, marcada como confirmada. | `js/goals/recomendacoes.js` (item 2), `js/goals/recursos.js`, `js/pages/home.js` ("Dinheiro deste período") | Falsa precisão: a pessoa pode gastar ou guardar um dinheiro que já é das contas. | A origem da sobra é a pior entre a da entrada e a das contas: sem contas cadastradas, "falta dado" e texto como "Entram R$6.000 — ainda não sei quanto sobra: faltam minhas contas". O mesmo vale no cartão "Dinheiro deste período". |
+| P2 | Objetivo mostra "$10.000" (ou "$2.500") numa carteira em BRL. Reproduzido. | **Média** | Símbolo "$" fixo no código. Os **cálculos** estão certos: tudo está na moeda da carteira e não há conversão errada. O problema é só de exibição. | `js/goals/engine.js` (linhas 96, 97 e 101: marcos das etapas), `js/core/jornada.js` (47 e 55), "$" fixo em 32 campos de 13 telas (ex.: `components/objetivos.js`, `pages/comecar.js`) | Confusão sobre a moeda, e quebra da regra "nada fixo no código". | Usar `money()` nos marcos e o símbolo da moeda da carteira nos campos. No onboarding, perguntar a moeda antes do salário. |
+| P3 | Objetivos e contas não têm moeda própria: se a moeda da carteira mudar depois, os valores só trocam de símbolo, sem conversão. O onboarding começa em USD. | Média | `config.moeda` é única; o objetivo não guarda `moeda` (`moeda: null`); o padrão do onboarding é `moeda: "USD"`. | `js/pages/comecar.js` (linha 34), `js/goals/modelo.js`, `js/core/cambio.js` | Valores errados se a pessoa trocar a moeda depois. | Guardar a moeda no objetivo e avisar ou converter ao trocar a moeda principal. Padrão do onboarding pelo país ou idioma do aparelho, ou sem padrão. |
+| P4 | Dois aparelhos abertos na mesma conta: a mudança de um apaga a do outro. Reproduzido (gasto A perdido). | **Alta** (já existia na versão anterior) | A carteira é um JSON único gravado inteiro, e vence a última gravação. Não há conferência de versão. | `js/core/sync.js` (`escrever`), `js/core/backend.js` (`salvar`), tabela `wallet_carteiras` | Perda silenciosa de lançamentos (celular e computador abertos ao mesmo tempo). | Gravar só se a versão do banco for a que o aparelho carregou (`updated_at` ou número de versão por RPC). Se não for, recarregar, juntar e avisar. |
+| P5 | Ao voltar a internet, nada sincroniza sozinho: só na próxima mudança ou ao reabrir. **Decisão da proprietária:** P4 e P5 juntos, numa arquitetura de sincronização com controle de versão, detecção de conflito, preservação de alterações independentes e sincronização automática ao reconectar. Ainda não implementar. | Média | Não há escuta de `online` nem nova tentativa. | `js/core/sync.js`, `js/app.js` | O aviso "salvo neste aparelho" pode ficar por muito tempo, e outro aparelho vê dados velhos (agrava o P4). | Tentar de novo ao ficar `online` ou visível, com espera crescente entre as tentativas. |
+| P6 | "Falta: Quanto quero alcançar" sem dizer de qual objetivo. | Baixa | A lista de pendências junta itens de todos os objetivos e mostra só o nome do item. | `js/goals/recomendacoes.js` (item 7) | Pedido confuso quando há vários objetivos. | Incluir o nome do objetivo no texto. |
+| P7 | O aviso "Já encontrei na carteira…" do onboarding quase nunca aparece: carteira com dados pula o onboarding. | Baixa | `precisaComecar` exige carteira sem bancos, contas e cartões, que são justamente os dados que o aviso lista. O reaproveitamento funciona pelos Ajustes (testado). | `js/pages/comecar.js` | Nenhum para o usuário. | Remover o aviso ou mostrar quando um objetivo novo for criado. |
+| P8 | Números sempre no formato brasileiro (1.000,00), também para quem é dos EUA. | Baixa | `toLocaleString("pt-BR")` fixo. | `js/core/format.js` | Leitura estranha para o mercado dos EUA. | Formato pelo idioma ou país da carteira. |
+| P9 | Aviso de outra conta: "Se este link for de outra conta, Ao continuar, …" (maiúscula no meio da frase). | Baixa | Texto montado em duas partes. | `js/pages/linkEmail.js` | Só a leitura. | Ajustar o texto. |
+| P10 | Ao sair, a cópia local da carteira (`savia-wallet:u:<id>`) fica no aparelho. | Média | Ela foi mantida de propósito, para não perder o que não foi sincronizado. | `js/core/sync.js` (`sairDaConta`), `js/core/store.js` | Num computador compartilhado, alguém com acesso ao navegador consegue ler os dados financeiros pelas ferramentas do navegador. | Ao sair, apagar a cópia se estiver sincronizada; se não estiver, avisar e oferecer "sincronizar e sair". Entra na mesma arquitetura de sincronização de P4/P5. |

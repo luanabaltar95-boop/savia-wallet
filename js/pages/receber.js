@@ -5,7 +5,7 @@
 import { lista as listaReceber } from "../core/receber.js";
 import { parte, salvarParte } from "../core/config.js";
 import { toISO, fromISO } from "../core/calendar.js";
-import { money, shortDate } from "../core/format.js";
+import { money, shortDate, simbolo } from "../core/format.js";
 import { field, chip, esc } from "../components/ui.js";
 
 export function receberHtml(ctx) {
@@ -28,7 +28,7 @@ export function receberHtml(ctx) {
         <div class="hint">recebido ${money(r.recebido)} de ${money(r.valor)}</div>
         ${pagamentos ? `<ul class="mini">${pagamentos}</ul>` : ""}
         ${aberto ? `<form class="inline rec-form" data-recform="${esc(r.id)}" novalidate>
-            ${field({ id: `rv-${r.id}`, name: "valor", label: "Quanto recebeu", value: r.falta, prefix: "$" })}
+            ${field({ id: `rv-${r.id}`, name: "valor", label: "Quanto recebeu", value: r.falta, prefix: simbolo() })}
             ${field({ id: `rd-${r.id}`, name: "data", label: "Quando", type: "date", value: hojeISO })}
             <button class="btn primary" type="submit">Salvar</button>
           </form>` : ""}
@@ -48,7 +48,7 @@ export function receberHtml(ctx) {
       ${ctx.receberNovo ? `<form id="rec-novo" novalidate>
           <div class="fields">
             ${field({ id: "rn-nome", name: "nome", label: "Quem me deve / de onde", type: "text" })}
-            ${field({ id: "rn-valor", name: "valor", label: "Valor", prefix: "$", placeholder: "0,00" })}
+            ${field({ id: "rn-valor", name: "valor", label: "Valor", prefix: simbolo(), placeholder: "0,00" })}
             ${field({ id: "rn-prev", name: "previsto", label: "Previsão (opcional)", type: "date" })}
           </div>
           <div class="inline-btns"><button class="btn primary" type="submit">Adicionar</button><button class="btn" type="button" id="rn-cancel">Cancelar</button></div>
