@@ -10,6 +10,7 @@
 // Dois objetivos guardando na mesma conta não contam o mesmo dinheiro:
 // o saldo vai para o de maior prioridade primeiro, o resto para o seguinte.
 // =========================================================
+import { money } from "../core/format.js";
 import { toISO, fromISO, addDays } from "../core/calendar.js";
 import { saldoAtual, base as baseSaldo } from "../core/saldo.js";
 import { poupanca } from "../core/destino.js";
@@ -109,12 +110,12 @@ function avaliarDinheiro(seed, state, g, disponivel, hoje) {
     if (!alvo && cm > 0) { alvo = r2(cm * 3); fonteAlvo = "estimativa"; }
     // Marcos em meses de contas que cabem no alvo; o último é sempre o alvo
     const meses = cm > 0 ? [1, 3, 6].filter((m) => cm * m <= alvo + 0.005) : [];
-    const lista = meses.map((m) => ({ id: `m${m}`, titulo: `${m} ${m === 1 ? "mês" : "meses"} de contas`, desc: `$${Math.round(cm * m).toLocaleString("pt-BR")} guardados`, valor: cm * m }));
-    if (lista.length && Math.abs(lista[lista.length - 1].valor - alvo) > 1) lista.push({ id: "alvo", titulo: g.nome || "Reserva completa", desc: `$${Math.round(alvo).toLocaleString("pt-BR")}`, valor: alvo });
+    const lista = meses.map((m) => ({ id: `m${m}`, titulo: `${m} ${m === 1 ? "mês" : "meses"} de contas`, desc: `${money(cm * m)} guardados`, valor: cm * m }));
+    if (lista.length && Math.abs(lista[lista.length - 1].valor - alvo) > 1) lista.push({ id: "alvo", titulo: g.nome || "Reserva completa", desc: `${money(alvo)}`, valor: alvo });
     etapas = marcos(lista, atual);
   }
   if (!etapas || !etapas.length) {
-    etapas = alvo > 0 ? marcos([0.25, 0.5, 0.75, 1].map((f) => ({ id: `p${f * 100}`, titulo: f === 1 ? (g.nome || "Objetivo alcançado") : `${f * 100}% do valor`, desc: `$${Math.round(alvo * f).toLocaleString("pt-BR")}`, valor: alvo * f })), atual) : [];
+    etapas = alvo > 0 ? marcos([0.25, 0.5, 0.75, 1].map((f) => ({ id: `p${f * 100}`, titulo: f === 1 ? (g.nome || "Objetivo alcançado") : `${f * 100}% do valor`, desc: `${money(alvo * f)}`, valor: alvo * f })), atual) : [];
   }
   const falta = r2(Math.max(0, alvo - atual));
   const previsao = alvo > 0 ? previsaoNoRitmo(falta, g.semanal, hoje) : null;

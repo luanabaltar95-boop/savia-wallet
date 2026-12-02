@@ -16,7 +16,7 @@ import { invalidate } from "./core/plan.js";
 import { iniciar, mudou } from "./core/sync.js";
 import { getSeed } from "./core/config.js";
 import { setSimbolo } from "./core/format.js";
-import { simboloDe, moedaBase, atualizarMercado } from "./core/cambio.js";
+import { prepararSimbolos, atualizarMercado } from "./core/cambio.js";
 import { setCiclo, semanaAberta } from "./core/calendar.js";
 import { dataTexto } from "./components/ui.js";
 import { renderAjustes } from "./pages/ajustes.js";
@@ -82,7 +82,7 @@ function render(opts = {}) {
   let page = current();
   // Página de um módulo desligado: volta para a Home
   if (!paginaLiberada(ctx.state, page.startsWith("extra-") ? "extra" : page)) page = "home";
-  setSimbolo(simboloDe(moedaBase(ctx.state)));
+  setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
   ctx.seed = getSeed(ctx.state);
   atualizarMercado(ctx);
   // Ciclo de pagamento: se mudou, volta para o próximo pagamento

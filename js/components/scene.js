@@ -115,6 +115,7 @@ export function montarCena(root, fases) {
     const frac = Math.max(0, Math.min(1, Number((fases[iAtual] || {}).frac) || 0));
     t = de + (ate - de) * frac * 0.9;
   }
-  const d = at(Math.max(0.02, t));
+  const d0 = at(Math.max(0.02, t));
+  const d = { x: Math.max(30, d0.x), y: d0.y }; // o gatinho inteiro dentro do cenário
   svg.querySelector("#gato").setAttribute("transform", `translate(${d.x} ${d.y - 18}) scale(1.5)`);
 }

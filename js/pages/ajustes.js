@@ -1,7 +1,9 @@
 // =========================================================
-// PÁGINA AJUSTES — onde a carteira é montada, em 5 passos:
-// 1 quando eu recebo · 2 minhas contas (fixas por categoria, da semana,
-// em atraso) · 3 cartões · 4 dívidas · 5 financiamentos e parcelamentos.
+// PÁGINA AJUSTES — onde a carteira é montada (grupos com ícone e rótulo):
+// meu pagamento · objetivos · bancos · contas a pagar (fixas por categoria,
+// da semana, em atraso) · cartões · dívidas · parcelamentos.
+// O dia a dia (registrar gasto, pagar, conferir saldo) fica nas próprias telas;
+// o topo de Ajustes tem atalhos para elas.
 // Nada muda até tocar em Salvar; aí a carteira inteira se recalcula.
 // =========================================================
 import { syncNote, sairDaConta } from "../core/sync.js";
@@ -23,7 +25,7 @@ import { FREQS, pagoDe } from "../core/plan.js";
 import { money, shortDate } from "../core/format.js";
 import { fromISO, toISO, addDays, pagamentoAte, nextPayday } from "../core/calendar.js";
 import { field, select, segmented, esc, toast } from "../components/ui.js";
-import { ICONE } from "../components/icones.js";
+import { ICONE, ICO } from "../components/icones.js";
 
 // Linha resumida: nome e detalhe à esquerda, valor à direita
 const resumoRow = (nome, [valor, detalhe]) => `<summary>
@@ -166,12 +168,13 @@ function contasHtml(state, ctx) {
 
 // Blocos de Ajustes, na ordem em que a carteira é montada
 const BLOCOS = [
-  { id: "ciclo", n: 1, titulo: "Meu pagamento" },
-  { id: "contas", n: 2, titulo: "Contas a pagar" },
-  { id: "cartoes", n: 3, titulo: "Cartões" },
-  { id: "dividas", n: 4, titulo: "Dívidas" },
-  { id: "financiamentos", n: 5, titulo: "Parcelamentos" },
+  { id: "ciclo", titulo: "Meu pagamento", icone: ICO.moedas },
+  { id: "contas", titulo: "Contas a pagar", icone: ICO.pagar },
+  { id: "cartoes", titulo: "Cartões", icone: ICO.cartao },
+  { id: "dividas", titulo: "Dívidas", icone: ICO.alerta },
+  { id: "financiamentos", titulo: "Parcelamentos", icone: ICO.transferir },
 ];
+const ico = (svg) => `<span class="sec-ico" aria-hidden="true">${svg}</span>`;
 
 const novoId = () => "u-" + Date.now().toString(36);
 const opcoesMoeda = (state) => MOEDAS.map((m) => ({ id: m.id, label: m.id === moedaBase(state) ? `${m.label} · principal` : m.label }));
@@ -394,15 +397,15 @@ export function renderAjustes(root, ctx) {
 
 
   // Blocos de módulos desligados não aparecem (numeração segue a ordem)
-  const blocos = BLOCOS.filter((b) => blocoLiberado(state, b.id)).map((b, i) => ({ ...b, n: i === 0 ? 1 : i + 3 })).map((b) => `
+  const blocos = BLOCOS.filter((b) => blocoLiberado(state, b.id)).map((b) => `
     <details class="card sec" data-sec="${b.id}" ${ctx.openSec === b.id ? "open" : ""}>
-      <summary class="sec-head"><h2><span class="passo">${b.n}</span>${b.titulo}</h2><span class="total">${resumoBloco(b)}</span></summary>
+      <summary class="sec-head"><h2>${ico(b.icone)}${b.titulo}</h2><span class="total">${resumoBloco(b)}</span></summary>
       <div class="sec-body">
         ${b.id === "ciclo" ? pagamentoHtml(ctx) : b.id === "contas" ? contasAbas() : SECOES.filter((x) => x.bloco === b.id).map(lista).join("")}
       </div>
     </details>${b.id === "ciclo" ? `<details class="card sec" data-sec="objetivo" ${ctx.openSec === "objetivo" ? "open" : ""}>
-        <summary class="sec-head"><h2><span class="passo">2</span>Meus objetivos</h2><span class="total">${objetivoResumo(ctx)}</span></summary>
-        <div class="sec-body">${objetivoHtml(ctx)}</div></details>` + bancosAjustesHtml(ctx, 3) : ""}`).join("");
+        <summary class="sec-head"><h2>${ico(ICO.estrela)}Meus objetivos</h2><span class="total">${objetivoResumo(ctx)}</span></summary>
+        <div class="sec-body">${objetivoHtml(ctx)}</div></details>` + bancosAjustesHtml(ctx) : ""}`).join("");
   const grupo = (titulo, html) => (html.trim() ? `<section class="grupo"><h3 class="grupo-t">${titulo}</h3><div class="grupo-card">${html}</div></section>` : "");
 
 
@@ -410,8 +413,14 @@ export function renderAjustes(root, ctx) {
     <header class="page-head">
       <p class="eyebrow">Ajustes</p>
       <h1>Meus números</h1>
-      
     </header>
+
+    <nav class="atalhos-dia" aria-label="No dia a dia">
+      <button type="button" class="atalho" data-cadastro="gasto">${ICO.gasto}<span>Registrar gasto</span></button>
+      <a class="atalho" href="#hoje">${ICO.pagar}<span>Pagar contas</span></a>
+      <a class="atalho" href="#contas/bancos">${ICO.banco}<span>Conferir saldo</span></a>
+      <a class="atalho" href="#home">${ICO.estrela}<span>Meu caminho</span></a>
+    </nav>
 
     ${grupo("Meu dinheiro", blocos)}
 

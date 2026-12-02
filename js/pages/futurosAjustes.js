@@ -6,7 +6,7 @@
 // =========================================================
 import { parte, salvarParte } from "../core/config.js";
 import { toISO, fromISO, proximoPagamento, pagamentoSeguinte, pagamentoAnterior } from "../core/calendar.js";
-import { money, shortDate } from "../core/format.js";
+import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, esc, toast } from "../components/ui.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -38,7 +38,7 @@ export function futurosHtml(ctx) {
       <h4 class="sub-h">Partes (em qual pagamento · quanto)</h4>
       <div class="fut-partes">${linhas.map((l, k) => `<div class="fut-parte">
           ${select({ id: `fut-iso-${k}`, label: "", options: ops, value: l.iso, attrs: `data-fut-iso="${k}"` })}
-          ${field({ id: `fut-val-${k}`, label: "", value: l.valor, prefix: "$", placeholder: "0,00", attrs: `data-fut-val="${k}"` })}
+          ${field({ id: `fut-val-${k}`, label: "", value: l.valor, prefix: simbolo(), placeholder: "0,00", attrs: `data-fut-val="${k}"` })}
           <button class="btn icon" type="button" data-fut-rm-parte="${k}" aria-label="Tirar parte">✕</button>
         </div>`).join("")}</div>
       <button class="link" type="button" id="fut-add-parte">+ parte</button>

@@ -6,6 +6,7 @@
 //            e nada que já está na carteira é perguntado de novo.
 // O resto (contas, cartões…) é cadastrado aos poucos em Ajustes.
 // =========================================================
+import { simbolo } from "../core/format.js";
 import { MARCA } from "../config/marca.js";
 import { MODULOS } from "../core/modulos.js";
 import { MOEDAS } from "../core/cambio.js";
@@ -90,7 +91,7 @@ function passoDados(root, ctx, d) {
         <div class="fields stack">
           ${select({ id: "cm-freq", label: "Recebo", options: FREQ, value: d.freq })}
           ${d.freq === "mensal" ? field({ id: "cm-diames", label: "Dia do mês", value: d.diaMes }) : select({ id: "cm-dia", label: "Dia", options: DIAS, value: d.dia })}
-          ${field({ id: "cm-salario", label: "Salário fixo (se tiver)", value: d.salario, prefix: "$", placeholder: "0,00" })}
+          ${field({ id: "cm-salario", label: "Salário fixo (se tiver)", value: d.salario, prefix: simbolo(), placeholder: "0,00" })}
           ${field({ id: "cm-banco", label: "Meu banco principal", type: "text", value: d.banco, placeholder: "Ex.: Nubank, Itaú" })}
           ${select({ id: "cm-moeda", label: d.tipos.includes("moedas") ? "Moeda principal" : "Minha moeda", note: d.tipos.includes("moedas") ? "As outras moedas cadastro no Câmbio" : "", options: MOEDAS, value: d.moeda })}
         </div></section>` : ""}

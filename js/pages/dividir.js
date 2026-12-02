@@ -12,10 +12,10 @@ import { parte, salvarParte } from "../core/config.js";
 import { rede, carregarRede, aceitas, arroba } from "../core/rede.js";
 import { pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
 import { toISO, fromISO, nextPayday, pagamentoAnterior } from "../core/calendar.js";
-import { money, shortDate } from "../core/format.js";
+import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, segmented, chip, esc, toast } from "../components/ui.js";
 import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/cambio.js";
-import { weekNav, bindWeekNav } from "../components/weekNav.js";
+import { periodoNav, bindWeekNav } from "../components/weekNav.js";
 
 const FREQ = [{ id: "semanal", label: "Semanal" }, { id: "mensal", label: "Mensal" }, { id: "trimestral", label: "A cada 3 meses" }];
 const FREQ_TXT = { semanal: "por semana", mensal: "por mês", trimestral: "a cada 3 meses" };
@@ -58,7 +58,7 @@ export function renderDividir(root, ctx) {
         </div>
         <div class="inline-btns"><button class="btn primary" type="submit">Adicionar</button><button class="btn" type="button" id="dvn-cancel">Cancelar</button></div>
       </form>
-    </section>` : `<button class="btn primary add-btn" id="dvn-abrir">+ Adicionar conta</button>`;
+    </section>` : `<button class="btn block add-btn" type="button" id="dvn-abrir">+ Adicionar conta dividida</button>`;
 
   // ---- 1. Contas divididas ----
   const minhas = contasDivididas(ctx);
@@ -124,7 +124,7 @@ export function renderDividir(root, ctx) {
     const formPagar = v.pagar === k ? `<form class="dv-form" data-dv-pagar="${esc(k)}" novalidate>
         ${segmented({ name: "dir", label: "O que aconteceu", options: [{ id: "recebi", label: `${card.nome} me pagou` }, { id: "paguei", label: `Paguei ${card.nome}` }], value: saldo < 0 ? "paguei" : "recebi" })}
         <div class="fields">
-          ${field({ id: `dvv-${k}`, name: "valor", label: "Valor", value: Math.abs(saldo) || "", prefix: "$" })}
+          ${field({ id: `dvv-${k}`, name: "valor", label: "Valor", value: Math.abs(saldo) || "", prefix: simbolo() })}
           ${field({ id: `dvd-${k}`, name: "data", label: "Quando", type: "date", value: hoje })}
         </div>
         <div class="inline-btns"><button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-dv-fechar>Cancelar</button></div>
@@ -133,7 +133,7 @@ export function renderDividir(root, ctx) {
         ${segmented({ name: "tipo", label: "Quem deve", options: [{ id: "me_deve", label: `${card.nome} me deve` }, { id: "eu_devo", label: "Eu devo" }], value: "me_deve" })}
         <div class="fields stack">
           ${field({ id: `ddn-${k}`, name: "nome", label: "O que é", type: "text" })}
-          ${field({ id: `ddv-${k}`, name: "valor", label: "Valor", prefix: "$", placeholder: "0,00" })}
+          ${field({ id: `ddv-${k}`, name: "valor", label: "Valor", prefix: simbolo(), placeholder: "0,00" })}
         </div>
         <div class="inline-btns"><button class="btn primary" type="submit">Adicionar</button><button class="btn" type="button" data-dv-fechar>Cancelar</button></div>
       </form>` : "";
@@ -146,7 +146,7 @@ export function renderDividir(root, ctx) {
         <span class="value ${saldo < 0 ? "neg" : ""}">${saldo > 0 ? `me deve ${money(saldo, true)}` : saldo < 0 ? `devo ${money(-saldo, true)}` : "tudo certo"}</span></div>
       ${formPagar || `<button class="btn primary add-btn" data-dv-abrir="pagar|${esc(k)}">Registrar pagamento</button>`}
       <details class="sub" ${v.hist === k || v.divida === k ? "open" : ""} data-dv-det="hist|${esc(k)}">
-        <summary>Histórico e dívidas</summary>
+        <summary>Histórico</summary>
         ${dividas ? `<ul class="shares">${dividas}</ul>` : ""}
         ${formDivida || `<button class="btn primary add-btn" data-dv-abrir="divida|${esc(k)}">+ Dívida</button>`}
         ${hist ? `<ul class="regs">${hist}</ul>` : `<p class="hint">Nada ainda.</p>`}
@@ -155,17 +155,31 @@ export function renderDividir(root, ctx) {
       </details>
     </li>`;
   };
-  const saldoCard = lista.length ? `<section class="card">
-      <div class="card-head"><h2>Saldo em aberto</h2></div>
-      <ul class="dv-pessoas">${lista.map(saldoLinha).join("")}</ul>
-    </section>` : "";
+  // Quem paga e quem recebe: os dois totais primeiro, uma linha por pessoa (valor e ação)
+  const comSaldo = lista.map((card) => ({ card, saldo: extrato(ctx, card).saldo }));
+  const devo = comSaldo.filter((x) => x.saldo < -0.004), meDevem = comSaldo.filter((x) => x.saldo > 0.004), quites = comSaldo.filter((x) => Math.abs(x.saldo) <= 0.004);
+  const soma = (l) => l.reduce((a, x) => a + Math.abs(x.saldo), 0);
+  const grupoPessoas = (id, titulo, l, vazio) => `<section class="card dv-grupo" aria-labelledby="${id}">
+      <div class="card-head"><h2 id="${id}">${titulo}</h2><span class="total num">${l.length ? money(soma(l), true) : ""}</span></div>
+      ${l.length ? `<ul class="dv-pessoas">${l.map((x) => saldoLinha(x.card)).join("")}</ul>` : `<p class="hint">${vazio}</p>`}
+    </section>`;
+  const resumo = `<section class="dv-resumo" aria-label="Resumo">
+      <div class="dv-tile pagar"><span>Você precisa pagar</span><b class="num">${money(soma(devo), true)}</b></div>
+      <div class="dv-tile receber"><span>Você tem a receber</span><b class="num">${money(soma(meDevem), true)}</b></div>
+    </section>`;
+  const saldoCard = !lista.length ? `${resumo}<p class="hint">Quando eu dividir contas com alguém, aparece aqui quem paga e quem recebe.</p>` : `${resumo}
+    ${grupoPessoas("dv-pagar", "Você precisa pagar", devo, "Nada a pagar para ninguém ✓")}
+    ${grupoPessoas("dv-receber", "Você tem a receber", meDevem, "Ninguém te deve agora.")}
+    ${quites.length ? `<details class="card dv-quites"><summary class="card-head"><h2>Em dia</h2><span class="total">${quites.length}</span></summary><ul class="dv-pessoas">${quites.map((x) => saldoLinha(x.card)).join("")}</ul></details>` : ""}`;
 
   root.innerHTML = `
-    ${weekNav(ctx.payday, "Dividir")}
-    ${topo}
+    <header class="page-head"><p class="eyebrow">Dividir</p><h1>Quem paga e quem recebe</h1></header>
     ${!r.carregado ? `<p class="hint">Carregando…</p>` : ""}
-    ${contasCard}
     ${saldoCard}
+    <h2 class="sec-tit">Contas divididas por semana</h2>
+    ${periodoNav(ctx.payday)}
+    ${contasCard}
+    ${topo}
     ${receberHtml(ctx)}
     ${syncNote(ctx)}
   `;

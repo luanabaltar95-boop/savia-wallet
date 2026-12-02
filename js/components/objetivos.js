@@ -5,7 +5,7 @@ import { TIPOS, tipo } from "../goals/tipos.js";
 import { ROTULO_FONTE } from "../goals/recomendacoes.js";
 import { poupanca } from "../core/destino.js";
 import { fromISO } from "../core/calendar.js";
-import { shortDate, monthYear } from "../core/format.js";
+import { shortDate, monthYear, simbolo } from "../core/format.js";
 import { field, select, esc } from "./ui.js";
 
 const n = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
@@ -35,10 +35,10 @@ export function camposObjetivo(state, g, p = "ob") {
   if (t.dinheiro) {
     const alvoLabel = g.tipo === "patrimonio" ? "Patrimônio que quero ter" : g.tipo === "reserva" ? "Valor da reserva (opcional)" : g.tipo === "personalizado" ? "Valor (opcional)" : "Quanto quero juntar";
     const alvoNota = g.tipo === "reserva" ? "Sem valor, uso 3 meses das minhas contas" : g.tipo === "personalizado" ? "Sem valor, sigo por etapas" : "";
-    out.push(field({ id: `${p}-alvo`, label: alvoLabel, value: g.alvo || "", prefix: "$", placeholder: "0,00", note: alvoNota }));
+    out.push(field({ id: `${p}-alvo`, label: alvoLabel, value: g.alvo || "", prefix: simbolo(), placeholder: "0,00", note: alvoNota }));
     out.push(field({ id: `${p}-ate`, label: "Até quando (opcional)", type: "date", value: g.ate || "" }));
     if (g.tipo !== "patrimonio") {
-      out.push(field({ id: `${p}-semanal`, label: "Guardo por semana", value: g.semanal || "", prefix: "$", placeholder: "0,00", note: "Entra no meu plano como “Guardar”" }));
+      out.push(field({ id: `${p}-semanal`, label: "Guardo por semana", value: g.semanal || "", prefix: simbolo(), placeholder: "0,00", note: "Entra no meu plano como “Guardar”" }));
       out.push(select({ id: `${p}-conta`, label: "Guardo na conta", options: contas, value: g.conta || poupanca(state).id }));
     }
   }

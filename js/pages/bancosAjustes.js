@@ -6,8 +6,9 @@
 import { TIPOS, mascara } from "../core/bancos.js";
 import { chip, esc } from "../components/ui.js";
 import { abrirCadastro } from "./cadastros.js";
+import { ICO } from "../components/icones.js";
 
-export function bancosAjustesHtml(ctx, n) {
+export function bancosAjustesHtml(ctx) {
   const { state } = ctx;
   const bancos = state.bancos || [];
   const linha = (b) => `<li class="share">
@@ -16,7 +17,7 @@ export function bancosAjustesHtml(ctx, n) {
       <button class="link" type="button" data-bc-edit="${esc(b.id)}" aria-label="Editar ${esc(b.banco)}">editar</button>
     </li>`;
   return `<details class="card sec" data-sec="bancos" ${ctx.openSec === "bancos" ? "open" : ""}>
-    <summary class="sec-head"><h2>${n ? `<span class="passo">${n}</span>` : ""}Meus bancos</h2><span class="total">${bancos.length}</span></summary>
+    <summary class="sec-head"><h2><span class="sec-ico" aria-hidden="true">${ICO.banco}</span>Meus bancos</h2><span class="total">${bancos.length}</span></summary>
     <div class="sec-body">
       ${bancos.length ? `<ul class="shares">${bancos.map(linha).join("")}</ul>` : `<p class="hint">Cadastro as contas onde o dinheiro cai e sai.</p>`}
       <button class="btn primary add-btn" type="button" data-cadastro="banco">+ Adicionar banco</button>

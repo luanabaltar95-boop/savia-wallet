@@ -46,8 +46,8 @@ export function field({ id, label, value, type = "number", readonly = false, not
   const cls = [prefix ? "has-prefix" : "", suffix ? "has-suffix" : ""].join(" ").trim();
   return `<label class="field" for="${id}">
     <span class="lbl">${esc(label)}</span>
-    <span class="input-wrap ${cls}">
-      ${prefix ? `<span class="affix pre" aria-hidden="true">${esc(prefix)}</span>` : ""}
+    <span class="input-wrap ${cls}" ${prefix ? `style="--pre:${String(prefix).trim().length}"` : ""}>
+      ${prefix ? `<span class="affix pre" aria-hidden="true">${esc(String(prefix).trim())}</span>` : ""}
       <input id="${id}" name="${name || id}" type="${type}" ${num} value="${esc(value ?? "")}" ${readonly ? "readonly" : ""} ${attrs}>
       ${suffix ? `<span class="affix suf" aria-hidden="true">${esc(suffix)}</span>` : ""}
     </span>

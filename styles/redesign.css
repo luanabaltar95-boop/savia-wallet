@@ -155,3 +155,28 @@ body.com-folha { overflow: hidden; }
 .vinculos small { color: var(--ink-2); }
 .vinc-vazio { display: grid; gap: var(--s2); }
 .ob-form .field input, .ob-form .field select { background: var(--surface); }
+
+/* ---------- Ajustes ---------- */
+.sec-ico { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); margin-right: var(--s2); flex: none; vertical-align: middle; }
+.sec-ico svg { width: 18px; height: 18px; }
+.sec-head h2 { display: flex; align-items: center; }
+.atalhos-dia { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-bottom: var(--s4); }
+.atalho { display: grid; justify-items: center; gap: 4px; padding: var(--s2) var(--s1); min-height: 64px; border: 0; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.atalho svg { width: 22px; height: 22px; color: var(--green); }
+.atalho:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
+
+/* ---------- Dividir ---------- */
+.dv-resumo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-bottom: var(--s3); }
+.dv-tile { display: grid; gap: 2px; padding: var(--s3) var(--s4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
+.dv-tile span { font-size: var(--t-xs); color: var(--ink-2); font-weight: 600; }
+.dv-tile b { font-size: var(--t-lg); }
+.dv-tile.pagar { border-top: 4px solid var(--amber); }
+.dv-tile.receber { border-top: 4px solid var(--green); }
+
+/* ---------- Planejar uma compra ---------- */
+.sim-custo { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: var(--s2); border-bottom: 1px solid var(--line); margin-bottom: var(--s2); }
+.sim-custo span, .sim-semana span { color: var(--ink-2); font-size: var(--t-sm); }
+.sim-custo b { font-size: var(--t-lg); }
+.sim-semana { display: flex; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; margin: var(--s1) 0; }
+@media (max-width: 340px) { .atalhos-dia { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.periodo-solto { margin-bottom: var(--s3); }

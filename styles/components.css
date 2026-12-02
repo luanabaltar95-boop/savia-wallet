@@ -293,7 +293,7 @@
 .input-wrap .affix { position: absolute; top: 50%; transform: translateY(-50%); color: var(--ink-3); font-size: 16px; font-weight: 600; pointer-events: none; }
 .input-wrap .affix.pre { left: 14px; }
 .input-wrap .affix.suf { right: 14px; }
-.input-wrap.has-prefix input { padding-left: 30px; }
+.input-wrap.has-prefix input { padding-left: calc(20px + var(--pre, 1) * 0.68em); } /* "$" ou "USD" */
 .input-wrap.has-suffix input { padding-right: 40px; }
 .field input::placeholder { color: var(--ink-3); }
 

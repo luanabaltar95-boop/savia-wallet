@@ -32,6 +32,15 @@ export function weekNav(payday, titulo = "Pagamentos", sub, extra = "") {
   </header>`;
 }
 
+// Só o seletor de período (para páginas que já têm o próprio título)
+export function periodoNav(payday, sub) {
+  return `<div class="periodo periodo-solto">
+      <button class="periodo-btn" type="button" data-week="-1" aria-label="Período anterior">${PREV}</button>
+      <div class="periodo-txt"><b class="num">${rotuloPeriodo(payday)}</b>${sub ? `<small>${sub}</small>` : ""}</div>
+      <button class="periodo-btn" type="button" data-week="1" aria-label="Próximo período">${NEXT}</button>
+    </div>`;
+}
+
 export function bindWeekNav(root, ctx) {
   root.querySelectorAll("[data-week]").forEach((b) => {
     b.onclick = () => { ctx.payday = Number(b.dataset.week) < 0 ? pagamentoAnterior(ctx.payday) : pagamentoSeguinte(ctx.payday); ctx.rerender(); };

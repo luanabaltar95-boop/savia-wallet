@@ -8,7 +8,7 @@ import { parte, salvarParte } from "../core/config.js";
 import { lista as listaEntradas } from "../core/entradas.js";
 import { contasCorrentes } from "../core/contasCorrentes.js";
 import { getCiclo, setCiclo, nextPayday, pagamentoSeguinte, toISO, fromISO, DIAS_SEMANA } from "../core/calendar.js";
-import { money, shortDate } from "../core/format.js";
+import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, esc, toast } from "../components/ui.js";
 
 const FREQ = [
@@ -83,14 +83,14 @@ export function pagamentoHtml(ctx) {
 
       <h4 class="sub-h">Salário fixo</h4>
       <div class="fields stack">
-        ${field({ id: "pg-salario", label: "Quanto cai", value: d.salario, prefix: "$", placeholder: "0,00" })}
+        ${field({ id: "pg-salario", label: "Quanto cai", value: d.salario, prefix: simbolo(), placeholder: "0,00" })}
         ${select({ id: "pg-conta", label: "Em qual conta", options: contas.map((b) => ({ id: b.id, label: b.banco })), value: d.conta })}
         ${contas.length > 1 ? `${select({ id: "pg-divconta", label: "Parte em outra conta (opcional)", options: [{ id: "", label: "Não" }, ...contas.map((b) => ({ id: b.id, label: b.banco }))], value: d.divConta })}
-          ${d.divConta ? field({ id: "pg-divvalor", label: "Quanto vai para ela", value: d.divValor, prefix: "$", placeholder: "0,00" }) : ""}` : ""}
+          ${d.divConta ? field({ id: "pg-divvalor", label: "Quanto vai para ela", value: d.divValor, prefix: simbolo(), placeholder: "0,00" }) : ""}` : ""}
       </div>
 
       <div class="fields stack">
-        ${field({ id: "pg-piso", label: "Piso (o mínimo que preciso receber)", value: d.piso, prefix: "$" })}
+        ${field({ id: "pg-piso", label: "Piso (o mínimo que preciso receber)", value: d.piso, prefix: simbolo() })}
       </div>
       <p class="hint">Extras e entradas que acontecem uma vez: Hoje → + Outra entrada.</p>
       ${outras.length ? `<p class="hint">Entradas variáveis antigas: ${outras.map((e) => `${esc(e.nome)} <button class="link danger" type="button" data-pg-rment="${esc(e.id)}">remover</button>`).join(" · ")}</p>` : ""}
