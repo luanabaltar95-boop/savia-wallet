@@ -214,9 +214,13 @@ export function renderHoje(root, ctx) {
   const lista = week.ordem.filter(naLista);
   const nPagos = lista.filter((i) => pagos[i.id] && !ehAgendado(pagamento(state, iso, i.id), hojeISO)).length;
   const aberto = ((ctx.hojeAberto || {})[iso]) || {};
+  // Despesa única desta semana: a data sugerida fica dentro do período que estou vendo
+  const diasISO = weekDays(payday).map(toISO);
+  const venceSugerido = toISO(payday) >= hojeISO ? toISO(payday) : diasISO.slice(0, -1).find((d) => d >= hojeISO) || diasISO[diasISO.length - 2];
   const listaSexta = `<section class="card plano-card" id="sec-semana" aria-labelledby="tit-semana">
       <div class="card-head"><h2 id="tit-semana" tabindex="-1">Contas desta semana</h2><span class="total">${nPagos}/${lista.length} pagas</span></div>
       ${lista.length ? `<ul class="pl-lista">${lista.map(linhaPlano).join("")}</ul>` : `<p class="hint">Nada no plano desta semana.</p>`}
+      <button class="txt-acao add-unica" type="button" data-cadastro="pagar" data-vence="${venceSugerido}">${ICONE.mais}Despesa única nesta semana</button>
     </section>`;
   // Atrasadas (recolhida): todas as que venceram e não foram pagas; as que ainda não estão no plano
   // têm "Incluir nesta semana" (incluir é planejamento: só vira pago quando eu marcar)

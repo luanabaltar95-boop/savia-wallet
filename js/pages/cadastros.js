@@ -36,7 +36,7 @@ export function abrirCadastro(ctx, tipo, opts = {}) {
     dados = { valor: "", desc: "", data: toISO(new Date()), cat: ult.cat || "alimentacao", conta: ult.conta || bancosDe(state)[0].id };
   } else if (tipo === "pagar") {
     dados = onde ? formDe(state, onde.src, parte(state, onde.src)[onde.i])
-      : { nome: "", valor: "", moeda: moedaBase(state), vence: "", repete: false, freq: "mensal", categoria: opts.categoria || "outras" };
+      : { nome: "", valor: "", moeda: moedaBase(state), vence: opts.vence || "", repete: false, freq: "mensal", categoria: opts.categoria || "outras" };
   } else if (tipo === "banco") {
     const b = onde ? (state.bancos || []).find((x) => x.id === onde) : null;
     dados = b ? { banco: b.banco, tipo: b.tipo || "checking", conta: b.conta || "", routing: b.routing || "", taxa: b.taxa ?? "" } : { banco: "", tipo: "checking", conta: "", routing: "", taxa: "" };

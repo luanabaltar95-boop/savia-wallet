@@ -85,6 +85,15 @@ async def main():
             check("p1" not in pagos, "incluir/desfazer não registra pagamento")
             await c.close()
 
+            print("\n== Despesa única nesta semana ==")
+            c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
+            await pg.click(".add-unica"); await pg.wait_for_timeout(300)
+            check(await pg.locator("#folha-titulo").inner_text() == "Adicionar conta a pagar" and await pg.locator("input[name=repete][value=nao]").is_checked(), "o botão abre a folha com 'Repete? Não'")
+            await pg.fill("#cadastro #nome", "PRESENTE-UNICO"); await pg.fill("#cadastro #valor", "12")
+            await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
+            check("PRESENTE-UNICO" in await txt(pg, "#sec-semana") or "PRESENTE-UNICO" in await pg.locator(".fica-card").inner_html(), "a despesa única entra na semana que está na tela")
+            await c.close()
+
             print("\n== 4. Parcial e agendado ==")
             c = await contexto(b); pg = await entrar(c, "ana", prep(200)); await ir(pg, "hoje")
             lista = await txt(pg, "#sec-semana")

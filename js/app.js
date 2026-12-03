@@ -166,7 +166,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-cadastro]");
   if (!b || !ctx.usuario) return;
   e.preventDefault();
-  abrirCadastro(ctx, b.dataset.cadastro, { categoria: b.dataset.cat || undefined, cartao: b.dataset.cartao || undefined });
+  abrirCadastro(ctx, b.dataset.cadastro, { categoria: b.dataset.cat || undefined, cartao: b.dataset.cartao || undefined, vence: b.dataset.vence || undefined });
 });
 document.addEventListener("click", (e) => {
   if (ctx.menuAberto && !e.target.closest("#nav")) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); }
