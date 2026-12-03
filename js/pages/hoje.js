@@ -109,7 +109,7 @@ export function renderHoje(root, ctx) {
 
   // Confirmação de pagamento
   const itemPagar = ctx.pagarItem && week.items.find((i) => i.id === ctx.pagarItem);
-  const sugerido = itemPagar ? Math.round(((cover[itemPagar.id] || 0) > 0 ? cover[itemPagar.id] : itemPagar.valor) * 100) / 100 : 0;
+  const sugerido = itemPagar ? Math.round(((cover[itemPagar.id] || 0) > 0 && !ctx.pagarFora ? cover[itemPagar.id] : itemPagar.valor) * 100) / 100 : 0;
   const moedaItem = itemPagar && emOutraMoeda(state, itemPagar) ? itemPagar.moeda : null;
   const contasPg = contasCorrentes(state).map((b) => ({ id: b.id, label: b.banco }));
   const sheetHtml = itemPagar ? `<div class="sheet-backdrop">
@@ -214,9 +214,13 @@ export function renderHoje(root, ctx) {
   const lista = week.ordem.filter(naLista);
   const nPagos = lista.filter((i) => pagos[i.id] && !ehAgendado(pagamento(state, iso, i.id), hojeISO)).length;
   const aberto = ((ctx.hojeAberto || {})[iso]) || {};
+  // Despesa única desta semana: a data sugerida fica dentro do período que estou vendo
+  const diasISO = weekDays(payday).map(toISO);
+  const venceSugerido = toISO(payday) >= hojeISO ? toISO(payday) : diasISO.slice(0, -1).find((d) => d >= hojeISO) || diasISO[diasISO.length - 2];
   const listaSexta = `<section class="card plano-card" id="sec-semana" aria-labelledby="tit-semana">
       <div class="card-head"><h2 id="tit-semana" tabindex="-1">Contas desta semana</h2><span class="total">${nPagos}/${lista.length} pagas</span></div>
       ${lista.length ? `<ul class="pl-lista">${lista.map(linhaPlano).join("")}</ul>` : `<p class="hint">Nada no plano desta semana.</p>`}
+      <button class="txt-acao add-unica" type="button" data-cadastro="pagar" data-vence="${venceSugerido}">${ICONE.mais}Despesa única nesta semana</button>
     </section>`;
   // Atrasadas (recolhida): todas as que venceram e não foram pagas; as que ainda não estão no plano
   // têm "Incluir nesta semana" (incluir é planejamento: só vira pago quando eu marcar)
@@ -226,7 +230,8 @@ export function renderHoje(root, ctx) {
       : !no ? `<button class="btn mini primary" type="button" data-incluir="${esc(i.id)}">Incluir nesta semana</button>`
       : resto > 0.005 ? `<button class="btn mini" type="button" data-incluir="${esc(i.id)}">Incluir o resto (${money(resto, true)})</button>`
       : `<span class="hint">no plano</span>`;
-    return `<li class="at-linha"><div class="at-txt"><span class="pl-nome">${esc(i.nome)}</span><span class="pl-sub">${i.vence ? `venceu ${shortDate(i.vence)}` : "atrasada"}${i.incluido ? " · incluída no plano" : no ? " · no plano desta semana" : ""}</span></div><b class="num">${money(i.valor, true)}</b>${acao}</li>`;
+    const pagar = !no ? `<button class="btn mini" type="button" data-pagar-item="${esc(i.id)}">Registrar pagamento</button>` : "";
+    return `<li class="at-linha"><div class="at-txt"><span class="pl-nome">${esc(i.nome)}</span><span class="pl-sub">${i.vence ? `venceu ${shortDate(i.vence)}` : "atrasada"}${i.incluido ? " · incluída no plano" : no ? " · no plano desta semana" : ""}</span></div><b class="num">${money(i.valor, true)}</b><div class="at-acoes">${acao}${pagar}</div></li>`;
   };
   const totalAtr = atrasados.reduce((a, b) => a + b.valor, 0);
   const secAtrasadas = `<details class="card sec-dobra sec-atrasadas" id="sec-atrasadas" data-dobra="atrasadas" ${aberto.atrasadas ? "open" : ""}>
@@ -236,7 +241,7 @@ export function renderHoje(root, ctx) {
   const proxima = masc ? `o próximo ${PER}` : `a próxima ${PER}`;
   const resumoFica = `<details class="card sec-dobra fica-card" data-dobra="proxima" ${aberto.proxima ? "open" : ""}>
       <summary class="card-head"><h2 id="tit-fica">Vai para ${proxima}</h2><span class="total num">${fica.length ? money(totalFica, true) : "nada"}</span></summary>
-      ${fica.length ? `<ul class="resumo-lista">${fica.map((i) => { const av = avisoDe(i, null, false); const parte = (cover[i.id] || 0) > 0.005; return `<li class="${av ? "com-aviso" : ""}"><div class="rs-nome"><span>${esc(i.nome)}</span>${i.atrasado ? `<span class="pend">atrasada</span>` : ""}${parte ? `<span class="hint">resto (${money(cover[i.id], true)} no plano)</span>` : ""}${i.adiado ? `<span class="hint">passei para a próxima</span>` : ""}${av ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(av)}</span>` : ""}</div><b class="num">${money(falta(i), true)}</b>${i.adiado ? `<button class="btn mini" type="button" data-voltar="${esc(i.id)}">Trazer de volta</button>` : `<span aria-hidden="true"></span>`}</li>`; }).join("")}</ul>`
+      ${fica.length ? `<ul class="resumo-lista">${fica.map((i) => { const av = avisoDe(i, null, false); const parte = (cover[i.id] || 0) > 0.005; return `<li class="${av ? "com-aviso" : ""}"><div class="rs-nome"><span>${esc(i.nome)}</span>${i.atrasado ? `<span class="pend">atrasada</span>` : ""}${parte ? `<span class="hint">resto (${money(cover[i.id], true)} no plano)</span>` : ""}${i.adiado ? `<span class="hint">passei para a próxima</span>` : ""}${av ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(av)}</span>` : ""}</div><b class="num">${money(falta(i), true)}</b><div class="at-acoes">${i.adiado ? `<button class="btn mini" type="button" data-voltar="${esc(i.id)}">Trazer de volta</button>` : ""}${i.acao === "pagar" || i.grupo === "contas" || i.grupo === "minimos" ? `<button class="btn mini" type="button" data-pagar-item="${esc(i.id)}">Registrar pagamento</button>` : ""}</div></li>`; }).join("")}</ul>`
         : `<p class="hint">Tudo o que está no plano cabe no que entra.</p>`}
     </details>`;
   // Falta para cobrir o que está selecionado (plano inteiro: comprometido + incluídas; conta uma vez só)
@@ -380,6 +385,8 @@ export function renderHoje(root, ctx) {
   }));
   root.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => { marcar("incluidos", b.dataset.tirar, false); persist(); toast("Saiu do plano desta semana"); ctx.rerender(); }));
   root.querySelectorAll("[data-voltar]").forEach((b) => (b.onclick = () => { marcar("adiados", b.dataset.voltar, false); persist(); toast("De volta para esta semana"); ctx.rerender(); }));
+  // Registrar pagamento (pago ou agendado) de conta que está fora da lista principal
+  root.querySelectorAll("[data-pagar-item]").forEach((b) => (b.onclick = () => { ctx.pagarItem = b.dataset.pagarItem; ctx.pagarFora = true; ctx.rerender(); }));
   // Agendada: continua agendada até eu confirmar que saiu
   root.querySelectorAll("[data-confirmar]").forEach((el) => el.addEventListener("change", () => {
     const id = el.dataset.confirmar, p = (state.pagos[iso] || {})[id];
@@ -495,7 +502,7 @@ export function renderHoje(root, ctx) {
   const sheet = root.querySelector("#pay-sheet");
   if (sheet) {
     const item = week.items.find((i) => i.id === ctx.pagarItem);
-    const fechar = () => { ctx.pagarItem = null; ctx.rerender(); };
+    const fechar = () => { ctx.pagarItem = null; ctx.pagarFora = false; ctx.rerender(); };
     const total = () => {
       const v = Number(sheet.querySelector("#pg-valor").value) || 0;
       const j = Number(sheet.querySelector("#pg-juros").value) || 0;
@@ -531,7 +538,7 @@ export function renderHoje(root, ctx) {
       state.pagos[iso] = { ...(state.pagos[iso] || {}), [item.id]: reg };
       // Cartão: o valor pago (sem os juros) baixa o saldo
       if (item.cartao) addMov(state, { id: `pg:${iso}:${item.id}`, cartao: item.cartao, tipo: "pagamento", valor, semana: iso, desc: item.nome, data });
-      ctx.pagarItem = null;
+      ctx.pagarItem = null; ctx.pagarFora = false;
       persist();
       ctx.rerender();
     });

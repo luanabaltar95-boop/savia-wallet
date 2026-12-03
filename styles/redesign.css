@@ -236,3 +236,6 @@ body.com-folha { overflow: hidden; }
 .fica-card .resumo-lista li > .btn.mini { justify-self: end; }
 .fica-card .resumo-lista li { grid-template-columns: minmax(0, 1fr) auto; }
 .fica-card .resumo-lista li > .btn.mini { grid-column: 1 / -1; justify-self: start; }
+.at-acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.at-acoes:empty { display: none; }
+.at-linha > .at-acoes > .hint { align-self: center; }

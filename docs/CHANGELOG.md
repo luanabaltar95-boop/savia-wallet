@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — Despesa única na semana (branch `hoje-despesa-unica`, só preview)
+- Hoje → "Contas desta semana" → "+ Despesa única nesta semana": abre "Adicionar conta a pagar" com "Repete? Não" e a data dentro da semana que está na tela.
+- Corrigido: conta única lançada com data já vencida (inclusive antes do começo da carteira) entra como **atrasada no pagamento em aberto**, com a data real guardada; antes caía numa semana passada e ficava invisível.
+- "Registrar pagamento" também nas contas de "Atrasadas" e "Vai para a próxima semana" (pago ou agendado): um pagamento programado sempre pode ser registrado; agendado sobe para a lista como comprometido.
+- Testes: `tests/ui/hoje.test.py` (32), `tests/contasPagar.test.mjs` (12).
+
 ## 2026-12-02 — Hoje simples (branch `hoje-simples`, só preview)
 - Topo: "Dinheiro que entra na semana" com total e data ("Previsto para 04/12"); "Ver entradas" abre a composição, "Outra entrada", "Meu pagamento" e o orçamento com rótulos (para o plano, já entrou, já saiu, disponível agora). Saiu o bloco "Com $X eu pago".
 - Uma lista só, "Contas desta semana", aberta; "Atrasadas" e "Vai para a próxima semana" recolhidas.

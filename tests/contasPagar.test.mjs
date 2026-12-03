@@ -1,6 +1,6 @@
 // Contas a pagar: formulário → registro certo, sem perder dados (node tests/contasPagar.test.mjs). Dados fictícios.
 const { registroDe, salvarContaPagar, conferir, formDe, listarContasPagar, proximoVencimento } = await import("../js/core/contasPagar.js");
-const { setCiclo } = await import("../js/core/calendar.js");
+const { setCiclo, semanaAberta, toISO } = await import("../js/core/calendar.js");
 setCiclo({ tipo: "semanal", dia: 5 });
 let ok = 0, falhou = 0;
 const t = (nome, fn) => { try { fn(); ok++; console.log("✓", nome); } catch (e) { falhou++; console.log("✗", nome, "→", e.message); } };
@@ -22,6 +22,11 @@ t("não repete, data futura → pontuais no pagamento certo, não atrasada", () 
   const { destino, registro } = registroDe(st(), f({ repete: false, vence: "2026-12-09" }), null, HOJE);
   eq(destino, "pontuais"); eq([registro.semana, registro.atrasado, registro.venceEm, registro.acao], ["2026-12-04", false, "2026-12-09", "pagar"]);
 });
+t("já venceu (até antes do começo da carteira) → atrasada no pagamento em aberto, com a data real", () => {
+  const { registro } = registroDe(st(), f({ repete: false, vence: "2026-11-17" }), null, HOJE);
+  eq([registro.atrasado, registro.venceEm, registro.semana], [true, "2026-11-17", toISO(semanaAberta(st()))]);
+});
+
 t("não repete, data que já passou → atrasada", () => {
   eq(registroDe(st(), f({ repete: false, vence: "2026-11-20" }), null, HOJE).registro.atrasado, true);
 });
