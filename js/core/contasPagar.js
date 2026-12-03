@@ -10,7 +10,7 @@
 // =========================================================
 import { parte, salvarParte } from "./config.js";
 import { moedaBase, converter } from "./cambio.js";
-import { toISO, fromISO, pagamentoAte } from "./calendar.js";
+import { toISO, fromISO, pagamentoAte, semanaAberta } from "./calendar.js";
 
 export const FREQ_PAGAR = [
   { id: "semanal", label: "Toda semana" },
@@ -109,8 +109,10 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
   ["freq", "dia", "diaConfirmar", "desde"].forEach((k) => delete r[k]);
   r.grupo = "contas"; r.acao = "pagar";
   r.venceEm = f.vence;
-  r.semana = toISO(pagamentoAte(fromISO(f.vence)));
   r.atrasado = f.vence < toISO(hoje);
+  // Já venceu: entra como atrasada no pagamento em aberto (senão cairia numa semana que já passou,
+  // ou de antes do começo da carteira, e ficaria invisível). A data real do vencimento fica em venceEm.
+  r.semana = toISO(r.atrasado ? semanaAberta(state) : pagamentoAte(fromISO(f.vence)));
   return { destino: "pontuais", registro: r };
 }
 
