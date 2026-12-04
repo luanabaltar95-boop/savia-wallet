@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04 — Linhas de "Contas desta semana" mais compactas (branch `linha-paga`, só preview)
+- Estado e ação num controle só, abaixo do valor: "✓ Paga", "○ A pagar", "◌ Agendada" (caixinha 18px + texto, 5px entre eles; o rótulo inteiro é tocável, ≈40px). Desmarcar "Paga" continua desfazendo; marcar "Agendada" confirma.
+- O "⋯" fica antes do valor; linha sem menu não reserva mais a coluna. Valores alinhados à direita em todas as linhas.
+- Nome da conta: até 2 linhas antes de cortar; conta paga sem riscado, em tom secundário.
+
 ## 2026-12-04 — Caixa de "pago" (branch `check-visual`, só preview)
 - O ✓ saía do lugar: uma regra antiga da importação de extrato (`.check { display: flex; align-items: flex-start }`) valia para todas as caixas. Agora só vale para rótulos.
 - Caixa nova: contorno visível quando vazia; marcada = verde cheio com ✓ branco centralizado (imagem SVG); Agendada = contorno lilás tracejado; foco com anel lilás; área de toque maior.

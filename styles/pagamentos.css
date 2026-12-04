@@ -71,25 +71,27 @@
 .pl-lista > .pl-linha:first-child { border-top: 0; }
 .pl-n { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 700; }
 .pl-txt { display: grid; min-width: 0; line-height: 1.25; }
-.pl-nome { font-weight: 600; font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nome: até 2 linhas antes de cortar (nomes longos como "Capital One Silver — mínimo") */
+.pl-nome { font-weight: 600; font-size: var(--t-sm); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .pl-sub { font-size: var(--t-xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl-dir { display: grid; justify-items: end; line-height: 1.2; }
+.pl-dir { display: grid; justify-items: end; row-gap: 3px; line-height: 1.2; }
 .pl-dir b { font-size: var(--t-sm); white-space: nowrap; }
+/* Controle compacto: caixinha + estado, juntos (5px), alinhados à direita sob o valor */
+.pl-ctrl { position: relative; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 11px; color: var(--ink-3); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.pl-ctrl::before { content: ""; position: absolute; inset: -11px -4px; } /* área de toque ≈ 40px de altura */
+.pl-ctrl .check { position: relative; z-index: 1; width: 18px; height: 18px; border-width: 1.5px; }
 .pl-st { font-size: 11px; color: var(--ink-3); }
-.pl-st.ok { color: var(--green); }
+.pl-st.ok { color: var(--green); font-weight: 700; }
 .pl-st.terra { color: var(--terra); font-weight: 600; }
 .pl-st.lilac { color: var(--lilac); }
-.pl-linha .check { width: 28px; height: 28px; justify-self: end; }
-/* área de toque maior que o círculo */
-.pl-linha .check { position: relative; }
-.pl-linha .check::before { content: ""; position: absolute; inset: -9px; }
-/* Paga: só o texto esmaece; o ✓ verde continua forte */
-.pl-linha.done .pl-txt, .pl-linha.done .pl-dir b { opacity: .55; }
-.pl-linha.done .pl-nome { text-decoration: line-through; color: var(--ink-3); }
-.pl-linha.done .pl-st { opacity: 1; font-weight: 700; }
+.pl-ctrl:has(.check:focus-visible) { outline: 3px solid var(--lilac); outline-offset: 3px; border-radius: 8px; }
+.pl-ctrl .check:focus-visible { outline: 0; }
+/* Paga: o "✓ Paga" já diz o estado; nome legível em tom secundário, sem riscado */
+.pl-linha.done .pl-nome { color: var(--ink-2); }
+.pl-linha.done .pl-dir b { color: var(--ink-2); }
 /* Agendada: contorno lilás tracejado (ainda não saiu; marcar = confirmar) */
 .pl-linha .check[data-confirmar] { border-style: dashed; border-color: var(--lilac); }
-.pl-linha .check[data-confirmar]:hover { border-style: solid; }
+.pl-ctrl:hover .check[data-confirmar] { border-style: solid; }
 .pl-linha.done .pl-n { background: var(--green-soft); color: var(--green); }
 
 /* ---------- Bottom sheet (ações e formulários) ---------- */
