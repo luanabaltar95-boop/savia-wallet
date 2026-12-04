@@ -26,6 +26,7 @@ Tokens em `styles/tokens.css`. Mobile primeiro.
 - Opções em **bottom sheet** (`.sheet`, `.sheet-acoes`), toque ≥ 44px.
 - Etiqueta de origem só quando muda a leitura do valor (`fonteTag`): **previsto**, estimativa, falta dado. Valor realizado/conferido não leva selo. Previsão no texto: `.previsto` ("≈ previsão …").
 - Moeda: com uma moeda só, o símbolo; com mais de uma, o código (USD, BRL, ARS) — `prepararSimbolos()`.
+- Caixa de marcar (`input.check`): vazia com contorno; marcada verde com ✓ branco; agendada com contorno lilás tracejado (marcar = confirmar que saiu).
 - Cor nunca é a única pista: pendência leva "!" e texto (`.pend`), opção escolhida leva ✓.
 - Etapas: `.cam-lista` / `.cam-etapa.ok|atual` com número em círculo.
 - Textos curtos, em primeira pessoa ("Guardo por semana", "Meu pagamento").

@@ -79,12 +79,17 @@
 .pl-st.ok { color: var(--green); }
 .pl-st.terra { color: var(--terra); font-weight: 600; }
 .pl-st.lilac { color: var(--lilac); }
-.pl-linha .check { width: 26px; height: 26px; justify-self: end; }
+.pl-linha .check { width: 28px; height: 28px; justify-self: end; }
 /* área de toque maior que o círculo */
 .pl-linha .check { position: relative; }
 .pl-linha .check::before { content: ""; position: absolute; inset: -9px; }
-.pl-linha.done { opacity: .6; }
+/* Paga: só o texto esmaece; o ✓ verde continua forte */
+.pl-linha.done .pl-txt, .pl-linha.done .pl-dir b { opacity: .55; }
 .pl-linha.done .pl-nome { text-decoration: line-through; color: var(--ink-3); }
+.pl-linha.done .pl-st { opacity: 1; font-weight: 700; }
+/* Agendada: contorno lilás tracejado (ainda não saiu; marcar = confirmar) */
+.pl-linha .check[data-confirmar] { border-style: dashed; border-color: var(--lilac); }
+.pl-linha .check[data-confirmar]:hover { border-style: solid; }
 .pl-linha.done .pl-n { background: var(--green-soft); color: var(--green); }
 
 /* ---------- Bottom sheet (ações e formulários) ---------- */
