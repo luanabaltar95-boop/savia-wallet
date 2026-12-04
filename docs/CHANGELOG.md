@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04 — Caixa de "pago" (branch `check-visual`, só preview)
+- O ✓ saía do lugar: uma regra antiga da importação de extrato (`.check { display: flex; align-items: flex-start }`) valia para todas as caixas. Agora só vale para rótulos.
+- Caixa nova: contorno visível quando vazia; marcada = verde cheio com ✓ branco centralizado (imagem SVG); Agendada = contorno lilás tracejado; foco com anel lilás; área de toque maior.
+- Linha paga: só o texto esmaece; o ✓ continua forte.
+
 ## 2026-12-03 — Despesa única na semana (branch `hoje-despesa-unica`, só preview)
 - Hoje → "Contas desta semana" → "+ Despesa única nesta semana": abre "Adicionar conta a pagar" com "Repete? Não" e a data dentro da semana que está na tela.
 - Corrigido: conta única lançada com data já vencida (inclusive antes do começo da carteira) entra como **atrasada no pagamento em aberto**, com a data real guardada; antes caía numa semana passada e ficava invisível.
