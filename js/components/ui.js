@@ -132,15 +132,17 @@ export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, d
     info && Number(info.juros) ? `+ ${money(Number(info.juros), true)} juros` : "",
   ].filter(Boolean).map(esc).join(" · ");
   const [st, cls] = agendado ? ["Agendada", "lilac"] : pago ? ["Paga", "ok"] : debito ? ["Débito automático", "lilac"] : item.atrasado ? ["Atrasada", "terra"] : item.acao === "guardar" ? ["Guardar", "lilac"] : item.grupo === "vida" ? ["Para usar", ""] : ["A pagar", ""];
-  const check = agendado
-    ? `<input class="check" type="checkbox" data-confirmar="${esc(item.id)}" aria-label="Confirmar que o pagamento de ${esc(item.nome)} saiu">`
-    : `<input class="check" type="checkbox" data-pago="${esc(item.id)}" ${pago ? "checked" : ""} aria-label="Marcar ${esc(item.nome)} como pago">`;
-  return `<li class="pl-linha ${pago ? "done" : ""} ${aviso ? "com-aviso" : ""}">
+  // Estado + ação num controle só, abaixo do valor: "✓ Paga", "○ A pagar", "◌ Agendada".
+  // O rótulo inteiro é tocável; desmarcar "Paga" desfaz o pagamento.
+  const nome = esc(item.nome);
+  const input = agendado
+    ? `<input class="check" type="checkbox" data-confirmar="${esc(item.id)}" aria-label="${nome}: agendada. Marcar para confirmar que o pagamento saiu">`
+    : `<input class="check" type="checkbox" data-pago="${esc(item.id)}" ${pago ? "checked" : ""} aria-label="${pago ? `${nome}: paga. Desmarcar para desfazer` : `Marcar ${nome} como pago`}">`;
+  return `<li class="pl-linha ${pago ? "done" : ""} ${menu ? "" : "sem-menu"} ${aviso ? "com-aviso" : ""}">
     <span class="pl-n num">${n || ""}</span>
-    <div class="pl-txt"><span class="pl-nome">${esc(item.nome)}</span>${sub ? `<span class="pl-sub">${sub}</span>` : ""}${aviso ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(aviso)}</span>` : ""}</div>
-    <div class="pl-dir"><b class="num">${money(valorAgora, true)}</b><span class="pl-st ${cls}">${st}</span></div>
-    ${menu ? `<button class="pl-menu" type="button" data-mover="${esc(item.id)}" aria-label="Ajustar o plano de ${esc(item.nome)}">⋯</button>` : `<span aria-hidden="true"></span>`}
-    ${check}
+    <div class="pl-txt"><span class="pl-nome">${nome}</span>${sub ? `<span class="pl-sub">${sub}</span>` : ""}${aviso ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(aviso)}</span>` : ""}</div>
+    ${menu ? `<button class="pl-menu" type="button" data-mover="${esc(item.id)}" aria-label="Ajustar o plano de ${nome}">⋯</button>` : ""}
+    <div class="pl-dir"><b class="num">${money(valorAgora, true)}</b><label class="pl-ctrl ${cls}">${input}<span class="pl-st ${cls}" aria-hidden="true">${st}</span></label></div>
   </li>`;
 }
 

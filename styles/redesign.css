@@ -182,8 +182,11 @@ body.com-folha { overflow: hidden; }
 .periodo-solto { margin-bottom: var(--s3); }
 
 /* ---------- Pagamentos da semana: ordem, avisos, cartão ---------- */
-.pl-linha { grid-template-columns: 22px minmax(0, 1fr) auto 44px 28px; }
-.pl-menu { min-width: 44px; min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); font-size: 22px; line-height: 1; cursor: pointer; }
+/* Linha: nº · nome · ⋯ (se houver) · valor com o controle "✓ Paga"/"○ A pagar" logo abaixo.
+   Sem menu, a coluna some (nada de espaço reservado) e o nome ganha a largura. */
+.pl-linha { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
+.pl-linha.sem-menu { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.pl-menu { min-width: 36px; min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); font-size: 22px; line-height: 1; cursor: pointer; }
 .pl-menu:hover { background: var(--surface-2); }
 .pl-menu:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
 .pl-aviso { display: block; margin-top: 2px; font-size: var(--t-xs); font-weight: 600; color: #8a4b12; }
