@@ -215,7 +215,6 @@ async def rodada_padrao(b, ana_id):
     tok = json.loads(await pg.evaluate("localStorage.getItem('savia-wallet-auth')"))["access_token"]
     st, linhas = http("GET", "http://127.0.0.1:3999/wallet_carteiras?select=user_id,dados", token=tok)
     check(st == 200 and len(linhas) == 1 and "BANCO-DA-ANA" not in json.dumps(linhas), "isolamento: a convidada só lê a própria carteira")
-    await pg.click("#plus") if await pg.locator("#plus").count() else None
     await pg.goto(URL + "#ajustes"); await pg.wait_for_timeout(1500)
     await pg.click("#sair"); await pg.wait_for_timeout(1500)
     await pg.fill("#lg-user", "@ana"); await pg.fill("#lg-pass", SENHA_ANA); await pg.click("#login button[type=submit]"); await pg.wait_for_timeout(2500)

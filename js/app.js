@@ -144,7 +144,7 @@ window.addEventListener("hashchange", () => {
   ctx.menuAberto = false; render(); window.scrollTo(0, 0);
 });
 
-// "+" (ações de adicionar) e "Mais" (páginas): abrem/fecham sem redesenhar a página
+// "Mais" (páginas): abre/fecha sem redesenhar a página
 const menu = (estado) => {
   ctx.menuAberto = estado;
   renderNav(nav, current(), estado, ctx.state);
@@ -154,11 +154,8 @@ const menu = (estado) => {
 };
 nav.addEventListener("click", (e) => {
   // não deixa o clique chegar ao "fechar ao tocar fora" (o botão é redesenhado)
-  if (e.target.closest("#plus, #mais, [data-close], [data-acao]")) e.stopPropagation();
-  const acao = e.target.closest("[data-acao]");
-  if (acao) { ctx.voltarFoco = null; menu(false); return abrirCadastro(ctx, acao.dataset.acao); }
-  if (e.target.closest("#plus")) { ctx.voltarFoco = "plus"; menu(ctx.menuAberto === "acoes" ? false : "acoes"); }
-  else if (e.target.closest("#mais")) { ctx.voltarFoco = "mais"; menu(ctx.menuAberto === "mais" ? false : "mais"); }
+  if (e.target.closest("#mais, [data-close]")) e.stopPropagation();
+  if (e.target.closest("#mais")) { ctx.voltarFoco = "mais"; menu(ctx.menuAberto === "mais" ? false : "mais"); }
   else if (e.target.closest("[data-close]")) menu(false);
 });
 // Botões de qualquer página que abrem um cadastro: data-cadastro="gasto|pagar|banco|cartao"

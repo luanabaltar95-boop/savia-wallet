@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 — Celular: arrastar contas, 4 abas e avanço na Home (branch `ajustes-celular`, só preview)
+- **Arrastar para reordenar** (Hoje → Contas desta semana): alça ⠿ nas contas que podem mudar de lugar. Segurar (~180 ms) ou deslizar na alça começa o arraste; a linha flutua e uma faixa verde mostra onde encaixa; perto da borda a página rola. Ao soltar, salva a ordem da semana (`state.ordem[iso]`) e o plano recalcula. Toque curto e rolagem pelo resto da linha não arrastam. Teclado: ↑/↓ na alça. Componente reutilizável `js/components/arrastar.js`.
+- Menu ⋯: sai "Subir/Descer uma posição"; ficam "Pagar primeiro", "Passar para a próxima semana" e "Ou levar para a posição" (alternativa sem arrastar).
+- **Barra de baixo com 4 abas iguais**: Home, Hoje, Contas (Minhas contas) e Mais; ativa em verde com traço. Sai o "+" flutuante e o atalho extra. As ações ficam onde a coisa mora: Hoje ("Despesa única", "Registrar gasto", "Pagar cartão"), Contas ("Adicionar banco", "Registrar gasto", "Adicionar conta a pagar"), Dívidas ("Pagar cartão", "Adicionar cartão"), entradas na Hoje ("Outra entrada"). Meu menu perde "pôr na barra".
+- **Home**: o percentual e a barra do objetivo em vista voltam para o cartão do gatinho, logo abaixo da ilustração e antes de "Próximo marco" ("x% do objetivo"; objetivos contínuos: "x de y em dia"). Mesmo número que move o gatinho.
+
 ## 2026-12-04 — Futuras que não podem atrasar (branch `futura-nao-atrasa`, só preview)
 - Em Ajustes → Futuras, nova marca "Não pode atrasar" (ex.: reserva que cancela se não pagar até a data).
 - Marcada, a futura entra na camada "inadiáveis" (com cartões e contas que não podem atrasar), antes das atrasadas. Sem a marca, nada muda.

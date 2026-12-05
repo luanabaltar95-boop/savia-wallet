@@ -117,7 +117,7 @@ const VERBO ={ pagar: "pagar", guardar: "guardar", usar: "para usar" };
 // Linha compacta do plano: nº · nome e detalhe · valor e status · marcar
 // Linha do plano. agendado: data do pagamento agendado (ainda não confirmado; não conta como pago);
 // debito: banco do débito automático; noPlano: atrasada incluída no plano; aviso: risco; menu: botão ⋯
-export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, debito, aviso, menu, noPlano }) {
+export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, debito, aviso, menu, noPlano, alca }) {
   const parcial = !info && valorAgora < item.valor - 0.005 && valorAgora > 0.005;
   const sub = [
     noPlano ? "Atrasada · incluída no plano" : "",
@@ -138,7 +138,10 @@ export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, d
   const input = agendado
     ? `<input class="check" type="checkbox" data-confirmar="${esc(item.id)}" aria-label="${nome}: agendada. Marcar para confirmar que o pagamento saiu">`
     : `<input class="check" type="checkbox" data-pago="${esc(item.id)}" ${pago ? "checked" : ""} aria-label="${pago ? `${nome}: paga. Desmarcar para desfazer` : `Marcar ${nome} como pago`}">`;
-  return `<li class="pl-linha ${pago ? "done" : ""} ${menu ? "" : "sem-menu"} ${aviso ? "com-aviso" : ""}">
+  // Alça (⠿): segurar e arrastar muda a prioridade; ↑/↓ no teclado também
+  const grip = alca ? `<button class="pl-alca" type="button" data-alca="${esc(item.id)}" aria-label="Reordenar ${nome}, posição ${n || ""}. Use as setas para mover" aria-roledescription="alça de arrastar"><svg viewBox="0 0 12 20" aria-hidden="true"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg></button>` : `<span class="pl-alca vazia" aria-hidden="true"></span>`;
+  return `<li class="pl-linha ${pago ? "done" : ""} ${menu ? "" : "sem-menu"} ${aviso ? "com-aviso" : ""}" data-id="${esc(item.id)}">
+    ${grip}
     <span class="pl-n num">${n || ""}</span>
     <div class="pl-txt"><span class="pl-nome">${nome}</span>${sub ? `<span class="pl-sub">${sub}</span>` : ""}${aviso ? `<span class="pl-aviso" role="note"><span aria-hidden="true">⚠</span> ${esc(aviso)}</span>` : ""}</div>
     ${menu ? `<button class="pl-menu" type="button" data-mover="${esc(item.id)}" aria-label="Ajustar o plano de ${nome}">⋯</button>` : ""}

@@ -52,15 +52,7 @@ button, input { font: inherit; color: inherit; }
   .fill { transition: width .5s ease; }
 }
 
-/* Botão + e menu */
-.nav .plus {
-  width: 56px; height: 56px; margin: -18px var(--s5) 0; border: 0; border-radius: 50%;
-  background: var(--green); color: #fff; display: grid; place-items: center; cursor: pointer;
-  box-shadow: 0 6px 18px rgba(60, 138, 102, .35);
-}
-.nav .plus svg { width: 26px; height: 26px; transition: transform .2s; }
-.nav .plus.open svg { transform: rotate(45deg); }
-.nav .plus.on:not(.open) { box-shadow: 0 0 0 4px var(--green-soft), 0 6px 18px rgba(60, 138, 102, .35); }
+/* Menu "Mais" */
 .menu-backdrop { position: fixed; inset: 0; bottom: var(--nav-h); background: rgba(42, 38, 32, .25); }
 .menu-sheet {
   position: absolute; left: 50%; bottom: calc(100% + var(--s3)); transform: translateX(-50%);
@@ -75,10 +67,11 @@ button, input { font: inherit; color: inherit; }
 .menu-icon svg { width: 22px; height: 22px; }
 @media (prefers-reduced-motion: no-preference) { .menu-sheet { animation: up .18s ease-out; } }
 
-/* Barra com atalhos: cada item divide o espaço; o + fica no meio */
-.nav ul { display: flex; }
-.nav ul > li { flex: 1 1 0; display: flex; justify-content: center; }
-.nav ul > li:has(.plus) { flex: 0 0 auto; padding: 0 var(--s2); }
+/* Barra: 4 abas iguais (Home, Hoje, Contas, Mais); a ativa em verde, com um traço em cima */
+.nav ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.nav ul > li { display: flex; min-width: 0; }
+.nav ul > li > a, .nav ul > li > .tab-mais { position: relative; width: 100%; }
+.nav ul a[aria-current=page]::before, .nav .tab-mais.on::before { content: ""; position: absolute; top: 0; left: 50%; width: 28px; height: 3px; margin-left: -14px; border-radius: 0 0 3px 3px; background: var(--green); }
 .faixa-ambiente { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 50; padding: 2px 10px; border-radius: 0 0 8px 8px; background: #8a6d1f; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .03em; pointer-events: none; }
 .demo-aviso { text-align: left; font-size: var(--t-xs); }
 body.com-faixa .app { padding-top: calc(var(--s3) + 14px + env(safe-area-inset-top)); }

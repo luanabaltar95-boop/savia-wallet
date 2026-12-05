@@ -7,18 +7,17 @@
 :root { --pend: #8a5a12; --pend-soft: var(--amber-soft); }
 
 /* ---------- Navegação ---------- */
-.nav ul > li:has(.plus) { padding: 0 var(--s1); }
-.nav .plus { margin: -18px var(--s2) 0; }
 .nav .tab-mais {
   display: grid; place-items: center; gap: 2px; min-height: var(--nav-h); width: 100%;
   border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .nav .tab-mais svg { width: 22px; height: 22px; }
 .nav .tab-mais.on, .nav .tab-mais[aria-expanded=true] { color: var(--green); }
-.nav ul a:focus-visible, .nav .tab-mais:focus-visible, .nav .plus:focus-visible { outline: 3px solid var(--lilac); outline-offset: -3px; border-radius: 12px; }
+.nav ul a:focus-visible, .nav .tab-mais:focus-visible { outline: 3px solid var(--lilac); outline-offset: -3px; border-radius: 12px; }
 .menu-item { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .menu-item:focus-visible { outline: 3px solid var(--lilac); outline-offset: -2px; }
-.menu-sheet.acoes .menu-icon { background: var(--green); color: #fff; }
+.sem-acoes { display: flex; flex-wrap: wrap; column-gap: var(--s4); }
+.sem-acoes .txt-acao, .sem-acoes .txt-acao:last-child { color: var(--green); }
 
 /* ---------- Folha de cadastro ---------- */
 body.com-folha { overflow: hidden; }
@@ -117,6 +116,11 @@ body.com-folha { overflow: hidden; }
 .passo-txt { margin: 0; font-size: var(--t-md, 17px); font-weight: 600; line-height: 1.35; }
 .jornada-card { padding: 0; overflow: hidden; gap: 0; background: var(--lilac-soft); }
 .jornada-card .scene { aspect-ratio: 400 / 200; }
+/* Avanço do objetivo, logo abaixo do gatinho (o gatinho anda com o mesmo número) */
+.jornada-prog { display: grid; gap: 6px; padding: var(--s3) var(--s4) 0; }
+.jornada-prog p { margin: 0; display: flex; align-items: baseline; gap: 6px; color: var(--ink-2); font-size: var(--t-sm); }
+.jornada-prog b { font-size: var(--t-lg); color: var(--ink); }
+.jornada-prog .track { height: 10px; background: color-mix(in srgb, var(--lilac) 18%, var(--surface)); }
 .jornada-pe { padding: var(--s3) var(--s4) var(--s4); display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s3); flex-wrap: wrap; }
 .jornada-pe p { margin: 0; display: grid; gap: 2px; }
 .jornada-pe b { color: #3b3170; }
@@ -184,8 +188,23 @@ body.com-folha { overflow: hidden; }
 /* ---------- Pagamentos da semana: ordem, avisos, cartão ---------- */
 /* Linha: nº · nome · ⋯ (se houver) · valor com o controle "✓ Paga"/"○ A pagar" logo abaixo.
    Sem menu, a coluna some (nada de espaço reservado) e o nome ganha a largura. */
-.pl-linha { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
-.pl-linha.sem-menu { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.pl-linha { grid-template-columns: 18px 22px minmax(0, 1fr) auto auto; column-gap: 6px; }
+.pl-linha.sem-menu { grid-template-columns: 18px 22px minmax(0, 1fr) auto; }
+/* Alça de arrastar: discreta; o alvo de toque é maior que o desenho */
+.pl-alca { position: relative; width: 18px; height: 32px; padding: 0; margin: 0; border: 0; background: none; color: var(--ink-3); opacity: .55; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; display: grid; place-items: center; }
+.pl-alca::before { content: ""; position: absolute; inset: -6px -8px -6px -10px; }
+.pl-alca svg { width: 9px; height: 15px; fill: currentColor; }
+.pl-alca:hover, .pl-alca:focus-visible { opacity: 1; color: var(--ink-2); }
+.pl-alca:focus-visible { outline: 3px solid var(--lilac); outline-offset: 1px; border-radius: 6px; }
+.pl-alca.vazia { visibility: hidden; }
+/* Durante o arraste: a linha flutua; uma faixa verde mostra onde vai encaixar */
+.pl-linha.arrastando { position: relative; z-index: 5; background: var(--surface); border-radius: 12px; box-shadow: 0 10px 28px rgba(40, 30, 20, .22); border-top-color: transparent; transition: none; }
+.pl-linha.arrastando .pl-alca { opacity: 1; color: var(--green); cursor: grabbing; }
+.pl-lista.em-arraste > .pl-linha:not(.arrastando) { transition: none; }
+.pl-lista .encaixe { list-style: none; height: 4px; margin: -2px 0; border-radius: 4px; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+body.sem-selecao { -webkit-user-select: none; user-select: none; }
+.mv-pos-linha { display: flex; gap: var(--s2); }
+.mv-pos-linha select { flex: 1; min-width: 0; }
 .pl-menu { min-width: 36px; min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); font-size: 22px; line-height: 1; cursor: pointer; }
 .pl-menu:hover { background: var(--surface-2); }
 .pl-menu:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }

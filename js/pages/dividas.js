@@ -77,7 +77,10 @@ export function renderDividas(root, ctx) {
 
     ${seed.outras.length ? `<section class="card"><div class="card-head"><h2>Outras dívidas</h2></div><ul class="debts">${outras}</ul></section>` : ""}
 
-    <button class="btn block" type="button" data-cadastro="cartao">${ICO.mais} Adicionar cartão</button>
+    <div class="acoes-sec">
+      ${seed.cartoes.length ? `<button class="btn primary" type="button" data-cadastro="pagarCartao">${ICO.mais} Pagar cartão</button>` : ""}
+      <button class="btn" type="button" data-cadastro="cartao">${ICO.mais} Adicionar cartão</button>
+    </div>
     <p class="foot">Previsões aproximadas: dependem do que entra e do que é pago; juros estimados em alguns cartões e mínimos a confirmar nas faturas. Juros totais até quitar ≈ ${money(sim.juros)}.</p>
     ${syncNote(ctx)}
   `;

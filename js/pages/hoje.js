@@ -24,6 +24,7 @@ import { ICONE } from "../components/icones.js";
 import { ativo } from "../core/modulos.js";
 import { emOutraMoeda, aprender, fmtMoeda } from "../core/cambio.js";
 import { weekNav, bindWeekNav } from "../components/weekNav.js";
+import { ativarArrastar } from "../components/arrastar.js";
 
 
 export function renderHoje(root, ctx) {
@@ -87,6 +88,8 @@ export function renderHoje(root, ctx) {
 
   // Mudar a ordem de uma conta (⋯)
   const itemMover = ctx.moverItem && week.items.find((i) => i.id === ctx.moverItem);
+  // Posições possíveis (as linhas que podem mudar de lugar, na ordem da lista)
+  const posicoes = itemMover ? week.ordem.filter((i) => !i.travado && !i.adiado && (i.grupo === "vida" || i.incluido || !!pagos[i.id] || (cover[i.id] || 0) > 0.005)).map((i, k) => ({ id: i.id, nome: i.nome, k, n: week.ordem.indexOf(i) + 1 })) : [];
   const moverHtml = itemMover ? `<div class="sheet-backdrop">
       <div class="sheet" id="mover-sheet" role="dialog" aria-modal="true" aria-labelledby="mv-title">
         <div class="sheet-grip"></div>
@@ -98,9 +101,10 @@ export function renderHoje(root, ctx) {
           itemMover.incluido ? `<button class="btn block" type="button" data-mv="devolver">Devolver para a próxima semana</button>` :
           itemMover.adiado ? `<button class="btn block" type="button" data-mv="voltar">Trazer de volta para esta semana</button>` : `
           <button class="btn primary block" type="button" data-mv="topo">Pagar primeiro</button>
-          <button class="btn block" type="button" data-mv="subir">Subir uma posição</button>
-          <button class="btn block" type="button" data-mv="descer">Descer uma posição</button>
-          <button class="btn block" type="button" data-mv="adiar">Passar para a próxima semana</button>`}
+          <button class="btn block" type="button" data-mv="adiar">Passar para a próxima semana</button>
+          ${posicoes.length > 1 ? `<label class="field mv-pos" for="mv-pos"><span class="lbl">Ou levar para a posição</span>
+            <span class="mv-pos-linha"><select id="mv-pos">${posicoes.map((p) => `<option value="${p.k}" ${p.id === itemMover.id ? "selected" : ""}>${p.id === itemMover.id ? `Onde está agora (${p.n}º)` : `Antes de ${esc(p.nome)} (${p.n}º)`}</option>`).join("")}<option value="fim">Por último</option></select>
+            <button class="btn" type="button" data-mv="posicao">Mover</button></span></label>` : ""}`}
           <button class="btn block" type="button" data-mv="fechar">Cancelar</button>
         </div>
         ${!itemMover.adiado && itemMover.cartao ? `<p class="hint"><span aria-hidden="true">⚠</span> Cartão: atrasar tira crédito e pode bloquear o cartão.</p>` : ""}
@@ -206,6 +210,7 @@ export function renderHoje(root, ctx) {
       aviso: avisoDe(i, info, cabe),
       noPlano: i.atrasado,
       menu: !i.travado || agendada,
+      alca: !i.travado && !i.adiado,
     });
   };
   // Contas desta semana: uma lista só — o que vence no período e está no plano, as atrasadas
@@ -220,7 +225,11 @@ export function renderHoje(root, ctx) {
   const listaSexta = `<section class="card plano-card" id="sec-semana" aria-labelledby="tit-semana">
       <div class="card-head"><h2 id="tit-semana" tabindex="-1">Contas desta semana</h2><span class="total">${nPagos}/${lista.length} pagas</span></div>
       ${lista.length ? `<ul class="pl-lista">${lista.map(linhaPlano).join("")}</ul>` : `<p class="hint">Nada no plano desta semana.</p>`}
-      <button class="txt-acao add-unica" type="button" data-cadastro="pagar" data-vence="${venceSugerido}">${ICONE.mais}Despesa única nesta semana</button>
+      <div class="sem-acoes">
+        <button class="txt-acao add-unica" type="button" data-cadastro="pagar" data-vence="${venceSugerido}">${ICONE.mais}Despesa única nesta semana</button>
+        <button class="txt-acao add-gasto" type="button" data-cadastro="gasto">${ICONE.mais}Registrar gasto</button>
+        ${(ctx.seed.cartoes || []).length ? `<button class="txt-acao add-pgcartao" type="button" data-cadastro="pagarCartao">${ICONE.mais}Pagar cartão</button>` : ""}
+      </div>
     </section>`;
   // Atrasadas (recolhida): todas as que venceram e não foram pagas; as que ainda não estão no plano
   // têm "Incluir nesta semana" (incluir é planejamento: só vira pago quando eu marcar)
@@ -433,7 +442,27 @@ export function renderHoje(root, ctx) {
     (pc.querySelector('input[name="liberar"]') || pc.querySelector("button")).focus();
   }
 
-  // Mudar a ordem (só desta semana): a lista é a ordem atual, sem o que já está comprometido
+  // Mudar a ordem (só desta semana): tiro a conta de onde está e ponho logo antes de outra
+  // (null = no fim). Mexe só na prioridade: valor, vencimento e pagamento ficam iguais.
+  function reordenar(id, antesDe) {
+    const lista = week.ordem.filter((i) => !i.travado).map((i) => i.id).filter((x) => x !== id);
+    const k = antesDe ? lista.indexOf(antesDe) : -1;
+    lista.splice(k >= 0 ? k : lista.length, 0, id);
+    state.ordem = { ...(state.ordem || {}), [iso]: lista };
+  }
+  // Arrastar pela alça (ou ↑/↓ nela): salva e redesenha o plano com a nova prioridade
+  const focarAlca = (id) => requestAnimationFrame(() => document.querySelector(`[data-alca="${CSS.escape(id)}"]`)?.focus());
+  ativarArrastar(root.querySelector("#sec-semana .pl-lista"), {
+    aoSoltar: (id, antesDe) => { reordenar(id, antesDe); persist(); ctx.rerender(); toast("Ordem salva para esta semana"); },
+    aoMoverTeclado: (id, delta) => {
+      const vis = [...root.querySelectorAll("#sec-semana .pl-lista [data-alca]")].map((b) => b.dataset.alca);
+      const k = vis.indexOf(id), para = k + delta;
+      if (k < 0 || para < 0 || para >= vis.length) return;
+      reordenar(id, delta < 0 ? vis[para] : vis[para + 1] || null);
+      persist(); ctx.rerender(); focarAlca(id);
+      toast(`Posição ${para + 1} de ${vis.length}`);
+    },
+  });
   root.querySelectorAll("[data-mover]").forEach((b) => (b.onclick = () => { ctx.moverItem = b.dataset.mover; ctx.rerender(); }));
   const os = root.querySelector("#ordem-sugerida");
   if (os) os.onclick = () => {
@@ -462,16 +491,13 @@ export function renderHoje(root, ctx) {
         if (acao === "adiar") ad[id] = true; else delete ad[id];
         state.adiados = { ...(state.adiados || {}), [iso]: ad };
         toast(acao === "adiar" ? "Passei para a próxima semana" : "De volta para esta semana");
-      } else {
-        const lista = week.ordem.filter((i) => !i.travado).map((i) => i.id);
-        const k = lista.indexOf(id);
-        if (k >= 0) {
-          lista.splice(k, 1);
-          const para = acao === "topo" ? 0 : acao === "subir" ? Math.max(0, k - 1) : Math.min(lista.length, k + 1);
-          lista.splice(para, 0, id);
-          state.ordem = { ...(state.ordem || {}), [iso]: lista };
-          toast(acao === "topo" ? "Vai ser paga primeiro" : "Ordem mudada");
-        }
+      } else if (acao === "topo") {
+        reordenar(id, (week.ordem.find((i) => !i.travado && i.id !== id) || {}).id || null);
+        toast("Vai ser paga primeiro");
+      } else if (acao === "posicao") {
+        const v = mv.querySelector("#mv-pos").value;
+        const destino = v === "fim" ? null : posicoes[Number(v)];
+        if (!destino || destino.id !== id) { reordenar(id, destino ? destino.id : null); toast("Ordem mudada"); }
       }
       ctx.moverItem = null;
       persist();
