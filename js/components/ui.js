@@ -155,13 +155,13 @@ export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, d
 // abre os detalhes e as ações; a caixinha tem alvo próprio. No modo Organizar aparecem
 // a posição e a alça de arrastar.
 export const GRIP = `<svg viewBox="0 0 12 20" aria-hidden="true"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg>`;
-export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, input, n, organizar, alca, done, abrir }) {
+export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, input, n, organizar, alca, done, abrir, icone = "" }) {
   const [st, cls] = estado;
   const nm = esc(nome);
   return `<li class="ct-linha ${done ? "done" : ""} ${organizar ? "org" : ""}" data-id="${esc(id)}">
     ${organizar ? (alca ? `<button class="pl-alca" type="button" data-alca="${esc(id)}" aria-label="Mover ${nm}, posição ${n}. Segure e arraste, ou use as setas" aria-roledescription="alça de arrastar">${GRIP}</button>` : `<span class="pl-alca vazia" aria-hidden="true"></span>`) : ""}
-    ${organizar ? `<span class="pl-n num">${n || ""}</span>` : ""}
-    <button class="ct-abrir" type="button" data-abrir="${esc(abrir || id)}"><span class="ct-nome">${nm}</span>${sub ? `<span class="ct-sub ${subCls}">${sub}</span>` : ""}<span class="sr-only">. Ver detalhes</span></button>
+    ${organizar ? `<span class="pl-n num">${n || ""}</span>` : `<span class="fin-ico" aria-hidden="true">${icone}</span>`}
+    <button class="ct-abrir" type="button" data-abrir="${esc(abrir || id)}"><span class="ct-nome">${nm}</span>${sub ? `<span class="ct-sub ${subCls}">${sub}</span>` : ""}</button>
     <div class="ct-dir"><b class="num">${valor}</b>${input ? `<label class="pl-ctrl ${cls}">${input}<span class="pl-st ${cls}" aria-hidden="true">${st}</span></label>` : `<span class="pl-st ${cls}">${st}</span>`}</div>
   </li>`;
 }
@@ -197,4 +197,50 @@ export function toast(msg) {
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2200);
+}
+
+// =========================================================
+// DESIGN SYSTEM — componentes compartilhados (Product Experience 002)
+// =========================================================
+
+// Alavanca (decisão sim/não). name = campo do formulário; o rótulo é clicável.
+export function toggle({ name, label, checked = false, desc = "", id, attrs = "" }) {
+  const i = id || `tg-${name}`;
+  return `<label class="tgl" for="${i}">
+    <span class="tgl-txt"><span>${esc(label)}</span>${desc ? `<small>${esc(desc)}</small>` : ""}</span>
+    <input class="tgl-in" type="checkbox" role="switch" id="${i}" name="${esc(name)}" ${checked ? "checked" : ""} ${attrs}>
+    <span class="tgl-ui" aria-hidden="true"></span>
+  </label>`;
+}
+
+// Linha de menu: ícone · nome · resumo curto · seta. Link (href) ou botão (data-*).
+export function menuLinha({ href, attrs = "", icon = "", nome, info = "" }) {
+  const corpo = `<span class="ml-ico" aria-hidden="true">${icon}</span><span class="ml-nome">${esc(nome)}</span><span class="ml-info">${esc(String(info ?? ""))}</span><span class="ml-seta" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span>`;
+  return href ? `<li><a class="menu-linha" href="${esc(href)}" ${attrs}>${corpo}</a></li>` : `<li><button class="menu-linha" type="button" ${attrs}>${corpo}</button></li>`;
+}
+
+// Símbolos pequenos de características de uma conta (cada um com nome acessível)
+const S = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const SIMBOLOS = {
+  dividida: { nome: "Dividida com alguém", svg: S('<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c.8-3 3-4.5 5-4.5s4.2 1.5 5 4.5M11 19c.8-3 3-4.5 5-4.5s4.2 1.5 5 4.5"/>') },
+  automatico: { nome: "Débito automático", svg: S('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15"/><path d="M4 20v-5h5"/>') },
+  cartao: { nome: "Cobrada no cartão", svg: S('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>') },
+  prioridade: { nome: "Não pode atrasar", svg: S('<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>') },
+  integral: { nome: "Pagar por inteiro", svg: S('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/>') },
+  contrato: { nome: "Tem data para terminar", svg: S('<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>') },
+  investimento: { nome: "Investimento", svg: S('<path d="M4 17l6-6 4 4 6-7"/><path d="M15 8h5v5"/>') },
+  divida: { nome: "Reduz uma dívida", svg: S('<path d="M12 5v14M6 13l6 6 6-6"/>') },
+};
+export function simbolos(lista) {
+  const its = lista.filter((k) => SIMBOLOS[k]);
+  if (!its.length) return "";
+  return `<span class="simbolos">${its.map((k) => `<span class="simb" title="${SIMBOLOS[k].nome}">${SIMBOLOS[k].svg}<span class="sr-only">${SIMBOLOS[k].nome}</span></span>`).join("")}</span>`;
+}
+
+// Barra de planejamento: partes (pago, reservado, no plano) + o que falta, na proporção do total.
+// Cada parte tem rótulo em texto ao lado (cor nunca é a única pista).
+export function barraPlano(total, partes) {
+  const t = Math.max(Number(total) || 0, 0.01);
+  const segs = partes.filter((p) => p.valor > 0.005).map((p) => `<span class="bp-seg ${p.cls}" style="width:${Math.min(100, (p.valor / t) * 100).toFixed(2)}%"></span>`).join("");
+  return `<div class="bp" role="img" aria-label="${esc(partes.map((p) => `${p.rotulo} ${p.texto}`).join(", "))}">${segs}</div>`;
 }

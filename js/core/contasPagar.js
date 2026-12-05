@@ -54,7 +54,7 @@ export function formDe(state, src, r) {
     debito: r.debito || "", naoAtrasa: !!r.naoAtrasa, cobraEm: r.cobraEm || "",
   };
   if (src === "semanais") return { ...base, repete: true, freq: "semanal", vence: r.desde || "" };
-  if (src === "mensais") return { ...base, repete: true, freq: r.freq || "mensal", vence: r.diaConfirmar ? "" : toISO(proximoVencimento(r.dia)) };
+  if (src === "mensais") return { ...base, repete: true, freq: r.freq || "mensal", vence: r.diaConfirmar ? "" : toISO(proximoVencimento(r.dia)), desde: r.desde || "" };
   return { ...base, repete: false, freq: "mensal", vence: r.venceEm || r.semana || "" };
 }
 
@@ -109,6 +109,8 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
     // Nova: começa no primeiro vencimento. Edição: o começo não muda (o histórico fica igual),
     // exceto quando a frequência precisa de uma referência e ainda não tem.
     if (!antes || (r.freq !== "mensal" && !r.desde)) r.desde = f.vence;
+    // "Começa em" escolhido à mão (Mais opções) vale sobre o automático
+    if (f.desde) r.desde = f.desde;
     return { destino: "mensais", registro: r };
   }
   // Uma vez só: entra no pagamento cuja lista inclui a data; passou da data = atrasada

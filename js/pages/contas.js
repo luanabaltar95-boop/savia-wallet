@@ -4,7 +4,7 @@
 //                    detalhe de um banco: #contas/banco:<id>
 //                    (conferir saldo, editar dados, copiar dados, movimentos)
 //   Gastos           (#contas/gastos)             → "Registrar gasto"
-//   Contas a pagar   (#contas/pagar)              → "Adicionar conta a pagar"
+//   Contas a pagar   (#contas/pagar)              → gerenciador compartilhado (components/gerenciadorContas.js)
 // Transferência e importação de extrato ficam em Bancos.
 // O saldo = último conferido + entradas − pagamentos − gastos ± transferências.
 // =========================================================
@@ -23,6 +23,7 @@ import { gastosListaHtml, bindGastos } from "./gastos.js";
 import { importarHtml, bindImportar } from "./importar.js";
 import { bindWeekNav } from "../components/weekNav.js";
 import { abrirCadastro } from "./cadastros.js";
+import { gerenciadorContasHtml, bindGerenciadorContas } from "../components/gerenciadorContas.js";
 
 const quando = (ts) => (ts ? shortDate(new Date(ts)) : "");
 const AREAS = [
@@ -131,35 +132,9 @@ function areaGastos(ctx) {
     ${gastosListaHtml(ctx)}`;
 }
 
-// ---------- Contas a pagar ----------
+// ---------- Contas a pagar: o mesmo gerenciador de Ajustes → Contas a pagar ----------
 function areaPagar(ctx) {
-  const { state } = ctx;
-  const cats = parte(state, "categorias");
-  const filtro = ctx.filtroCat && cats.some((c) => c.id === ctx.filtroCat) ? ctx.filtroCat : "";
-  const todas = listarContasPagar(state).filter((x) => x.src !== "pontuais" || !(pagoDe(state, x.r.id).quitado || pagoDe(state, x.r.id).total >= Number(x.r.valor || 0) - 0.005));
-  const lista = todas.filter((x) => !filtro || x.categoria === filtro);
-  const freqTxt = (x) => (x.repete ? (FREQ_PAGAR.find((f) => f.id === x.freq) || {}).label : "Uma vez");
-  const cartaoDe = (r) => (r.cobraEm ? (parte(state, "cartoes").find((c) => c.id === r.cobraEm) || {}).nome || "" : "");
-  const valorTxt = (r) => (emOutraMoeda(state, r) ? fmtMoeda(r.valorMoeda, r.moeda) : money(r.valor, true));
-  const linha = (x) => {
-    const atrasada = x.src === "pontuais" && x.r.atrasado;
-    const data = x.src === "semanais" ? "" : x.r.diaConfirmar ? "dia a confirmar" : x.proxima ? `vence ${shortDate(x.proxima)}` : "";
-    return `<li><button type="button" class="linha-item" data-editar-pagar="${x.src}|${x.i}">
-      <span class="li-ico">${icoCat(x.categoria)}</span>
-      <span class="li-txt"><b>${esc(x.r.nome || "Sem nome")}${cartaoDe(x.r) ? ` · ${esc(cartaoDe(x.r))}` : ""}</b><small>${[freqTxt(x), data, cartaoDe(x.r) ? "no cartão" : ""].filter(Boolean).map(esc).join(" · ")}</small></span>
-      <span class="li-val"><b class="num">${valorTxt(x.r)}</b>${atrasada ? `<span class="pend">atrasada</span>` : ""}</span>
-      <span class="li-seta">${ICO.seta}</span></button></li>`;
-  };
-  const n = (id) => todas.filter((x) => x.categoria === id).length;
-  return `
-    <button class="btn primary block" type="button" data-cadastro="pagar" ${filtro ? `data-cat="${esc(filtro)}"` : ""} id="add-pagar">${ICO.mais} Adicionar conta a pagar</button>
-    <div class="filtros" role="group" aria-label="Filtrar por categoria">
-      <button type="button" class="filtro ${!filtro ? "on" : ""}" aria-pressed="${!filtro}" data-filtro="">Todas<span>${todas.length}</span></button>
-      ${cats.map((c) => `<button type="button" class="filtro ${filtro === c.id ? "on" : ""}" aria-pressed="${filtro === c.id}" data-filtro="${esc(c.id)}">${icoCat(c.id)}${esc(c.label)}<span>${n(c.id)}</span></button>`).join("")}
-    </div>
-    ${lista.length ? `<ul class="lista-linhas card">${lista.map(linha).join("")}</ul>`
-      : `<section class="card vazio"><p>${filtro ? "Nenhuma conta nesta categoria ainda." : "Cadastro o que pago todo mês (aluguel, celular, assinaturas) e o que vence uma vez só."}</p></section>`}
-    <p class="hint centro"><a href="#ajustes" data-abrir-sec="contas">Organizar categorias e a ordem das contas</a></p>`;
+  return gerenciadorContasHtml(ctx);
 }
 
 function bindContas(root, ctx, { area, bancoId }) {
@@ -168,11 +143,7 @@ function bindContas(root, ctx, { area, bancoId }) {
   if (area === "gastos") bindGastos(root, ctx);
   if (area === "bancos" && !bancoId) bindImportar(root, ctx);
 
-  root.querySelectorAll("[data-filtro]").forEach((b) => (b.onclick = () => { ctx.filtroCat = b.dataset.filtro; ctx.rerender(); }));
-  root.querySelectorAll("[data-editar-pagar]").forEach((b) => (b.onclick = () => {
-    const [src, i] = b.dataset.editarPagar.split("|");
-    abrirCadastro(ctx, "pagar", { onde: { src, i: Number(i) } });
-  }));
+  if (area === "pagar") bindGerenciadorContas(root, ctx);
   const ed = root.querySelector("#banco-editar");
   if (ed) ed.onclick = () => abrirCadastro(ctx, "banco", { onde: bancoId });
   root.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => { const v = ctx.verConta || {}; ctx.verConta = { ...v, [b.dataset.ver]: !v[b.dataset.ver] }; ctx.rerender(); }));

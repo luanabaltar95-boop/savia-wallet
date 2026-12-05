@@ -51,8 +51,8 @@ button.cam-n { border: 0; cursor: pointer; }
 .recs a, .recs span:first-child { color: var(--ink); text-decoration: none; min-width: 0; }
 .origem { flex: none; padding: 2px 8px; border-radius: var(--r-full); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; background: var(--surface-2); color: var(--ink-3); white-space: nowrap; }
 .origem.confirmado { background: var(--green-soft); color: var(--green); }
-.origem.projecao { background: var(--lilac-soft, #ece8f6); color: var(--lilac); }
-.origem.estimativa { background: #f6efd9; color: #8a6d1f; }
+.origem.projecao { background: var(--lilac-soft, var(--lilac-soft)); color: var(--lilac); }
+.origem.estimativa { background: var(--amber-soft); color: var(--amber-ink); }
 .origem.pendente { background: var(--terra-soft); color: var(--terra); }
 .trilha-card > summary { list-style: none; cursor: pointer; }
 .trilha-card > summary::-webkit-details-marker { display: none; }

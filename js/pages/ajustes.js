@@ -11,7 +11,7 @@ import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/ca
 import { cambioHtml, bindCambio } from "./cambio.js";
 import { meuMenuHtml, bindMeuMenu } from "./meuMenu.js";
 import { bancosAjustesHtml, bindBancosAjustes } from "./bancosAjustes.js";
-import { futurosHtml, bindFuturos } from "./futurosAjustes.js";
+import { gerenciadorContasHtml, bindGerenciadorContas } from "../components/gerenciadorContas.js";
 import { pagamentoHtml, bindPagamento, resumoPagamento } from "./pagamentoAjustes.js";
 import { objetivoHtml, bindObjetivo, objetivoResumo } from "./objetivoAjustes.js";
 import { ativo, blocoLiberado } from "../core/modulos.js";
@@ -24,7 +24,7 @@ import { parte, salvarParte } from "../core/config.js";
 import { FREQS, pagoDe } from "../core/plan.js";
 import { money, shortDate } from "../core/format.js";
 import { fromISO, toISO, addDays, pagamentoAte, nextPayday } from "../core/calendar.js";
-import { field, select, segmented, esc, toast } from "../components/ui.js";
+import { field, select, segmented, esc, toast, menuLinha } from "../components/ui.js";
 import { ICONE, ICO } from "../components/icones.js";
 import { contasCorrentes } from "../core/caixa.js";
 
@@ -38,140 +38,6 @@ const blocoDe = (chave) => (["mensais", "semanais"].includes(chave) ? "contas" :
 // Débito automático: o banco tira sozinho na data (o plano reserva o valor inteiro)
 const opcoesDebito = (st) => [{ id: "", label: "Não, eu pago" }, ...contasCorrentes(st).map((b) => ({ id: b.id, label: `Sim, da ${b.banco}` }))];
 
-// ---------- Contas: uma lista só, por frequência ----------
-const FREQ_CONTAS = [{ id: "semanal", label: "Toda semana" }, ...FREQS];
-const freqDe = (src, r) => (src === "semanais" ? "semanal" : r.freq || "mensal");
-// Campos e em que frequência aparecem ("mes" = qualquer uma menos semanal)
-const CAMPOS_CONTA = [
-  { f: "nome", label: "Nome", type: "text" },
-  { f: "moeda", label: "Moeda", type: "select", options: (st) => opcoesMoeda(st) },
-  { f: "valor", label: "Valor" },
-  { f: "freq", label: "Frequência", type: "select", options: () => FREQ_CONTAS },
-  { f: "dia", label: "Dia do vencimento", so: "mes" },
-  { f: "categoria", label: "Categoria", type: "select", options: (st) => opcoesCategoria(st) },
-  { f: "desde", label: "Começa em", type: "date" },
-  { f: "ate", label: "Termina em (fim do contrato, opcional)", type: "date" },
-  { f: "divida", label: "Abate a dívida", type: "select", options: (st) => opcoesDivida(st), so: "mes" },
-  { f: "investimento", label: "É investimento", type: "checkbox", so: "mes" },
-  { f: "semParcial", label: "Só aceita o valor inteiro (sem pagamento parcial)", type: "checkbox", so: "mes" },
-  { f: "debito", label: "Débito automático", type: "select", options: (st) => opcoesDebito(st), so: "mes" },
-  { f: "naoAtrasa", label: "Não pode atrasar (ex.: aluguel)", type: "checkbox", so: "mes" },
-  { f: "compartilhado", label: "Dividido (aba Dividir)", type: "checkbox", so: "semanal" },
-];
-function linhaConta(src, r, i, state) {
-  const freq = freqDe(src, r);
-  const vis = (c) => !c.so || (c.so === "semanal" ? freq === "semanal" : freq !== "semanal");
-  const campos = CAMPOS_CONTA.map((c) => {
-    const id = `ct-${src}-${i}-${c.f}`;
-    const attrs = `data-f="${c.f}"`;
-    const so = c.so ? `data-so="${c.so}" ${vis(c) ? "" : "hidden"}` : "";
-    if (c.type === "select") {
-      const v = c.f === "freq" ? freq : c.f === "moeda" ? (r.moeda || moedaBase(state)) : String(r[c.f] ?? "");
-      return `<label class="field" for="${id}" ${so}><span class="lbl">${esc(c.label)}</span>
-        <select id="${id}" ${attrs}>${c.options(state).map((o) => `<option value="${esc(o.id)}" ${String(o.id) === v ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label>`;
-    }
-    if (c.type === "checkbox") {
-      const on = c.f === "investimento" ? r.grupo === "investimento" : !!r[c.f];
-      return `<label class="check-field" for="${id}" ${so}><input class="check" id="${id}" type="checkbox" ${on ? "checked" : ""} ${attrs}><span>${esc(c.label)}</span></label>`;
-    }
-    // Conta em outra moeda: o valor aparece na moeda dela
-    const valor = c.f === "valor" && emOutraMoeda(state, r) ? r.valorMoeda : r[c.f];
-    const note = c.f === "valor" && emOutraMoeda(state, r) && r.valor ? `≈ ${money(r.valor, true)} hoje` : "";
-    return field({ id, label: c.label, type: c.type || "number", value: valor, attrs, note }).replace('<label class="field"', `<label class="field" ${so}`);
-  }).join("");
-  // Agrupado por categoria: a linha mostra a frequência
-  const [valor0, det] = freq === "semanal" ? [money(r.valor, true), "toda semana"] : SECOES[0].resumo(r);
-  const valor = emOutraMoeda(state, r) ? fmtMoeda(r.valorMoeda, r.moeda) : valor0;
-  const fim = r.ate ? `termina ${shortDate(fromISO(r.ate))}` : "";
-  const fq = freq !== "semanal" && freq !== "mensal" ? nomeFreq(freq) : "";
-  const resumo = [valor, [det, fq, fim].filter(Boolean).join(" · ")];
-  return `<details class="row-edit">
-    ${resumoRow(r.nome, resumo)}
-    <form class="conta-form" data-src="${src}" data-i="${i}" novalidate>
-      <div class="fields stack">${campos}</div>
-      ${r.ate ? `<button class="link" type="button" data-renovar="${src}|${i}">+ Novo contrato a partir de ${shortDate(addDays(fromISO(r.ate), 1))}</button>` : ""}
-      <div class="save-bar">
-        <button class="btn primary" type="submit">Salvar</button>
-        <button class="btn" type="button" data-fechar-row>Cancelar</button>
-        <span class="save-msg" aria-live="polite"></span>
-        <button class="link danger-link" type="button" data-rmconta="${src}" data-i="${i}">remover</button>
-      </div>
-    </form>
-  </details>`;
-}
-// Organizar: no grupo aberto, cada conta ganha ↑ ↓ (a ordem fica salva)
-let organizando = null;
-const SETA_CIMA = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>`;
-const SETA_BAIXO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>`;
-
-function linhaOrdem(x, pos, n, state) {
-  const v = emOutraMoeda(state, x.r) ? fmtMoeda(x.r.valorMoeda, x.r.moeda) : money(x.r.valor, true);
-  return `<div class="ordem-row">
-    <div class="ordem-info"><span class="name">${esc(x.r.nome || "Sem nome")}</span><span class="hint">${x.r.dia ? `dia ${x.r.dia} · ` : ""}${v}</span></div>
-    <button class="btn icon" data-mover="${x.src}|${x.i}|-1" aria-label="Subir" ${pos === 0 ? "disabled" : ""}>${SETA_CIMA}</button>
-    <button class="btn icon" data-mover="${x.src}|${x.i}|1" aria-label="Descer" ${pos === n - 1 ? "disabled" : ""}>${SETA_BAIXO}</button>
-  </div>`;
-}
-
-// Categorias das contas: as minhas + "Outras" para o que ficou sem categoria
-const catDe = (r, ids) => (ids.has(r.categoria) ? r.categoria : "outras");
-const porMes = (src, r) => {
-  const v = Number(r.valor || 0), f = freqDe(src, r);
-  return f === "semanal" ? (v * 52) / 12 : v / ({ mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 }[f] || 1);
-};
-function gruposCategoria(state) {
-  const cats = parte(state, "categorias");
-  const ids = new Set(cats.map((c) => c.id));
-  const todas = [
-    ...parte(state, "semanais").map((r, i) => ({ src: "semanais", r, i })),
-    ...parte(state, "mensais").map((r, i) => ({ src: "mensais", r, i })),
-  ];
-  const lista = ids.has("outras") || !todas.some((x) => !ids.has(x.r.categoria)) ? cats : [...cats, { id: "outras", label: "Outras", virtual: true }];
-  return lista.map((c) => ({ ...c, its: todas.filter((x) => catDe(x.r, ids) === c.id) }));
-}
-const ICO_MENU = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`;
-
-function contasHtml(state, ctx) {
-  const grupos = gruposCategoria(state);
-  const html = grupos.map((g, gi) => {
-    const total = g.its.reduce((t, x) => t + porMes(x.src, x.r), 0);
-    const org = organizando === g.id;
-    const editando = ctx.catEdit === g.id;
-    const head = editando
-      ? `<form class="cat-edit" data-cat-form="${esc(g.id)}" novalidate>
-          ${field({ id: `cat-n-${g.id}`, label: "Nome da categoria", type: "text", value: g.label })}
-          <div class="cat-edit-ord">
-            <button class="btn icon" type="button" data-cat-mover="${esc(g.id)}|-1" aria-label="Subir" ${gi === 0 || g.virtual ? "disabled" : ""}>${SETA_CIMA}</button>
-            <button class="btn icon" type="button" data-cat-mover="${esc(g.id)}|1" aria-label="Descer" ${gi >= grupos.filter((x) => !x.virtual).length - 1 || g.virtual ? "disabled" : ""}>${SETA_BAIXO}</button>
-          </div>
-          <div class="save-bar">
-            <button class="btn primary" type="submit">Salvar</button>
-            <button class="btn" type="button" data-cat-cancel>Cancelar</button>
-            ${g.id !== "outras" ? `<button class="link danger-link" type="button" data-cat-rm="${esc(g.id)}">remover</button>` : ""}
-          </div>
-          ${g.id !== "outras" && g.its.length ? `<p class="hint">Ao remover, as ${g.its.length} contas vão para Outras.</p>` : ""}
-        </form>`
-      : `<div class="cat-head"><h4>${esc(g.label)}</h4>
-          <span class="cat-tot">${g.its.length ? `≈ ${money(total, true)}/mês` : ""}</span>
-          <button class="rc-menu" type="button" data-cat-edit="${esc(g.id)}" aria-label="Editar categoria ${esc(g.label)}">${ICO_MENU}</button></div>`;
-    return `<div class="cat-grupo">
-      ${head}
-      ${g.its.length > 1 && !editando ? `<div class="ordem-acoes">
-        <button class="link" data-organizar="${esc(g.id)}">${org ? "Pronto" : "Organizar"}</button>
-        ${org ? `<button class="link" data-por-dia="${esc(g.id)}">por dia do vencimento</button>` : ""}
-      </div>` : ""}
-      <div class="rows">${org ? g.its.map((x, k) => linhaOrdem(x, k, g.its.length, state)).join("") : g.its.map((x) => linhaConta(x.src, x.r, x.i, state)).join("")}</div>
-      <button class="txt-acao" type="button" data-cadastro="pagar" data-cat="${esc(g.id)}">${ICONE.mais} Adicionar em ${esc(g.label)}</button>
-    </div>`;
-  }).join("");
-  return `<section class="sub" data-sub="contas">
-    ${html || `<p class="hint">Nenhuma conta ainda.</p>`}
-    ${ctx.novaCat
-      ? `<form class="nova-cat" id="form-cat" novalidate>${field({ id: "cat-nome", label: "Nova categoria", type: "text", value: "" })}<div class="save-bar"><button class="btn primary" type="submit">Criar</button><button class="btn" type="button" data-cat-cancel>Cancelar</button></div></form>`
-      : `<button class="btn primary add-btn" id="add-cat">+ Adicionar categoria</button>`}
-  </section>`;
-}
-
 // Blocos de Ajustes, na ordem em que a carteira é montada
 const BLOCOS = [
   { id: "ciclo", titulo: "Meu pagamento", icone: ICO.moedas },
@@ -183,10 +49,8 @@ const BLOCOS = [
 const ico = (svg) => `<span class="sec-ico" aria-hidden="true">${svg}</span>`;
 
 const novoId = () => "u-" + Date.now().toString(36);
-const opcoesMoeda = (state) => MOEDAS.map((m) => ({ id: m.id, label: m.id === moedaBase(state) ? `${m.label} · principal` : m.label }));
 const opcoesDivida = (state) => [{ id: "", label: "Nenhuma" }, ...parte(state, "outras").map((o) => ({ id: o.id, label: o.nome || "Sem nome" }))];
 const opcoesCategoria = (state) => parte(state, "categorias");
-const nomeFreq = (id) => (FREQS.find((f) => f.id === id) || FREQS[0]).label.toLowerCase();
 
 // Listas editáveis: cada uma pertence a um bloco
 const SECOES = [
@@ -324,16 +188,66 @@ function linha(sec, r, i, state) {
   </details>`;
 }
 
+// Telas de Ajustes (#ajustes/<id>). O índice é um menu; nenhuma tela abre formulário sozinha.
+const TELAS = {
+  ciclo: "Meus ganhos", bancos: "Bancos", contas: "Contas a pagar", cartoes: "Cartões", dividas: "Dívidas", financiamentos: "Parcelamentos",
+  objetivo: "Meus objetivos", conexoes: "Conexões", menu: "Personalizar menu", cambio: "Moedas e câmbio",
+  perfil: "Meu perfil", seguranca: "Segurança", dados: "Meus dados",
+};
+const SETA_V = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>`;
+
+function menuAjustes(ctx) {
+  const { state } = ctx;
+  const ciclo = parte(state, "ciclo");
+  const n = (k) => parte(state, k).length;
+  const linha = (id, icon, nome, info) => menuLinha({ href: `#ajustes/${id}`, icon, nome, info });
+  const grupo = (titulo, linhas) => (linhas.filter(Boolean).length ? `<section class="grupo-menu"><h2>${titulo}</h2><ul class="menu-lista">${linhas.filter(Boolean).join("")}</ul></section>` : "");
+  const u = ctx.usuario || "";
+  return `
+    <header class="page-head"><h1>Ajustes</h1></header>
+    <a class="perfil-linha" href="#ajustes/perfil"><span class="avatar" aria-hidden="true">${esc((u[0] || "?").toUpperCase())}</span>
+      <span><b>@${esc(u)}</b><small>Meu perfil</small></span><span class="ml-seta" aria-hidden="true">${ICO.seta}</span></a>
+    ${grupo("Meu dinheiro", [
+      linha("ciclo", ICO.moedas, "Meus ganhos", resumoPagamento(ciclo)),
+      linha("bancos", ICO.banco, "Bancos", (state.bancos || []).length),
+      linha("contas", ICO.pagar, "Contas a pagar", n("mensais") + n("semanais") + n("pontuais")),
+      blocoLiberado(state, "cartoes") ? linha("cartoes", ICO.cartao, "Cartões", n("cartoes")) : "",
+      blocoLiberado(state, "dividas") ? linha("dividas", ICO.alerta, "Dívidas", n("outras")) : "",
+      blocoLiberado(state, "financiamentos") ? linha("financiamentos", ICO.transferir, "Parcelamentos", n("parcelas")) : "",
+    ])}
+    ${grupo("Minha jornada", [
+      linha("objetivo", ICO.estrela, "Meus objetivos", objetivoResumo(ctx)),
+      ativo(state, "dividir") ? linha("conexoes", ICO.pessoa, "Conexões", "") : "",
+    ])}
+    ${grupo("Meu aplicativo", [
+      linha("menu", ICO.menu, "Personalizar menu", ""),
+      ativo(state, "moedas") ? linha("cambio", ICO.moedas, "Moedas e câmbio", moedaBase(state)) : "",
+      linha("seguranca", ICO.cadeado, "Segurança", ""),
+      linha("dados", ICO.dados, "Meus dados", ""),
+    ])}
+    <button class="sair-link" type="button" id="sair">Sair</button>
+    ${syncNote(ctx)}`;
+}
+
 export function renderAjustes(root, ctx) {
   const { state, persist } = ctx;
   const ciclo = parte(state, "ciclo");
-  // Link direto para uma seção: #ajustes/<seção> (abre uma vez por navegação)
-  if (ctx.sub && ctx.subAjustes !== location.hash) { ctx.openSec = ctx.sub; ctx.subAjustes = location.hash; }
-  if (!ctx.sub) ctx.subAjustes = null;
-
+  // Link de outra página (data-abrir-sec) para uma seção: abre a tela dela.
+  // Voltando de uma tela para o índice, o mesmo pedido não reabre a tela.
+  const tela = ctx.sub && TELAS[ctx.sub] ? ctx.sub : null;
+  const pedido = ctx.openSec === "perfil-seguranca" ? "seguranca" : ctx.openSec;
+  if (!tela && pedido && TELAS[pedido] && pedido !== ctx.telaAj) { location.replace(`#ajustes/${pedido}`); return; }
+  if (!tela) {
+    ctx.openSec = null; ctx.telaAj = null;
+    root.innerHTML = menuAjustes(ctx);
+    root.querySelector("#sair").onclick = async () => { await sairDaConta(ctx); location.hash = "home"; ctx.rerender(); };
+    return;
+  }
+  ctx.telaAj = tela;
+  // As seções antigas abrem pelo ctx.openSec: a tela é a seção aberta
+  if (ctx.openSec !== tela) ctx.openSec = tela;
   // Uma lista (subseção) dentro de um bloco
   const lista = (sec, _, todas) => {
-    if (sec.unificada) return contasHtml(state, ctx);
     const unica = todas.length === 1; // título do bloco já diz o que é
     const rows = parte(state, sec.chave);
     let corpo;
@@ -363,84 +277,24 @@ export function renderAjustes(root, ctx) {
     </section>`;
   };
 
-  // Atrasadas: o que falta pagar em cima; as já pagas ficam guardadas embaixo
-  const atrasadasHtml = () => {
-    const sec = SECOES.find((x) => x.chave === "pontuais");
-    const rows = parte(state, "pontuais");
-    const st = rows.map((r, i) => {
-      const p = pagoDe(state, r.id);
-      const falta = Math.max(0, Number(r.valor || 0) - p.total);
-      return { r, i, p, falta, paga: p.quitado || falta <= 0.005 };
-    });
-    const abertas = st.filter((x) => !x.paga), pagas = st.filter((x) => x.paga);
-    const linhaAberta = (x) => `<div class="atraso-linha">${linha(sec, x.r, x.i, state)}
-      <div class="atraso-st">${x.p.total ? `<span class="chip">paguei ${money(x.p.total, true)} · faltam ${money(x.falta, true)}</span>` : ""}
-        <button class="link" type="button" data-ja-paguei="${x.i}">Já paguei</button></div></div>`;
-    return `<section class="sub" data-sub="pontuais">
-      ${abertas.length ? `<div class="rows">${abertas.map(linhaAberta).join("")}</div>` : `<p class="hint">Nada em atraso. 🎉</p>`}
-      <button class="btn primary add-btn" type="button" data-cadastro="pagar">+ Adicionar conta a pagar</button>
-      ${pagas.length ? `<details class="sub pagas"><summary class="sub-head"><h3>Pagas</h3><span class="total">${pagas.length}</span></summary>
-        <ul class="resumo-lista">${pagas.map((x) => `<li><div class="rs-nome"><span>${esc(x.r.nome)}</span><small class="hint">paga${x.p.data ? ` em ${shortDate(fromISO(x.p.data))}` : ""}</small></div><b>${money(x.p.total || x.r.valor, true)}</b></li>`).join("")}</ul></details>` : ""}
-    </section>`;
-  };
 
-  // Minhas contas em abas: uma lista por vez (página curta)
-  const contasAbas = () => {
-    const aba = ctx.contasAba || "fixas";
-    const abas = [
-      { id: "fixas", label: "Contas", n: parte(state, "mensais").length + parte(state, "semanais").length },
-      { id: "atraso", label: "Atrasadas", n: parte(state, "pontuais").length },
-      { id: "futuras", label: "Futuras", n: parte(state, "pedidos").length },
-    ];
-    const corpo = aba === "atraso" ? atrasadasHtml()
-      : aba === "futuras" ? futurosHtml(ctx)
-      : contasHtml(state, ctx);
-    return `<div class="abas" role="tablist">${abas.map((a) => `<button type="button" role="tab" class="aba ${a.id === aba ? "on" : ""}" aria-selected="${a.id === aba}" data-aba="${a.id}">${a.label}<span>${a.n}</span></button>`).join("")}</div>
-      <div class="aba-corpo">${corpo}</div>`;
-  };
-
-  const resumoBloco = (b) => {
-    if (b.id === "ciclo") return esc(resumoPagamento(ciclo));
-    const n = SECOES.filter((x) => x.bloco === b.id).reduce((t, x) => t + (x.unificada ? parte(state, "mensais").length + parte(state, "semanais").length : parte(state, x.chave).length), 0);
-    return String(n);
-  };
-
-
-  // Blocos de módulos desligados não aparecem (numeração segue a ordem)
-  const blocos = BLOCOS.filter((b) => blocoLiberado(state, b.id)).map((b) => `
-    <details class="card sec" data-sec="${b.id}" ${ctx.openSec === b.id ? "open" : ""}>
-      <summary class="sec-head"><h2>${ico(b.icone)}${b.titulo}</h2><span class="total">${resumoBloco(b)}</span></summary>
-      <div class="sec-body">
-        ${b.id === "ciclo" ? pagamentoHtml(ctx) : b.id === "contas" ? contasAbas() : SECOES.filter((x) => x.bloco === b.id).map(lista).join("")}
-      </div>
-    </details>${b.id === "ciclo" ? `<details class="card sec" data-sec="objetivo" ${ctx.openSec === "objetivo" ? "open" : ""}>
-        <summary class="sec-head"><h2>${ico(ICO.estrela)}Meus objetivos</h2><span class="total">${objetivoResumo(ctx)}</span></summary>
-        <div class="sec-body">${objetivoHtml(ctx)}</div></details>` + bancosAjustesHtml(ctx) : ""}`).join("");
-  const grupo = (titulo, html) => (html.trim() ? `<section class="grupo"><h3 class="grupo-t">${titulo}</h3><div class="grupo-card">${html}</div></section>` : "");
-
-
-  root.innerHTML = `
-    <header class="page-head">
-      <p class="eyebrow">Ajustes</p>
-      <h1>Meus números</h1>
-    </header>
-
-    <nav class="atalhos-dia" aria-label="No dia a dia">
-      <button type="button" class="atalho" data-cadastro="gasto">${ICO.gasto}<span>Registrar gasto</span></button>
-      <a class="atalho" href="#hoje">${ICO.pagar}<span>Pagar contas</span></a>
-      <a class="atalho" href="#contas/bancos">${ICO.banco}<span>Conferir saldo</span></a>
-      <a class="atalho" href="#home">${ICO.estrela}<span>Meu caminho</span></a>
-    </nav>
-
-    ${grupo("Meu dinheiro", blocos)}
-
-    ${grupo("Meu app", `${meuMenuHtml(ctx)}${ativo(state, "moedas") ? cambioHtml(ctx) : ""}${ativo(state, "dividir") ? conexoesHtml(ctx) : ""}`)}
-
-    ${grupo("Minha conta", `<details class="card sec" data-sec="perfil" ${ctx.openSec === "perfil" ? "open" : ""}>
-      <summary class="sec-head"><h2>Meu perfil</h2><span class="total">@${esc(ctx.usuario || "")}</span></summary>
-      <div class="sec-body stack">
+  const conteudo = {
+    ciclo: () => pagamentoHtml(ctx),
+    objetivo: () => objetivoHtml(ctx),
+    contas: () => gerenciadorContasHtml(ctx),
+    cartoes: () => SECOES.filter((x) => x.bloco === "cartoes").map(lista).join(""),
+    dividas: () => SECOES.filter((x) => x.bloco === "dividas").map(lista).join(""),
+    financiamentos: () => SECOES.filter((x) => x.bloco === "financiamentos").map(lista).join(""),
+    bancos: () => bancosAjustesHtml(ctx),
+    menu: () => meuMenuHtml(ctx),
+    cambio: () => cambioHtml(ctx),
+    conexoes: () => conexoesHtml(ctx),
+    dados: () => dadosHtml(ctx),
+    perfil: () => `<div class="perfil-linha estatico"><span class="avatar" aria-hidden="true">${esc(((ctx.usuario || "?")[0]).toUpperCase())}</span><span><b>@${esc(ctx.usuario || "")}</b><small>Meu @ na Savia</small></span></div>
+      <ul class="menu-lista">${menuLinha({ href: "#ajustes/seguranca", icon: ICO.cadeado, nome: "Segurança", info: "senha e e-mail" })}${menuLinha({ href: "#ajustes/dados", icon: ICO.dados, nome: "Meus dados", info: "" })}${ativo(state, "dividir") ? menuLinha({ href: "#ajustes/conexoes", icon: ICO.pessoa, nome: "Conexões", info: "" }) : ""}</ul>
+      <button class="sair-link" type="button" id="sair">Sair</button>`,
+    seguranca: () => `<details class="card sec-dobra" ${ctx.pedirCodigo ? "open" : ""}><summary class="card-head"><h2>Trocar senha</h2></summary>
       <form id="form-perfil" novalidate autocomplete="on">
-        <h3 class="sub-titulo">Trocar senha</h3>
         <input type="text" name="conta" value="${esc(ctx.usuario || "")}" autocomplete="username" hidden>
         <div class="fields stack">
           ${field({ id: "pf-atual", name: "atual", label: "Senha atual", type: "password", attrs: 'autocomplete="current-password"' })}
@@ -451,24 +305,27 @@ export function renderAjustes(root, ctx) {
         <p class="hint">Pelo menos ${SENHA_MIN} caracteres. Esqueci a atual? Saio e uso "Esqueci minha senha".</p>
         <p class="preview" id="pf-msg" aria-live="polite"></p>
         <button class="btn primary block" type="submit">Salvar senha</button>
-      </form>
+      </form></details>
+      <details class="card sec-dobra"><summary class="card-head"><h2>Trocar e-mail</h2></summary>
       <form id="form-email" novalidate autocomplete="off">
-        <h3 class="sub-titulo">Trocar e-mail</h3>
         <div class="fields stack">
           ${field({ id: "pf-email", name: "email", label: "Novo e-mail", type: "email", attrs: 'autocapitalize="none" inputmode="email" autocomplete="email"' })}
         </div>
         <p class="preview" id="pe-msg" aria-live="polite"></p>
         <button class="btn block" type="submit">Mandar confirmação</button>
-      </form>
-      </div>
-    </details>
-
-    ${dadosHtml(ctx)}`)}
-
-    <button class="btn danger block" id="sair">Sair</button>
-
-    ${syncNote(ctx)}
-  `;
+      </form></details>`,
+  }[tela];
+  const voltar = tela === "seguranca" || tela === "dados" ? (ctx.vindoDoPerfil ? "perfil" : "") : "";
+  root.innerHTML = `
+    <div class="tela-aj">
+      <header class="tela-topo">
+        <a class="voltar-link" href="#ajustes${voltar ? `/${voltar}` : ""}" id="aj-voltar">${SETA_V}${voltar ? "Meu perfil" : "Ajustes"}</a>
+        <h1>${TELAS[tela]}</h1>
+      </header>
+      ${conteudo()}
+      ${syncNote(ctx)}
+    </div>`;
+  root.querySelectorAll('a[href="#ajustes/seguranca"], a[href="#ajustes/dados"]').forEach((a) => a.addEventListener("click", () => { ctx.vindoDoPerfil = tela === "perfil"; }));
 
   const salvar = () => { persist(); ctx.rerender(); };
 
@@ -547,160 +404,10 @@ export function renderAjustes(root, ctx) {
     };
   });
 
-  // Contas (lista única): mostrar só os campos da frequência escolhida
-  root.querySelectorAll("form.conta-form").forEach((form) => {
-    const sel = form.querySelector('[data-f="freq"]');
-    sel.addEventListener("change", () => {
-      const sem = sel.value === "semanal";
-      form.querySelectorAll("label[data-so]").forEach((lbl) => { lbl.hidden = lbl.dataset.so === "semanal" ? !sem : sem; });
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const src = form.dataset.src, i = Number(form.dataset.i);
-      const antes = parte(state, src)[i];
-      const v = (f) => form.querySelector(`[data-f="${f}"]`);
-      const freq = v("freq").value;
-      const moeda = v("moeda").value;
-      const digitado = Number(v("valor").value) || 0;
-      const base = { ...antes, nome: v("nome").value, valor: digitado, categoria: v("categoria").value };
-      if (moeda !== moedaBase(state)) {
-        // Guardo o valor na moeda; o valor convertido fica como referência
-        base.moeda = moeda; base.valorMoeda = digitado;
-        base.valor = converter(state, digitado, moeda) ?? antes.valor ?? 0;
-      } else { delete base.moeda; delete base.valorMoeda; }
-      if (digitado !== (antes.valorMoeda ?? antes.valor)) base.estimativa = false;
-      let destino, novo;
-      if (freq === "semanal") {
-        destino = "semanais";
-        novo = { ...base, grupo: "vida", compartilhado: v("compartilhado").checked };
-        ["freq", "dia", "divida", "diaConfirmar"].forEach((k) => delete novo[k]);
-        ["desde", "ate"].forEach((f) => { if (v(f).value) novo[f] = v(f).value; else delete novo[f]; });
-        if (antes.estimativa && base.valor === antes.valor) novo.estimativa = true;
-      } else {
-        destino = "mensais";
-        novo = { ...base, freq, dia: Number(v("dia").value) || 1, grupo: v("investimento").checked ? "investimento" : "contas" };
-        delete novo.compartilhado;
-        if (Number(v("dia").value)) novo.diaConfirmar = false;
-        ["desde", "ate"].forEach((f) => { if (v(f).value) novo[f] = v(f).value; else delete novo[f]; });
-        if (v("divida").value) novo.divida = v("divida").value; else delete novo.divida;
-        if (v("semParcial").checked) novo.semParcial = true; else delete novo.semParcial;
-        if (v("debito") && v("debito").value) novo.debito = v("debito").value; else delete novo.debito;
-        if (v("naoAtrasa") && v("naoAtrasa").checked) novo.naoAtrasa = true; else delete novo.naoAtrasa;
-      }
-      if (destino === src) {
-        salvarParte(state, src, parte(state, src).map((x, k) => (k === i ? novo : x)));
-      } else {
-        // mudou de semanal para mensal (ou o contrário): troca de lista
-        salvarParte(state, src, parte(state, src).filter((_, k) => k !== i));
-        salvarParte(state, destino, [...parte(state, destino), novo]);
-      }
-      ctx.openRow = null;
-      ctx.openSec = "contas";
-      ctx.salvoEm = "contas";
-      salvar();
-    });
-  });
-  root.querySelectorAll("[data-rmconta]").forEach((b) => {
-    b.onclick = () => {
-      salvarParte(state, b.dataset.rmconta, parte(state, b.dataset.rmconta).filter((_, i) => i !== Number(b.dataset.i)));
-      ctx.openSec = "contas";
-      salvar();
-    };
-  });
-  // Atrasada que já paguei (fora do app ou o resto): marca quitada e o plano refaz
-  root.querySelectorAll("[data-ja-paguei]").forEach((b) => (b.onclick = () => {
-    if (!b.dataset.confirma) { b.dataset.confirma = "1"; b.textContent = "Confirmar: já paguei"; return; }
-    const r = parte(state, "pontuais")[Number(b.dataset.jaPaguei)];
-    const p = pagoDe(state, r.id);
-    const sem = r.semana || toISO(nextPayday());
-    const atual = (state.pagos[sem] || {})[r.id];
-    const valor = atual && typeof atual === "object" ? Number(atual.valor) || 0 : Math.max(0, Number(r.valor || 0) - p.total);
-    state.pagos[sem] = { ...(state.pagos[sem] || {}), [r.id]: { ...(typeof atual === "object" ? atual : {}), valor, juros: 0, data: toISO(new Date()), quitado: true, nome: r.nome, ts: atual && atual.ts ? atual.ts : 1 } }; // pago fora do app: não mexe no saldo
-    ctx.openSec = "contas"; ctx.contasAba = "atraso";
-    persist(); ctx.rerender(); toast("Paga ✓ · plano atualizado");
-  }));
-
-  // Renovar: a conta termina numa data; o novo contrato começa no dia seguinte
-  root.querySelectorAll("[data-renovar]").forEach((b) => (b.onclick = () => {
-    const [src, i] = b.dataset.renovar.split("|");
-    const lista = parte(state, src);
-    const velho = lista[Number(i)];
-    const novo = { ...velho, id: novoId(), nome: `${velho.nome} (novo)`, desde: toISO(addDays(fromISO(velho.ate), 1)) };
-    delete novo.ate;
-    salvarParte(state, src, [...lista, novo]);
-    ctx.openSec = "contas"; ctx.contasAba = "fixas"; ctx.openRow = `${src}|${lista.length}`;
-    persist(); ctx.rerender(); toast("Novo contrato criado · ajuste o valor");
-  }));
-
-  // Organizar a ordem das contas
-  root.querySelectorAll("[data-organizar]").forEach((b) => (b.onclick = () => {
-    organizando = organizando === b.dataset.organizar ? null : b.dataset.organizar;
-    ctx.openSec = "contas"; ctx.rerender();
-  }));
-  root.querySelectorAll("[data-mover]").forEach((b) => (b.onclick = () => {
-    const [src, i, dir] = b.dataset.mover.split("|");
-    const lista = parte(state, src).slice();
-    const ids = new Set(parte(state, "categorias").map((c) => c.id));
-    const cat = catDe(lista[i], ids);
-    // vizinho da mesma categoria (na mesma lista)
-    let j = Number(i) + Number(dir);
-    while (j >= 0 && j < lista.length && catDe(lista[j], ids) !== cat) j += Number(dir);
-    if (j < 0 || j >= lista.length) return;
-    [lista[i], lista[j]] = [lista[j], lista[i]];
-    salvarParte(state, src, lista);
-    ctx.openSec = "contas"; persist(); ctx.rerender();
-  }));
-  root.querySelectorAll("[data-por-dia]").forEach((b) => (b.onclick = () => {
-    const ids = new Set(parte(state, "categorias").map((c) => c.id));
-    const naCat = (r) => catDe(r, ids) === b.dataset.porDia;
-    const lista = parte(state, "mensais");
-    const grupo = lista.filter(naCat).sort((a, c) => (Number(a.dia) || 99) - (Number(c.dia) || 99));
-    let k = 0;
-    salvarParte(state, "mensais", lista.map((r) => (naCat(r) ? grupo[k++] : r)));
-    ctx.openSec = "contas"; persist(); ctx.rerender();
-  }));
-
-  // Categorias: editar nome, ordem, remover; adicionar conta dentro de uma
-  const fimCat = () => { ctx.catEdit = null; ctx.novaCat = false; ctx.openSec = "contas"; ctx.contasAba = "fixas"; };
-  root.querySelectorAll("[data-cat-edit]").forEach((b) => (b.onclick = () => { ctx.catEdit = b.dataset.catEdit; ctx.novaCat = false; ctx.openSec = "contas"; ctx.rerender(); root.querySelector(`[data-cat-form] input`)?.focus(); }));
-  root.querySelectorAll("[data-cat-cancel]").forEach((b) => (b.onclick = () => { fimCat(); ctx.rerender(); }));
-  root.querySelectorAll("[data-cat-form]").forEach((f) => f.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const id = f.dataset.catForm, nome = f.querySelector("input").value.trim();
-    if (!nome) return toast("Dê um nome à categoria");
-    const cats = parte(state, "categorias");
-    salvarParte(state, "categorias", cats.some((c) => c.id === id) ? cats.map((c) => (c.id === id ? { ...c, label: nome } : c)) : [...cats, { id, label: nome }]);
-    fimCat(); salvar(); toast("Salvo ✓");
-  }));
-  root.querySelectorAll("[data-cat-mover]").forEach((b) => (b.onclick = () => {
-    const [id, dir] = b.dataset.catMover.split("|");
-    const cats = parte(state, "categorias").slice();
-    const i = cats.findIndex((c) => c.id === id), j = i + Number(dir);
-    if (i < 0 || j < 0 || j >= cats.length) return;
-    [cats[i], cats[j]] = [cats[j], cats[i]];
-    salvarParte(state, "categorias", cats);
-    ctx.openSec = "contas"; persist(); ctx.rerender();
-  }));
-  root.querySelectorAll("[data-cat-rm]").forEach((b) => (b.onclick = () => {
-    if (!b.dataset.confirma) { b.dataset.confirma = "1"; b.textContent = "Confirmar remoção"; return; }
-    const id = b.dataset.catRm;
-    const cats = parte(state, "categorias").filter((c) => c.id !== id);
-    if (!cats.some((c) => c.id === "outras")) cats.push({ id: "outras", label: "Outras" });
-    salvarParte(state, "categorias", cats);
-    ["semanais", "mensais"].forEach((src) => salvarParte(state, src, parte(state, src).map((r) => (r.categoria === id ? { ...r, categoria: "outras" } : r))));
-    fimCat(); salvar(); toast("Categoria removida");
-  }));
-  if (ctx.abrirConta) {
-    const [src, i] = ctx.abrirConta.split("|");
-    const f = root.querySelector(`form.conta-form[data-src="${src}"][data-i="${i}"]`);
-    if (f) { f.closest("details").open = true; f.scrollIntoView({ block: "center" }); f.querySelector('[data-f="nome"]').focus(); }
-    ctx.abrirConta = null;
-  }
-
   // Meu perfil: trocar senha (o Supabase pede a senha atual e, se a sessão
   // for antiga, um código de reautenticação mandado para o meu e-mail)
   const fp = root.querySelector("#form-perfil");
-  fp.addEventListener("submit", async (e) => {
+  if (fp) fp.addEventListener("submit", async (e) => {
     e.preventDefault();
     const aviso = (t, ok) => avisar(fp, "pf-msg", t, ok);
     if (!fp.atual.value) return aviso("Digite a senha atual.");
@@ -724,7 +431,7 @@ export function renderAjustes(root, ctx) {
     toast("Senha trocada ✓");
   });
   const fe = root.querySelector("#form-email");
-  fe.addEventListener("submit", async (e) => {
+  if (fe) fe.addEventListener("submit", async (e) => {
     e.preventDefault();
     const novo = fe.email.value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(novo)) return avisar(fe, "pe-msg", "Digite um e-mail válido.");
@@ -738,29 +445,11 @@ export function renderAjustes(root, ctx) {
   bindCambio(root, ctx);
   bindMeuMenu(root, ctx);
   bindBancosAjustes(root, ctx);
-  bindFuturos(root, ctx);
   bindPagamento(root, ctx);
   bindObjetivo(root, ctx);
-  root.querySelectorAll("[data-aba]").forEach((b) => (b.onclick = () => { ctx.contasAba = b.dataset.aba; ctx.openSec = "contas"; ctx.openRow = null; ctx.rerender(); }));
-
-  root.querySelector("#sair").onclick = async () => { await sairDaConta(ctx); location.hash = "home"; ctx.rerender(); };
-
-  // + Nova categoria (contas fixas)
-  const addCat = root.querySelector("#add-cat");
-  if (addCat) addCat.onclick = () => { ctx.novaCat = true; ctx.catEdit = null; ctx.openSec = "contas"; ctx.contasAba = "fixas"; ctx.rerender(); root.querySelector("#cat-nome")?.focus(); };
-  const formCat = root.querySelector("#form-cat");
-  if (formCat) formCat.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const nome = root.querySelector("#cat-nome").value.trim();
-    ctx.novaCat = false;
-    if (nome) {
-      const id = nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || novoId();
-      const cats = parte(state, "categorias");
-      if (!cats.some((c) => c.id === id)) salvarParte(state, "categorias", [...cats, { id, label: nome }]);
-    }
-    ctx.openSec = "contas";
-    salvar();
-  });
+  bindGerenciadorContas(root, ctx);
+  const sair = root.querySelector("#sair");
+  if (sair) sair.onclick = async () => { await sairDaConta(ctx); location.hash = "home"; ctx.rerender(); };
 
   // Editando um item: só ele fica aberto; Cancelar fecha sem salvar
   root.querySelectorAll("details.row-edit").forEach((d) => d.addEventListener("toggle", () => {

@@ -29,6 +29,7 @@ export function dadosHtml(ctx) {
 }
 
 export function bindDados(root, ctx) {
+  if (!root.querySelector("#dd-copiar")) return; // a seção não está nesta tela
   const msg = (t, ok) => { root.querySelector("#dd-msg").innerHTML = `<span class="status ${ok ? "ok" : "warn"}">${esc(t)}</span>`; };
   root.querySelector("#dd-copiar").onclick = async () => {
     try { await navigator.clipboard.writeText(pacote(ctx)); toast("Copiado ✓"); }

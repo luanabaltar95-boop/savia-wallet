@@ -114,6 +114,15 @@ Feito em `evolucao-002-pagamentos`: débito automático em conta, agendado, paga
 - Itens sem o campo passam a ser tratados como `inteiro`; os cartões, como `parcial` com mínimo inteiro. Nada é apagado.
 - Os cadastros da proprietária (ex.: parcelamentos com débito automático na conta corrente) só são ajustados com a autorização dela, depois que as funções existirem.
 
+## Product Experience 002 (redesign global, por fases — ver `SAVIA_UX.md`)
+- ✅ Fase 1 — Fundação visual (design system).
+- ✅ Fase 2 — Ajustes em menu, gerenciador de contas compartilhado, cadastro/edição rápidos, Hoje compacta (preview, aguardando aprovação).
+- Fase 3 — Dividir, Bancos, Cartões, Dívidas, Parcelamentos, Gastos.
+- Fase 4 — Home, Objetivos, Jornada, Planejar compras.
+- Fase 5 — Menu personalizável, retirar "Dinheiro extra" da navegação, linguagem e consistência.
+- Fase 6 — Validação completa (regressão, visual, acessibilidade, persistência, isolamento).
+- Fora do visual, continuam abertas as pendências P1–P8 da Release 001 (P1, P4 e P5 com prioridade; P4+P5 numa arquitetura de sincronização com versão).
+
 ## Próximo
 1. **Futuras automáticas:** distribuir o valor pelas semanas até a data conforme a folga de cada semana; avisar quanto falta e sugerir extra.
 2. **Carteira familiar:** tabela `wallet_workspaces` + `wallet_membros (papel: dono|editor|leitor)`; objetivos com `workspace_id`; RLS por membro.

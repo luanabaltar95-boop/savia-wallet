@@ -25,9 +25,9 @@
 
 /* ---- Prioridade da semana (âmbar = decisão) ---- */
 .prio-card { gap: var(--s2); border-left: 4px solid var(--amber); background: linear-gradient(0deg, var(--surface), var(--surface)), var(--amber-soft); }
-.prio-card .eyebrow { margin: 0; color: #7a4a10; }
+.prio-card .eyebrow { margin: 0; color: var(--amber-ink); }
 .prio-card h2 { margin: 0; font-size: var(--t-md); line-height: 1.3; }
-.prio-falta { margin: 0; font-size: var(--t-md); color: #6b3a0c; }
+.prio-falta { margin: 0; font-size: var(--t-md); color: var(--amber-ink); }
 .prio-falta b { font-size: var(--t-lg); }
 .prio-card .hint { margin: 0; }
 .prio-mais { padding-top: var(--s2); border-top: 1px solid var(--line); }
@@ -43,7 +43,7 @@
 .ct-abrir:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; border-radius: 8px; }
 .ct-nome { font-weight: 600; font-size: var(--t-md); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .ct-sub { font-size: var(--t-xs); color: var(--ink-2); line-height: 1.3; overflow-wrap: anywhere; }
-.ct-sub.warn { color: #7a4a10; font-weight: 600; }
+.ct-sub.warn { color: var(--amber-ink); font-weight: 600; }
 .ct-sub.warn::before { content: "⚠ "; }
 .ct-sub.terra { color: var(--terra); font-weight: 600; }
 .ct-dir { display: grid; justify-items: end; row-gap: 3px; }
@@ -81,7 +81,7 @@
 .at-acoes { display: flex; align-items: center; gap: var(--s2); }
 .at-acoes .link { min-height: 36px; }
 .chip.ok { background: var(--green-soft); color: var(--green); font-weight: 600; }
-.resumo-lista .warn { color: #7a4a10; font-weight: 600; font-size: var(--t-xs); }
+.resumo-lista .warn { color: var(--amber-ink); font-weight: 600; font-size: var(--t-xs); }
 
 /* ---- Folhas: detalhes, revisar, compromisso ---- */
 .det-fatos, .calc { margin: var(--s2) 0; display: grid; gap: 6px; }
@@ -90,20 +90,20 @@
 .det-fatos dd, .calc dd { margin: 0; font-weight: 600; text-align: right; white-space: nowrap; }
 .calc .total { padding-top: 6px; border-top: 1px solid var(--line); }
 .calc .total dt, .calc .total dd { color: var(--ink); font-weight: 700; }
-.calc .total.warn dd { color: #6b3a0c; }
+.calc .total.warn dd { color: var(--amber-ink); }
 .calc .obs dt, .calc .obs dd { font-weight: 400; font-size: var(--t-xs); }
 .det-partes { margin: var(--s2) 0; }
 .det-partes summary { min-height: 40px; display: flex; align-items: center; color: var(--lilac); font-weight: 600; cursor: pointer; }
 .rv-prio { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: 4px; }
 .rv-prio li { display: flex; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--amber-soft); font-size: var(--t-sm); }
-.rv-prio span { color: #6b3a0c; font-weight: 600; white-space: nowrap; }
+.rv-prio span { color: var(--amber-ink); font-weight: 600; white-space: nowrap; }
 .rv-lista { list-style: none; margin: 0 0 var(--s3); padding: 0; }
 .rv-lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); align-items: baseline; }
 .rv-nome { display: grid; gap: 2px; font-weight: 600; }
-.rv-conf { font-size: var(--t-xs); font-weight: 600; color: #7a4a10; }
+.rv-conf { font-size: var(--t-xs); font-weight: 600; color: var(--amber-ink); }
 .rv-val { white-space: nowrap; font-size: var(--t-sm); color: var(--ink-2); }
 .rv-lista .sobe b { color: var(--green); }
-.rv-lista .desce b { color: #7a4a10; }
+.rv-lista .desce b { color: var(--amber-ink); }
 .ok-msg { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--green-soft); color: var(--green); font-weight: 700; }
 
 /* ---- Semana fechada ---- */
@@ -133,3 +133,65 @@
 .jornada-prog.falta .hint { margin: 0; }
 .rv-escolha { margin: var(--s2) 0; }
 .rv-escolha > summary { min-height: 44px; display: flex; align-items: center; color: var(--lilac); font-weight: 600; cursor: pointer; }
+
+/* =========================================================
+   PX-002 — Hoje compacta
+   ========================================================= */
+.entra-card { padding: var(--s4); background: var(--green-soft); border: 0; }
+.entra-card .entra-disp-lbl { margin: 0; font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); }
+.entra-card .entra-disp { font-size: var(--t-xl); font-weight: 650; letter-spacing: -.01em; margin: 2px 0 var(--s3); }
+.entra-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding-bottom: var(--s2); }
+.ec { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: var(--s2); padding: var(--s2); border-radius: var(--r-md); background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.ec-ico { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--surface); color: var(--ink-2); }
+.ec-ico.ok { color: var(--green); }
+.ec-txt { display: grid; min-width: 0; }
+.ec-txt small { font-size: var(--t-xs); color: var(--ink-2); }
+.ec-txt b { font-size: var(--t-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entra-det { border-top: 1px solid color-mix(in srgb, var(--green) 20%, transparent); }
+.entra-det > summary { min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: var(--t-sm); font-weight: 600; color: var(--green-ink); cursor: pointer; list-style: none; }
+.entra-det > summary::-webkit-details-marker { display: none; }
+.entra-det > summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.entra-det[open] > summary::after { transform: rotate(45deg); }
+.entra-det .cont { font-size: var(--t-xs); font-weight: 500; color: var(--ink-2); }
+.entra-det .orc { margin-top: 0; border-top: 0; padding-top: 0; padding-bottom: var(--s2); }
+.rc-linha.toca { position: relative; }
+.rc-toque { position: absolute; inset: 0; z-index: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.rc-toque:focus-visible { outline: 3px solid var(--lilac); outline-offset: 0; }
+.rc-linha.toca > :not(.rc-toque) { position: relative; z-index: 1; pointer-events: none; }
+.rc-linha.toca > .pill, .rc-linha.toca > button:not(.rc-toque) { pointer-events: auto; }
+
+/* Prioridade: nome, prazo, total e a barra do planejamento */
+.prio-card { display: grid; gap: var(--s2); padding: var(--s4); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-left: 4px solid var(--amber); background: var(--surface); }
+.prio-topo { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; gap: var(--s3); }
+.prio-ico { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--amber-soft); color: var(--amber-ink); }
+.prio-txt { display: grid; gap: 1px; min-width: 0; }
+.prio-txt .eyebrow { margin: 0; font-size: var(--t-xs); color: var(--amber-ink); font-weight: 600; }
+.prio-card h2 { font-size: var(--t-md); font-weight: 650; line-height: 1.25; }
+.prio-sub { margin: 0; font-size: var(--t-xs); color: var(--ink-2); }
+.prio-total { font-size: var(--t-lg); font-weight: 650; white-space: nowrap; }
+.prio-acoes { display: flex; align-items: center; gap: var(--s4); }
+.prio-acoes .btn.mini { min-height: 40px; padding: 0 var(--s4); }
+.bp-legenda .prio-falta { color: var(--amber-ink); }
+
+/* Lista: ícone · nome e um dado · valor e estado */
+.ct-linha { grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: var(--s3); padding: var(--s2) 0; min-height: 58px; }
+.ct-linha.org { grid-template-columns: 24px 22px minmax(0, 1fr) auto; }
+.ct-nome { font-size: var(--t-sm); font-weight: 500; }
+.ct-dir b { font-size: var(--t-sm); }
+.moeda-sec { margin-left: 8px; font-size: var(--t-xs); font-weight: 400; color: var(--ink-2); }
+.plano-card { padding: var(--s3) var(--s4); }
+.plano-card .card-head { margin-bottom: var(--s1); }
+
+/* Atalhos rápidos (fim da lista): ícone + texto curto */
+.atalhos-rapidos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.atalho-r { display: grid; justify-items: center; gap: 4px; min-height: 60px; padding: var(--s2) var(--s1); border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--t-xs); font-weight: 500; cursor: pointer; }
+.atalho-r svg { width: 20px; height: 20px; color: var(--green); }
+.atalho-r:hover { background: var(--green-soft); }
+.atalho-r:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
+
+/* Seções recolhidas: Nome · quantidade · total */
+.sec-dobra > summary h2 { font-size: var(--t-md); font-weight: 600; }
+.sec-dobra > summary .total { font-size: var(--t-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sec-dobra .pend { background: none; padding: 0; color: var(--ink); }
+.sec-dobra .pend { font-size: var(--t-md); font-weight: 600; color: var(--ink); }
+.entra-card > :last-child { margin-bottom: calc(-1 * var(--s2)); }

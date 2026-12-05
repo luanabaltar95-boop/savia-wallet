@@ -20,8 +20,10 @@ import { recebidoDa } from "../core/receber.js";
 import { addMov, removeMov } from "../core/config.js";
 import { toISO, fromISO, semanaAberta, getCiclo, pagamentoSeguinte, weekDays } from "../core/calendar.js";
 import { contasAtrasadas } from "../core/atrasos.js";
-import { money, diaMes, simbolo } from "../core/format.js";
-import { card, field, select, linhaConta, segmented, esc, toast } from "../components/ui.js";
+import { money, diaMes, simbolo, numero } from "../core/format.js";
+import { card, field, select, linhaConta, segmented, esc, toast, barraPlano } from "../components/ui.js";
+import { ICO, icoCat } from "../components/icones.js";
+import { moedaBase } from "../core/cambio.js";
 import { contasCorrentes, contaPrincipal, bancoDoItem, dinheiroDaSemana } from "../core/caixa.js";
 import { temEntradas, usaEntradas, entradasDaSemana, totalEntradas, totalAvulsas } from "../core/entradas.js";
 import { entradasLinhas, bindEntradasHoje, avulsasHtml, entradasSheet, linhaExtra } from "./entradasHoje.js";
@@ -147,6 +149,8 @@ export function renderHoje(root, ctx) {
   const estadoDe = (i) => agendadaDe(i) ? ["Agendada", "lilac"] : pagaDe(i) ? [(infoDe(i) || {}).reserva ? "Reservado" : "Paga", "ok"]
     : i.debito ? ["Automático", "lilac"] : i.atrasado ? ["Atrasada", "terra"] : i.acao === "guardar" ? ["Guardar", "lilac"] : i.grupo === "vida" ? ["Para usar", ""] : ["A pagar", ""];
   const valorDe = (i) => { const info = infoDe(i); return info && info.valor != null ? Number(info.valor) + (Number(info.juros) || 0) : (cover[i.id] || 0) > 0.005 ? cover[i.id] : i.valor; };
+  // Ícone: categoria da conta; sem categoria, o tipo (cartão, despesa da semana, guardar)
+  const iconeDe = (i) => (i.cartao ? ICO.cartao : i.grupo === "vida" ? icoCat(i.categoria || "alimentacao") : i.grupo === "colchao" || i.acao === "guardar" ? ICO.estrela : icoCat(i.categoria || "outras"));
   let pos = 0;
   const linha = (e, organizar = organizarLista) => {
     if (e.comp) {
@@ -156,7 +160,7 @@ export function renderHoje(root, ctx) {
       const sub = c.integral ? `até ${diaMes(c.vence)} · ${c.falta > 0.005 ? `faltam ${money(c.falta, true)}` : "coberto ✓"}` : `${e.partes.length} partes · até ${diaMes(c.vence)}`;
       return linhaConta({
         id: ancora.get(c.id) || e.partes[0].id, abrir: `c:${c.id}`, nome: c.nome, sub, subCls: c.falta > 0.005 && c.integral ? "warn" : "",
-        valor: money(valorSemana, true), done: feita, organizar, alca: !feita, n: ++pos,
+        valor: numero(valorSemana), done: feita, organizar, alca: !feita, n: ++pos, icone: ICO.estrela,
         estado: feita ? [reservado ? "Reservado" : "Paga", "ok"] : ["Reservar", "lilac"],
         input: `<input class="check" type="checkbox" data-comp="${esc(c.id)}" ${feita ? "checked" : ""} aria-label="${feita ? `${esc(c.nome)}: registrado. Desmarcar para desfazer` : `Reservar ou pagar ${esc(c.nome)}`}">`,
       });
@@ -164,7 +168,7 @@ export function renderHoje(root, ctx) {
     const i = e.item, ag = agendadaDe(i), pg = pagaDe(i);
     const [sub, subCls] = subDe(i);
     return linhaConta({
-      id: i.id, nome: i.nome, sub, subCls, valor: money(valorDe(i), true), estado: estadoDe(i), done: pg, organizar, alca: !i.travado, n: ++pos,
+      id: i.id, nome: i.nome, sub, subCls, valor: numero(valorDe(i)), estado: estadoDe(i), done: pg, organizar, alca: !i.travado, n: ++pos, icone: iconeDe(i),
       input: ag ? `<input class="check" type="checkbox" data-confirmar="${esc(i.id)}" aria-label="${esc(i.nome)}: agendada. Marcar para confirmar que saiu">`
         : i.debito && !pg ? "" : `<input class="check" type="checkbox" data-pago="${esc(i.id)}" ${pg ? "checked" : ""} aria-label="${pg ? `${esc(i.nome)}: paga. Desmarcar para desfazer` : `Marcar ${esc(i.nome)} como pago`}">`,
     });
@@ -186,7 +190,12 @@ export function renderHoje(root, ctx) {
   const ficaVistos = new Set();
   ficaItens.forEach((i) => {
     const c = compDe.get(i.id);
-    if (c) { if (ficaVistos.has(c.id)) return; ficaVistos.add(c.id); fica.push({ comp: c, valor: r2(c.partes.reduce((a, p) => a + (porId.get(p.id) ? falta(porId.get(p.id)) : 0), 0)) }); return; }
+    if (c) {
+      if (ficaVistos.has(c.id)) return; ficaVistos.add(c.id);
+      // Prazo antes do próximo dinheiro: não é adiamento, é falta de cobertura (fica na Prioridade)
+      if (c.integral && c.vence && c.vence < pagamentoSeguinte(payday)) return;
+      fica.push({ comp: c, valor: r2(c.partes.reduce((a, p) => a + (porId.get(p.id) ? falta(porId.get(p.id)) : 0), 0)) }); return;
+    }
     fica.push({ item: i, valor: r2(falta(i)) });
   });
   const totalFica = r2(fica.reduce((a, f) => a + f.valor, 0));
@@ -203,18 +212,13 @@ export function renderHoje(root, ctx) {
       <summary class="card-head"><h2 id="tit-${id}" tabindex="-1">${titulo}</h2><span class="total">${resumo}</span></summary>${corpo}</details>`;
 
   // ---- Topo: dinheiro da semana ----
-  // Estado da entrada: prevista / recebida (só conta no disponível depois de recebida)
-  const quandoEntra = din.aReceber < 0.005 ? `Recebido em ${diaMes(payday)}`
-    : din.recebido < 0.005 ? `Entrada prevista em ${diaMes(payday)}`
-    : `${money(din.recebido, true)} recebidos · ${money(din.aReceber, true)} previstos para ${diaMes(payday)}`;
   const aPagarPlano = r2(pendentes.reduce((a, e) => a + (e.comp ? e.partes.reduce((s, p) => s + (infoDe(p) ? 0 : cover[p.id] || 0), 0) : infoDe(e.item) ? 0 : cover[e.item.id] || 0), 0));
   const ent = usaEntradas(state, iso) ? entradasLinhas(ctx, iso) : { html: "" };
   const lyftSolto = usaEntradas(state, iso) ? renda - entradasTotal(ctx, iso) - totalAvulsas(state, iso) - (Number(r.extras) || 0) - ajuda - receb.valor : 0;
   const comp = (rot, v, sinal = "", exp = "", cls = "") => `<div class="${cls}"><dt>${rot}${exp ? `<small>${exp}</small>` : ""}</dt><dd class="num">${sinal}${money(Math.abs(v), true)}</dd></div>`;
   const composicao = [
-    comp("Entra na semana", din.previsto, "", efetiva.previsao ? "previsão" : ""),
-    din.aReceber > 0.005 ? comp("Ainda vai entrar", din.aReceber, "", "não conta no disponível") : "",
-    comp("Já recebido", din.recebido),
+    comp("Entra na semana", din.previsto, "", efetiva.previsao ? "previsão: o plano distribui este valor" : "o plano distribui este valor"),
+    din.aReceber > 0.005 ? comp("Ainda não recebido", din.aReceber, "− ", "não conta no disponível") : "",
     comp("Já saiu", din.saiu, "− ", "pagamentos marcados, com juros"),
     din.agendado > 0.005 ? comp("Agendado", din.agendado, "− ", "sai na data marcada") : "",
     din.reservado > 0.005 ? comp("Reservado", din.reservado, "− ", "separado para compromissos") : "",
@@ -222,19 +226,24 @@ export function renderHoje(root, ctx) {
     comp("Resultado", din.disponivel, din.disponivel < 0 ? "− " : "", "é o disponível agora, lá em cima", "total"),
     aPagarPlano > 0.005 ? comp("Ainda no plano desta semana", aPagarPlano, "", "contas a pagar com este dinheiro", "obs") : "",
   ].join("");
-  const topo = `<section class="card entra-card" aria-labelledby="tit-entra">
-      <p class="eyebrow" id="tit-entra">Dinheiro da semana</p>
+  const nEntradas = (usaEntradas(state, iso) ? entradasDaSemana(seed, state, iso).length : 0) + (state.renda[iso] && (state.renda[iso].avulsas || []).length || 0);
+  const RELOGIO = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`;
+  const ENTRA = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>`;
+  const topo = `<section class="card entra-card" aria-label="Meu dinheiro desta semana">
       <p class="entra-disp-lbl">Disponível agora</p>
       <b class="entra-disp num ${din.disponivel < 0 ? "terra" : ""}" id="disp-agora">${din.disponivel < 0 ? "− " : ""}${money(Math.abs(din.disponivel), true)}</b>
-      <p class="entra-linha"><span class="entra-quando ${din.aReceber > 0.005 ? "prev" : "ok"}">${quandoEntra}</span>${din.aReceber > 0.005 && din.recebido < 0.005 ? `<b class="num">${money(din.previsto, true)}</b>` : ""}</p>
+      <div class="entra-cols">
+        <div class="ec"><span class="ec-ico ok" aria-hidden="true">${ENTRA}</span><span class="ec-txt"><small>Recebido</small><b class="num">${money(din.recebido, true)}</b></span></div>
+        <div class="ec"><span class="ec-ico" aria-hidden="true">${RELOGIO}</span><span class="ec-txt"><small>${din.aReceber > 0.005 ? `Previsto · ${diaMes(payday)}` : "Previsto"}</small><b class="num">${din.aReceber > 0.005 ? money(din.aReceber, true) : "tudo recebido ✓"}</b></span></div>
+      </div>
       <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
-        <summary>Ver entradas <span aria-hidden="true">›</span></summary>
+        <summary>Entradas${nEntradas ? ` <span class="cont">${nEntradas}</span>` : ""}</summary>
         <div class="entra-corpo">
           ${ativo(state, "metas") && week.piso > 0 ? `<span class="piso-pill ${renda >= week.piso ? "ok" : "warn"}">${renda >= week.piso ? "Piso ✓" : `faltam ${money(week.piso - renda)} p/ o piso`}</span>` : ""}
           ${usaEntradas(state, iso) ? `<ul class="rc-lista">
               ${ent.html}
               ${avulsasHtml(ctx, iso)}
-              ${lyftSolto > 0.004 ? linhaExtra("extra", "Dinheiro extra", "calculadoras", lyftSolto, ` · <a href="#extra">ver</a>`) : ""}
+              ${lyftSolto > 0.004 ? linhaExtra("extra", "Dinheiro extra", "registrado antes", lyftSolto) : ""}
               ${Number(r.extras) ? linhaExtra("avulsa", "Outras entradas", "lançado antes", Number(r.extras)) : ""}
               ${receb.valor ? linhaExtra("pessoa", `De ${receb.de.join(", ")}`, "A receber", receb.valor) : ""}
               ${ajuda ? linhaExtra("pessoa", "Ajuda", "Dividir", ajuda) : ""}
@@ -243,8 +252,8 @@ export function renderHoje(root, ctx) {
             <div class="fields">
               ${field({ id: "salario", label: "Salário + extras", value: r.salario, prefix: simbolo(), placeholder: "0,00" })}
               ${lyft.turnos
-                ? field({ id: "lyft", label: "Dinheiro extra", value: lyft.valor.toFixed(2), readonly: true, prefix: simbolo(), note: `${lyft.turnos} registro(s) · <a href="#extra">ver</a>` })
-                : field({ id: "lyft", label: "Dinheiro extra", value: r.lyft, prefix: simbolo(), placeholder: "0,00", note: '<a href="#extra">registrar</a>' })}
+                ? field({ id: "lyft", label: "Dinheiro extra", value: lyft.valor.toFixed(2), readonly: true, prefix: simbolo(), note: `${lyft.turnos} registro(s)` })
+                : field({ id: "lyft", label: "Dinheiro extra", value: r.lyft, prefix: simbolo(), placeholder: "0,00" })}
               ${Number(r.extras) ? field({ id: "extras", label: "Outras entradas", value: r.extras, prefix: simbolo(), placeholder: "0,00" }) : ""}
             </div>
             ${contasCorrentes(state).length > 1 ? `<div class="fields">
@@ -255,49 +264,65 @@ export function renderHoje(root, ctx) {
               ${ajuda ? linhaExtra("pessoa", "Ajuda", "Dividir", ajuda) : ""}</ul>`}
           <div class="rc-acoes">
             <button class="txt-acao" type="button" id="av-abrir">${ICONE.mais}Outra entrada</button>
-            <a class="txt-acao" href="#ajustes" data-abrir-sec="ciclo" aria-label="Configurar meu pagamento">${ICONE.config}Meu pagamento</a>
+            <a class="txt-acao" href="#ajustes" data-abrir-sec="ciclo" aria-label="Configurar meus ganhos">${ICONE.config}Meus ganhos</a>
           </div>
-          <dl class="orc">${composicao}</dl>
         </div>
+      </details>
+      <details class="entra-det calc" data-dobra="calculo" ${aberto.calculo ? "open" : ""}>
+        <summary>Como a Savia calculou</summary>
+        <dl class="orc">${composicao}</dl>
       </details>
     </section>`;
 
   // ---- Prioridade da semana ----
   const p0 = prioridades[0];
-  const prioHtml = p0 ? `<section class="card prio-card" role="region" aria-labelledby="prio-tit">
-      <p class="eyebrow"><span aria-hidden="true">⚠</span> Prioridade da semana</p>
-      <h2 id="prio-tit">${esc(p0.titulo)}</h2>
-      <p class="prio-falta">Faltam <b class="num">${money(p0.falta, true)}</b> no plano</p>
-      ${p0.comp ? `<p class="hint">Total ${money(p0.comp.total, true)} · já pago ${money(p0.comp.pago + p0.comp.agendado, true)} · reservado ${money(p0.comp.reservado, true)} · no plano ${money(p0.comp.noPlano, true)}</p>`
-        : `<p class="hint">Atrasar cartão tira crédito e pode bloquear o cartão.${p0.item && p0.item.estimativa ? " Mínimo estimado." : ""}</p>`}
-      <button class="btn primary block" type="button" id="revisar-abrir">Revisar plano</button>
-      ${prioridades.length > 1 ? `<p class="hint prio-mais">Também: ${prioridades.slice(1).map((p) => `${esc(p.nome)} (faltam ${money(p.falta, true)})`).join(" · ")}</p>` : ""}
-    </section>` : "";
+  const ESCUDO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg>`;
+  let prioHtml = "";
+  if (p0) {
+    const c = p0.comp;
+    const total = c ? c.total : p0.item.valor;
+    const pago = c ? c.pago + c.agendado : 0, reservado = c ? c.reservado : 0;
+    const noPlano = c ? c.noPlano : r2(cover[p0.item.id] || 0);
+    const partes = [
+      { cls: "pago", rotulo: "Pago", valor: pago, texto: money(pago, true) },
+      { cls: "reservado", rotulo: "Reservado", valor: reservado, texto: money(reservado, true) },
+      { cls: "plano", rotulo: "No plano", valor: noPlano, texto: money(noPlano, true) },
+      { cls: "falta", rotulo: "Falta planejar", valor: p0.falta, texto: money(p0.falta, true) },
+    ];
+    const tipo = c ? "Pagamento integral" : `Mínimo do cartão${p0.item.estimativa ? " · estimado" : ""}`;
+    prioHtml = `<section class="card prio-card" aria-labelledby="prio-tit">
+      <div class="prio-topo"><span class="prio-ico" aria-hidden="true">${ESCUDO}</span>
+        <div class="prio-txt"><p class="eyebrow">Prioridade da semana</p><h2 id="prio-tit">${esc(p0.nome)}</h2><p class="prio-sub">${p0.vence ? `Até ${diaMes(p0.vence)} · ` : ""}${tipo}</p></div>
+        <b class="num prio-total" aria-label="Valor total ${money(total, true)}">${money(total, true)}</b></div>
+      ${barraPlano(total, partes.slice(0, 3))}
+      <ul class="bp-legenda">${partes.filter((x) => x.valor > 0.005 || x.cls === "plano" || x.cls === "falta").map((x) => `<li class="${x.cls}"><i aria-hidden="true"></i>${x.rotulo} <b class="${x.cls === "falta" ? "prio-falta" : ""}">${x.texto}</b></li>`).join("")}</ul>
+      <div class="prio-acoes"><button class="btn mini primary" type="button" id="revisar-abrir">Revisar plano</button>
+        ${c ? `<button class="link" type="button" data-abrir="c:${esc(c.id)}">Detalhes</button>` : ""}</div>
+      ${prioridades.length > 1 ? `<p class="hint prio-mais">Também: ${prioridades.slice(1).map((p) => `${esc(p.nome)} (falta ${money(p.falta, true)})`).join(" · ")}</p>` : ""}
+    </section>`;
+  }
 
   // ---- Lista da semana ----
   const vencePara = toISO(payday) >= hojeISO ? toISO(payday) : dias.map(toISO).slice(0, -1).find((d) => d >= hojeISO) || toISO(dias[dias.length - 2] || payday);
   const temCartao = (seed.cartoes || []).length > 0;
   const listaHtml = `<section class="card plano-card ${organizar ? "organizando" : ""}" id="sec-semana" aria-labelledby="tit-semana">
-      <div class="card-head"><h2 id="tit-semana" tabindex="-1">Contas desta ${PER}</h2>
+      <div class="card-head"><h2 id="tit-semana" tabindex="-1">Contas desta ${PER}<small class="moeda-sec">em ${esc(moedaBase(state))}</small></h2>
         <button class="btn mini ${organizar ? "primary" : ""}" type="button" id="organizar" aria-pressed="${organizar}">${organizar ? "Pronto" : "Organizar"}</button></div>
-      ${organizar ? `<div class="org-dica" role="status"><p>Segure <span class="grip-ico" aria-hidden="true">⠿</span> por meio segundo e arraste. A ordem vale só para esta ${PER}.</p>
-          ${minhaOrdem ? `<button class="link" type="button" id="ordem-sugerida">Restaurar ordem sugerida</button>` : ""}</div>` : ""}
+      ${organizar ? `<div class="org-dica" role="status"><p>Segure e arraste. <span class="discreto">Só nesta ${PER}.</span></p>
+          ${minhaOrdem ? `<button class="link" type="button" id="ordem-sugerida">Restaurar ordem</button>` : ""}</div>` : ""}
       ${plano.falta ? `<p class="aviso-falta" role="alert">Faltam ${money(plano.falta, true)} para cobrir as contas ${PER_DESTA}.</p>` : ""}
       ${pendentes.length ? `<ul class="pl-lista ct-lista">${pendentes.map((e) => linha(e)).join("")}</ul>` : `<p class="hint">${feitas.length ? "Tudo pago ✓" : "Nada no plano desta semana."}</p>`}
-      <details class="add-menu">
-        <summary class="btn add-btn">${ICONE.mais} Adicionar</summary>
-        <div class="add-opcoes">
-          <button type="button" class="add-op" data-cadastro="pagar" data-vence="${vencePara}"><b>Conta avulsa</b><small>vence ${PER_NESTA}</small></button>
-          <button type="button" class="add-op" data-cadastro="gasto"><b>Registrar gasto</b><small>algo que já paguei</small></button>
-          ${temCartao ? `<button type="button" class="add-op" data-cadastro="pagarCartao"><b>Pagar cartão</b><small>valor além do mínimo ou agendado</small></button>` : ""}
-        </div>
-      </details>
+      <div class="atalhos-rapidos" role="group" aria-label="Adicionar">
+        <button type="button" class="atalho-r" data-cadastro="pagar" data-vence="${vencePara}">${ICO.pagar}<span>Nova conta</span></button>
+        <button type="button" class="atalho-r" data-cadastro="gasto">${ICO.gasto}<span>Gasto</span></button>
+        ${temCartao ? `<button type="button" class="atalho-r" data-cadastro="pagarCartao">${ICO.cartao}<span>Pagar cartão</span></button>` : ""}
+      </div>
     </section>`;
   const pagasHtml = feitas.length ? dobra("pagas", "Pagas", `${feitas.length} · ${money(r2(feitas.reduce((a, e) => a + (e.comp ? e.partes.reduce((s, p) => s + valorDe(p), 0) : valorDe(e.item)), 0)), true)}`,
     `<ul class="pl-lista ct-lista">${feitas.map((e) => linha(e, false)).join("")}</ul>`) : "";
   const atrasadasHtml = dobra("atrasadas", `<span class="pend">Atrasadas</span>`, atrasados.length ? `${atrasados.length} · ${money(totalAtr, true)}` : "em dia ✓",
     atrasados.length ? `<p class="hint">Incluir põe no plano desta ${PER}, mesmo que falte dinheiro.</p><ul class="at-lista">${atrasados.map(linhaAtrasada).join("")}</ul>` : `<p class="hint">Nenhuma conta atrasada.</p>`, "sec-atrasadas");
-  const ficaHtml = dobra("proxima", `Vai para ${proxima}`, fica.length ? `${fica.length} · ${money(totalFica, true)}` : "nada",
+  const ficaHtml = dobra("proxima", maiuscula(proxima.replace(/^(a|o) /, "")), fica.length ? `${fica.length} · ${money(totalFica, true)}` : "nada",
     fica.length ? `<ul class="resumo-lista">${fica.map(linhaFica).join("")}</ul>` : `<p class="hint">Tudo o que está no plano cabe no que entra.</p>`, "fica-card");
 
   root.innerHTML = `
