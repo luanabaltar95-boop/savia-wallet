@@ -256,6 +256,7 @@ export function renderHoje(root, ctx) {
       <p class="eyebrow" id="tit-entra">Dinheiro que entra na semana</p>
       <b class="entra-total num">${money(efetiva.valor, true)}</b>
       <p class="entra-quando">${quando}</p>
+      <p class="entra-disp" id="disp-agora"><span>Disponível agora</span><b class="num ${disponivel < 0 ? "terra" : ""}" title="já entrou − já saiu">${money(disponivel, true)}</b></p>
       <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
         <summary>Ver entradas <span aria-hidden="true">›</span></summary>
         <div class="entra-corpo">
@@ -292,7 +293,6 @@ export function renderHoje(root, ctx) {
             <div><dt>Para o plano</dt><dd class="num">${money(efetiva.valor, true)}</dd><dd class="orc-exp">o que o plano usa para as contas${efetiva.previsao ? " (previsto)" : ""}</dd></div>
             <div><dt>Já entrou</dt><dd class="num">${money(entradasTot, true)}</dd><dd class="orc-exp">entradas registradas desta semana</dd></div>
             <div><dt>Já saiu</dt><dd class="num">${money(saidasTot, true)}</dd><dd class="orc-exp">pagamentos marcados (com juros e taxas)</dd></div>
-            <div><dt>Disponível agora</dt><dd class="num ${disponivel < 0 ? "terra" : ""}">${money(disponivel, true)}</dd><dd class="orc-exp">já entrou − já saiu</dd></div>
           </dl>
         </div>
       </details>

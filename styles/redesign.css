@@ -218,6 +218,10 @@ body.com-folha { overflow: hidden; }
 .entra-det[open] > summary span { display: inline-block; transform: rotate(90deg); }
 .entra-det > summary:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; border-radius: 8px; }
 .entra-corpo { display: grid; gap: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--line); }
+/* Disponível agora: sempre visível, entre o status da entrada e "Ver entradas" */
+.entra-disp { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); margin: var(--s3) 0 0; padding-top: var(--s3); border-top: 1px solid var(--line); color: var(--ink); font-size: var(--t-sm); font-weight: 500; }
+.entra-disp b { font-weight: 600; font-size: var(--t-md); white-space: nowrap; }
+.entra-disp b.terra { color: var(--terra); }
 .orc { margin: 0; display: grid; gap: var(--s2); }
 .orc > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s2); }
 .orc dt { font-weight: 600; }
