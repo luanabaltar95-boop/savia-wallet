@@ -15,20 +15,22 @@ const nomeConta = (state, id) => (contasCorrentes(state).find((b) => b.id === id
 const dia = (iso) => `${DIAS_SEMANA[fromISO(iso).getDay()].slice(0, 3).toLowerCase()} ${shortDate(fromISO(iso))}`;
 
 // Uma linha de receita
-const linhaRc = ({ icone, nome, sub, valor, status = "", acao = "", menu = "" }) => `<li class="rc-linha">
+const linhaRc = ({ icone, nome, sub, valor, status = "", acao = "", menu = "" }) => `<li class="rc-linha ${menu ? "toca" : ""}">
+    ${menu ? menu.replace("__NOME__", esc(nome)) : ""}
     <span class="rc-ic">${icone}</span>
     <div class="rc-txt"><span class="rc-nome">${esc(nome)}</span><span class="rc-sub">${sub}</span></div>
     <div class="rc-dir"><b class="num">${money(valor, true)}</b>${status}</div>
-    ${acao}${menu}
+    ${acao}
   </li>`;
-const btnMenu = (attr) => `<button class="rc-menu" type="button" ${attr} aria-label="Opções">${ICONE.pontos}</button>`;
+// A linha inteira abre as ações da entrada (editar, confirmar, remover)
+const btnMenu = (attr) => `<button class="rc-toque" type="button" ${attr} aria-label="Editar __NOME__"></button>`;
 
 export function entradasLinhas(ctx, iso) {
   const { seed, state } = ctx;
   const lista = entradasDaSemana(seed, state, iso);
   const html = lista.map((e) => {
     const contas = e.partes.map((p) => nomeConta(state, p.conta)).join(" + ");
-    const st = e.tipo === "fixo" ? (e.confirmado ? "caiu" : "previsto") : e.confirmado ? "confirmado" : e.pendente ? "confirmar" : "previsto";
+    const st = e.confirmado ? "recebido" : e.pendente ? "confirmar" : "previsto";
     return linhaRc({
       icone: e.tipo === "fixo" ? ICONE.salario : ICONE.extra,
       nome: e.nome,

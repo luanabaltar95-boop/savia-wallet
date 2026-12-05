@@ -14,6 +14,12 @@ export function money(n, cents = false) {
   return (v < 0 ? "−" : "") + SIMBOLO + s;
 }
 
+// Só o número (2 casas), para listas em que a moeda já está no cabeçalho
+export function numero(n) {
+  const v = Math.round((n || 0) * 100) / 100;
+  return (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function dayLabel(d) {
   const wd = d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
   const dm = d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "");

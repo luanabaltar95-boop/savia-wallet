@@ -8,7 +8,7 @@
 // (cotação que chega, sincronização). Nada é gravado antes de Salvar;
 // Cancelar, ✕, fundo ou Esc fecham sem mexer em nenhum registro.
 // =========================================================
-import { field, select, escolhas, esc, toast, conquista } from "../components/ui.js";
+import { field, select, escolhas, esc, toast, conquista, toggle } from "../components/ui.js";
 import { ICO, icoCat } from "../components/icones.js";
 import { simbolo, money } from "../core/format.js";
 import { toISO, fromISO, proximoPagamento } from "../core/calendar.js";
@@ -22,10 +22,10 @@ import { FREQ_PAGAR, conferir, formDe, salvarContaPagar, removerContaPagar } fro
 import { ativo } from "../core/modulos.js";
 
 const num = (v) => Number(String(v ?? "").replace(",", ".").trim());
-const TITULOS = { gasto: "Registrar gasto", pagar: "Adicionar conta a pagar", banco: "Adicionar banco", cartao: "Adicionar cartão", pagarCartao: "Pagar cartão" };
+const TITULOS = { gasto: "Registrar gasto", pagar: "Nova conta", banco: "Adicionar banco", cartao: "Adicionar cartão", pagarCartao: "Pagar cartão" };
 // Débito automático: em qual conta o banco tira sozinho
 const opcoesDebito = (state) => [{ id: "", label: "Não, eu pago" }, ...contasCorrentes(state).map((b) => ({ id: b.id, label: `Sim, da ${b.banco}` }))];
-const EDITAR = { pagar: "Editar conta a pagar", banco: "Editar banco", cartao: "Editar cartão" };
+const EDITAR = { pagar: "Editar conta", banco: "Editar banco", cartao: "Editar cartão" };
 
 // Abre uma folha. opts: { onde } para editar, { categoria } para pré-selecionar.
 export function abrirCadastro(ctx, tipo, opts = {}) {
@@ -105,37 +105,121 @@ function corpoGasto(ctx, c) {
     <div class="fields stack">${campo(c, { id: "data", name: "data", label: "Data", type: "date" })}</div>`;
 }
 
+// ---------- Conta a pagar: cadastro rápido + edição por resumo ----------
+// Recorrência visual (Única · Semanal · Mensal · Outra), vencimento conforme a
+// recorrência, forma de pagamento (Manual · Automático · Cartão), categoria
+// sugerida pelo nome. Opções avançadas ficam em "Mais opções" (alavancas) e
+// abrem sozinhas quando a conta já usa alguma (nada fica escondido ligado).
+const REC = [{ id: "unica", label: "Única" }, { id: "semanal", label: "Semanal" }, { id: "mensal", label: "Mensal" }, { id: "outra", label: "Outra" }];
+const recDe = (d) => (!d.repete ? "unica" : d.freq === "semanal" ? "semanal" : d.freq === "mensal" ? "mensal" : "outra");
+const formaDe = (d) => (d.cobraEm ? "cartao" : d.debito ? "auto" : "manual");
+const diaDe = (iso) => (iso ? Number(iso.slice(8, 10)) : "");
+// Próxima data com esse dia do mês (dia 31 em mês curto = último dia)
+function proximaComDia(dia, hoje = new Date()) {
+  const h = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  for (let k = 0; k < 2; k++) {
+    const y = h.getFullYear(), m = h.getMonth() + k;
+    const d = new Date(y, m, Math.min(dia, new Date(y, m + 1, 0).getDate()));
+    if (d >= h) return toISO(d);
+  }
+  return toISO(new Date(h.getFullYear(), h.getMonth() + 1, dia));
+}
+// Categoria sugerida pelo nome (só entre as categorias que existem; sempre editável)
+const PISTAS = {
+  moradia: ["aluguel", "condom", "luz", "energia", "agua", "gas", "internet", "iptu", "rent", "casa", "limpeza"],
+  assinaturas: ["netflix", "spotify", "icloud", "prime", "disney", "hbo", "max", "youtube", "apple", "google", "assinatura", "celular", "at&t", "tim", "vivo", "claro"],
+  carro: ["carro", "gasolina", "combust", "ipva", "bmw", "auto", "estaciona"],
+  saude: ["saude", "convenio", "plano de saude", "farmacia", "medico", "dentista", "terapia", "seguro de vida"],
+  investimentos: ["investimento", "poupanca", "previdencia", "aporte"],
+  familia: ["mae", "pai", "filho", "filha", "escola", "familia"],
+  bancos: ["taxa", "tarifa", "anuidade"],
+  dividas: ["emprestimo", "parcela", "financiamento"],
+};
+const semAcento = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function sugerirCategoria(nome, cats) {
+  const n = semAcento(nome);
+  if (n.length < 3) return null;
+  const ids = new Set(cats.map((c) => c.id));
+  for (const [id, pistas] of Object.entries(PISTAS)) if (ids.has(id) && pistas.some((p) => n.includes(p))) return id;
+  return null;
+}
+// Opções avançadas ligadas (aparecem no resumo; "Mais opções" abre sozinho)
+function avancadas(state, d) {
+  const div = d.divida ? (parte(state, "outras").find((o) => o.id === d.divida) || {}).nome : "";
+  return [
+    d.naoAtrasa && "Não pode atrasar", d.semParcial && "Pagar por inteiro", d.compartilhado && "Dividida",
+    d.investimento && "Investimento", div && `Reduz ${div}`, d.desde && d.repete && d.freq !== "semanal" && `Começa ${shortD(d.desde)}`, d.ate && `Termina ${shortD(d.ate)}`,
+  ].filter(Boolean);
+}
+const shortD = (iso) => { const x = fromISO(iso); return `${x.getDate()}/${String(x.getMonth() + 1).padStart(2, "0")}/${String(x.getFullYear()).slice(2)}`; };
+
+function resumoPagar(ctx, c) {
+  const { state } = ctx;
+  const d = c.dados;
+  const rec = recDe(d);
+  const freqTxt = rec === "unica" ? "Uma vez" : (FREQ_PAGAR.find((f) => f.id === d.freq) || {}).label || "Todo mês";
+  const quando = rec === "semanal" ? "" : rec === "mensal" ? (d.vence ? `dia ${diaDe(d.vence)}` : "dia a confirmar") : d.vence ? shortD(d.vence) : "";
+  const banco = d.debito ? (contasCorrentes(state).find((b) => b.id === d.debito) || {}).banco : "";
+  const cartao = d.cobraEm ? (parte(state, "cartoes").find((x) => x.id === d.cobraEm) || {}).nome : "";
+  const forma = cartao ? `Cartão · ${cartao}` : banco ? `Automático · ${banco}` : "Manual";
+  const cat = (parte(state, "categorias").find((x) => x.id === d.categoria) || {}).label || "Outras";
+  const adv = avancadas(state, d);
+  const linha = (ir, rot, val) => `<li><button type="button" class="res-linha" data-ir="${ir}"><span class="res-rot">${rot}</span><span class="res-val">${val}</span><span class="ml-seta" aria-hidden="true">${ICO.seta}</span></button></li>`;
+  return `<ul class="cad-resumo">
+      ${linha("nome", "Nome", esc(d.nome))}
+      ${linha("valor", "Valor", `${esc(String(d.valor))} ${esc(d.moeda || "")}`)}
+      ${linha("rec", "Repete", esc([freqTxt, quando].filter(Boolean).join(" · ")))}
+      ${rec !== "semanal" ? linha("forma", "Pagamento", esc(forma)) : ""}
+      ${linha("categoria", "Categoria", esc(cat))}
+      ${linha("mais", "Opções", adv.length ? adv.map((x) => `<span class="res-chip">${esc(x)}</span>`).join("") : `<span class="hint">nenhuma</span>`)}
+    </ul>
+    ${d.ate && c.onde && c.onde.src !== "pontuais" ? `<button class="link" type="button" id="cad-renovar">+ Novo contrato a partir de ${esc(shortD(toISO(new Date(fromISO(d.ate).getTime() + 86400000))))}</button>` : ""}
+    <button class="link danger-link" type="button" id="cad-remover">${c.confirmaRemover ? "Confirmar: remover esta conta" : "Remover esta conta"}</button>`;
+}
+
 function corpoPagar(ctx, c) {
   const { state } = ctx;
   const d = c.dados;
-  const semanal = d.repete && d.freq === "semanal";
+  if (c.onde && c.modo !== "form") return resumoPagar(ctx, c);
+  const rec = recDe(d);
+  const semanal = rec === "semanal";
   const moedas = MOEDAS.filter((m) => m.id === moedaBase(state) || m.id === d.moeda || ativo(state, "moedas"));
   const cats = parte(state, "categorias");
   const dividas = parte(state, "outras");
-  const det = [
-    d.repete ? campo(c, { id: "ate", name: "ate", label: "Termina em (opcional)", type: "date" }) : "",
-    !semanal && dividas.length ? select({ id: "divida", label: "Abate a dívida", options: [{ id: "", label: "Nenhuma" }, ...dividas.map((o) => ({ id: o.id, label: o.nome || "Sem nome" }))], value: d.divida || "" }) : "",
-    !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="semParcial" ${d.semParcial ? "checked" : ""}><span>Só aceita o valor inteiro</span></label>` : "",
-    !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="naoAtrasa" ${d.naoAtrasa ? "checked" : ""}><span>Não pode atrasar (ex.: aluguel)</span></label>` : "",
-    !semanal && !d.cobraEm && contasCorrentes(state).length ? select({ id: "debito", label: "Débito automático", options: opcoesDebito(state), value: d.debito || "", note: "O banco tira sozinho na data: o plano reserva o valor inteiro." }) : "",
-    d.repete && !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="investimento" ${d.investimento ? "checked" : ""}><span>É investimento</span></label>` : "",
-    semanal && ativo(state, "dividir") ? `<label class="check-field"><input class="check" type="checkbox" name="compartilhado" ${d.compartilhado ? "checked" : ""}><span>Dividida com outra pessoa</span></label>` : "",
+  const cartoes = parte(state, "cartoes");
+  const bancos = contasCorrentes(state);
+  const forma = formaDe(d);
+  const formas = [{ id: "manual", label: "Manual" }, ...(bancos.length ? [{ id: "auto", label: "Automático" }] : []), ...(d.repete && cartoes.length ? [{ id: "cartao", label: "Cartão" }] : [])];
+  const vencimento = rec === "unica" ? campo(c, { id: "vence", name: "vence", label: "Vence em", type: "date" })
+    : rec === "mensal" ? select({ id: "diaMes", label: "Dia do vencimento", options: Array.from({ length: 31 }, (_, k) => ({ id: String(k + 1), label: `Dia ${k + 1}` })), value: String(diaDe(d.vence) || ""), note: (c.erros || {}).vence ? `<span class="erro-campo" role="alert">${esc(c.erros.vence)}</span>` : "" }).replace("<select ", `<select name="diaMes" `)
+    : rec === "outra" ? campo(c, { id: "vence", name: "vence", label: "Próximo vencimento", type: "date" }) : "";
+  const adv = avancadas(state, d);
+  const mais = [
+    !semanal ? toggle({ name: "naoAtrasa", label: "Não pode atrasar", desc: "O plano paga antes das outras", checked: d.naoAtrasa }) : "",
+    !semanal ? toggle({ name: "semParcial", label: "Pagar por inteiro", desc: "Não aceita pagamento parcial", checked: d.semParcial }) : "",
+    semanal && ativo(state, "dividir") ? toggle({ name: "compartilhado", label: "Dividir com alguém", checked: d.compartilhado }) : "",
+    d.repete && !semanal ? toggle({ name: "investimento", label: "É investimento", checked: d.investimento }) : "",
+    !semanal && dividas.length ? toggle({ name: "reduz", label: "Reduz alguma dívida", checked: !!d.divida || d.reduz === true }) : "",
+    !semanal && dividas.length && (d.divida || d.reduz === true) ? `<div class="fields stack">${select({ id: "divida", label: "Qual dívida", options: dividas.map((o) => ({ id: o.id, label: o.nome || "Sem nome" })), value: d.divida || dividas[0].id })}</div>` : "",
+    d.repete && !semanal ? `<div class="fields stack">${campo(c, { id: "desde", name: "desde", label: "Começa em", type: "date" })}</div>` : "",
+    d.repete ? `<div class="fields stack">${campo(c, { id: "ate", name: "ate", label: "Termina em", type: "date" })}</div>` : "",
   ].filter(Boolean).join("");
   return `
     <div class="fields stack">
-      ${campo(c, { id: "nome", name: "nome", label: "Nome", type: "text", placeholder: "Ex.: internet", attrs: 'autocomplete="off"' })}
+      ${campo(c, { id: "nome", name: "nome", label: "Nome da conta", type: "text", placeholder: "Ex.: internet", attrs: 'autocomplete="off"' })}
     </div>
     <div class="valor-moeda">
       ${campo(c, { id: "valor", name: "valor", label: "Valor", type: "text", placeholder: "0,00", attrs: 'inputmode="decimal" autocomplete="off"' })}
       ${moedas.length > 1 ? select({ id: "moeda", label: "Moeda", options: moedas.map((m) => ({ id: m.id, label: m.id })), value: d.moeda }) : `<input type="hidden" name="moeda" value="${esc(d.moeda)}"><span class="moeda-fixa" aria-label="Moeda">${esc(d.moeda)}</span>`}
     </div>
-    ${semanal ? "" : `<div class="fields stack">${campo(c, { id: "vence", name: "vence", label: d.repete ? "Próximo vencimento" : "Vencimento", type: "date" })}</div>`}
-    ${escolhas({ name: "repete", label: "Repete?", value: d.repete ? "sim" : "nao", cls: "seg2", options: [{ id: "nao", label: "Não, uma vez" }, { id: "sim", label: "Sim" }] })}
-    ${d.repete ? escolhas({ name: "freq", label: "De quanto em quanto tempo", value: d.freq, cls: "freqs", options: FREQ_PAGAR }) : ""}
-    ${d.repete && !semanal && parte(state, "cartoes").length ? `<div class="fields stack">${select({ id: "cobraEm", label: "Como pago", options: [{ id: "", label: "Pelo banco (sai do caixa)" }, ...parte(state, "cartoes").map((x) => ({ id: x.id, label: `Cobrar no cartão → ${x.nome || "Cartão"}` }))], value: d.cobraEm || "", note: d.cobraEm ? "Entra na fatura do cartão. O dinheiro sai quando eu pago o cartão." : "" })}</div>` : ""}
-    ${escolhas({ name: "categoria", label: "Categoria", value: d.categoria, cls: "cats", options: cats.map((x) => ({ ...x, icon: icoCat(x.id) })) })}
-    ${det ? `<details class="mais-det" ${c.mais ? "open" : ""}><summary>Mais detalhes</summary><div class="fields stack">${det}</div></details>` : ""}
-    ${c.onde ? `<button class="link danger-link" type="button" id="cad-remover">${c.confirmaRemover ? "Confirmar: remover esta conta" : "Remover esta conta"}</button>` : ""}`;
+    ${escolhas({ name: "rec", label: "Repete", value: rec, cls: "seg4", options: REC })}
+    ${rec === "outra" ? escolhas({ name: "freq", label: "De quanto em quanto tempo", value: d.freq, cls: "freqs", options: FREQ_PAGAR.filter((f) => f.id !== "semanal" && f.id !== "mensal") }) : ""}
+    ${vencimento ? `<div class="fields stack">${vencimento}</div>` : `<p class="hint">Entra no plano toda semana.</p>`}
+    ${!semanal ? escolhas({ name: "forma", label: "Como pago", value: forma, cls: `seg${formas.length}`, options: formas }) : ""}
+    ${!semanal && forma === "auto" ? `<div class="fields stack">${select({ id: "debito", label: "Sai sozinho de", options: bancos.map((b) => ({ id: b.id, label: b.banco })), value: d.debito || bancos[0].id })}</div>` : ""}
+    ${!semanal && forma === "cartao" ? `<div class="fields stack">${select({ id: "cobraEm", label: "Cobrada no cartão", options: cartoes.map((x) => ({ id: x.id, label: x.nome || "Cartão" })), value: d.cobraEm || cartoes[0].id, note: "Entra na fatura. O dinheiro sai quando eu pago o cartão." })}</div>` : ""}
+    ${escolhas({ name: "categoria", label: c.sugerida && !c.catTocada ? "Categoria (sugerida)" : "Categoria", value: d.categoria, cls: "cats", options: cats.map((x) => ({ ...x, icon: icoCat(x.id) })) })}
+    ${mais ? `<details class="mais-det" ${c.mais || adv.length ? "open" : ""}><summary>Mais opções${adv.length ? ` <span class="hint">· ${adv.length} ligada${adv.length > 1 ? "s" : ""}</span>` : ""}</summary><div class="tgl-lista">${mais}</div></details>` : ""}`;
 }
 
 function corpoBanco(ctx, c) {
@@ -174,7 +258,8 @@ function corpoCartao(ctx, c) {
 export function cadastroHtml(ctx) {
   const c = ctx.cadastro;
   if (!c || !ctx.usuario) return "";
-  const titulo = c.onde != null && EDITAR[c.tipo] ? EDITAR[c.tipo] : TITULOS[c.tipo];
+  const resumo = c.tipo === "pagar" && c.onde && c.modo !== "form";
+  const titulo = resumo ? c.dados.nome || "Conta" : c.onde != null && EDITAR[c.tipo] ? EDITAR[c.tipo] : TITULOS[c.tipo];
   const corpo = { gasto: corpoGasto, pagar: corpoPagar, banco: corpoBanco, cartao: corpoCartao, pagarCartao: corpoPagarCartao }[c.tipo](ctx, c);
   return `<div class="sheet-backdrop" id="folha-fundo">
     <form class="sheet folha" id="cadastro" data-tipo="${c.tipo}" role="dialog" aria-modal="true" aria-labelledby="folha-titulo" novalidate>
@@ -183,8 +268,8 @@ export function cadastroHtml(ctx) {
         <button class="btn icon" type="button" data-folha-fechar aria-label="Fechar sem salvar">✕</button></div>
       ${corpo}
       <div class="folha-acoes">
-        <button class="btn" type="button" data-folha-fechar>Cancelar</button>
-        <button class="btn primary" type="submit">Salvar</button>
+        ${resumo ? `<button class="btn" type="button" data-folha-fechar>Fechar</button><button class="btn primary" type="button" data-ir="nome">Editar</button>`
+          : `<button class="btn" type="button" data-folha-fechar>Cancelar</button><button class="btn primary" type="submit">Salvar</button>`}
       </div>
     </form>
   </div>`;
@@ -198,7 +283,19 @@ function ler(form, c) {
     else if (el.type === "checkbox") d[el.name] = el.checked;
     else d[el.name] = el.value;
   });
-  if (c.tipo === "pagar") d.repete = d.repete === "sim" || d.repete === true;
+  if (c.tipo === "pagar") {
+    if (d.rec) {
+      d.repete = d.rec !== "unica";
+      if (d.rec === "semanal") d.freq = "semanal";
+      else if (d.rec === "mensal") d.freq = "mensal";
+      else if (d.rec === "outra" && ["semanal", "mensal"].includes(d.freq)) d.freq = "bimestral";
+    } else d.repete = d.repete === "sim" || d.repete === true;
+    if (d.diaMes) d.vence = proximaComDia(Number(d.diaMes));
+    if (d.forma === "manual") { d.debito = ""; d.cobraEm = ""; }
+    if (d.forma === "auto") d.cobraEm = "";
+    if (d.forma === "cartao") d.debito = "";
+    if (d.reduz === false) d.divida = "";
+  }
   c.dados = d;
 }
 
@@ -212,14 +309,39 @@ export function desenharCadastro(ctx) {
   if (!c || !ctx.usuario) return;
   const form = el.querySelector("#cadastro");
   // Foco: no primeiro campo ao abrir; no mesmo controle depois de redesenhar
-  if (c.novo) { c.novo = false; form.querySelector("input:not([type=hidden]), select")?.focus(); }
+  if (c.novo) { c.novo = false; form.querySelector("input:not([type=hidden]), select, .res-linha")?.focus(); }
   else if (foco && foco.name) form.querySelector(foco.value ? `[name="${foco.name}"][value="${foco.value}"]` : `[name="${foco.name}"]`)?.focus();
 
-  form.addEventListener("input", () => ler(form, c));
+  form.addEventListener("input", (e) => {
+    ler(form, c);
+    if (c.tipo === "pagar" && !c.onde && !c.catTocada && e.target.name === "nome") {
+      const sug = sugerirCategoria(e.target.value, parte(ctx.state, "categorias"));
+      const r = sug && form.querySelector(`input[name="categoria"][value="${sug}"]`);
+      if (r && !r.checked) { r.checked = true; c.dados.categoria = sug; c.sugerida = true; const lg = form.querySelector('input[name="categoria"]')?.closest("fieldset")?.querySelector("legend"); if (lg) lg.textContent = "Categoria (sugerida)"; }
+    }
+  });
+  // Resumo da edição: tocar numa linha abre o formulário já no campo
+  form.querySelectorAll("[data-ir]").forEach((b) => (b.onclick = () => {
+    c.modo = "form"; if (b.dataset.ir === "mais") c.mais = true;
+    desenharCadastro(ctx);
+    const alvo = { nome: "#nome", valor: "#valor", rec: 'input[name="rec"]:checked', forma: 'input[name="forma"]:checked', categoria: 'input[name="categoria"]:checked', mais: ".mais-det summary" }[b.dataset.ir];
+    document.querySelector(`#cadastro ${alvo}`)?.focus();
+  }));
+  const ren = form.querySelector("#cad-renovar");
+  if (ren) ren.onclick = () => {
+    const lista = parte(ctx.state, c.onde.src);
+    const velho = lista[c.onde.i];
+    const novo = { ...velho, id: "u-" + Date.now().toString(36), nome: `${velho.nome} (novo)`, desde: toISO(new Date(fromISO(velho.ate).getTime() + 86400000)) };
+    delete novo.ate;
+    salvarParte(ctx.state, c.onde.src, [...lista, novo]);
+    ctx.cadastro = { ...c, onde: { src: c.onde.src, i: lista.length }, dados: formDe(ctx.state, c.onde.src, novo), modo: "form", novo: true };
+    ctx.persist(); desenharCadastro(ctx); ctx.rerender(); toast("Novo contrato criado · confira o valor");
+  };
   form.addEventListener("change", (e) => {
     ler(form, c);
     // Escolhas que mudam os campos visíveis redesenham só a folha
-    if (["repete", "freq", "data"].includes(e.target.name)) desenharCadastro(ctx);
+    if (e.target.name === "categoria") c.catTocada = true;
+    if (["repete", "freq", "data", "rec", "forma", "reduz"].includes(e.target.name)) desenharCadastro(ctx);
   });
   const det = form.querySelector("details.mais-det");
   if (det) det.addEventListener("toggle", () => { if (det.isConnected) c.mais = det.open; });
@@ -241,6 +363,8 @@ function concluir(ctx, msg, festa = false) {
   desenharCadastro(ctx);
   ctx.persist();
   ctx.rerender();
+  // Sem conexão (ou servidor fora): fica no aparelho e sincroniza depois — não dizer só "Pronto"
+  if (!navigator.onLine || ctx.sync === "error") msg = `${msg} Guardado neste aparelho; sincroniza quando a conexão voltar.`;
   if (festa) { ctx.gatoFeliz = Date.now(); conquista(msg); } else toast(msg);
 }
 
@@ -270,7 +394,7 @@ function salvar(ctx, c) {
     if (erro(ctx, c, conferir(d))) return;
     const primeira = !parte(state, "mensais").length && !parte(state, "semanais").length && !parte(state, "pontuais").length;
     salvarContaPagar(state, d, c.onde);
-    return concluir(ctx, c.onde ? "Conta atualizada" : primeira ? "Sua primeira conta já está no plano" : "Conta a pagar salva", !c.onde);
+    return concluir(ctx, c.onde ? "Pronto! Conta atualizada." : primeira ? "Pronto! Sua primeira conta já está no plano." : "Pronto! Conta adicionada.", !c.onde);
   }
   if (c.tipo === "banco") {
     if (erro(ctx, c, conferirBanco(d))) return;

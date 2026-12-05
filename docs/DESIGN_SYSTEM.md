@@ -2,22 +2,48 @@
 
 Tokens em `styles/tokens.css`. Mobile primeiro.
 
-| Token | Valor |
-|---|---|
-| Fundo | `#F3F0E8` |
-| Cards | `#FCFAF5` |
-| Verde principal | `#388565` (a ação principal de cada contexto) |
-| Texto | `#292720` |
-| Terracota | `#B5654A` (saídas, atraso, falta dado) |
-| Lilás | `#7467B3` (jornada, previsão) |
-| Âmbar suave | `#B97624` / `#F8E9D2` (pendências: atrasadas, falta dado) |
-| Margens | 16 · padding de card 16 · espaço entre cards 12 · relacionados 4–8 |
-| Raio | cards 20, campos/linhas 12–16, pílulas cheias |
-| Números | `font-variant-numeric: tabular-nums` (`.num`) |
+Atualizado na Product Experience 002 (Fase 1). Paleta mais clara e neutra; texto com contraste ≥ 4,5:1.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--bg` | `#F3F2ED` | fundo do app |
+| `--surface` / `--surface-2` | `#FFFFFF` / `#EEF0EA` | cards / campos, chips, atalhos |
+| `--line` | `#E2E5DD` | divisores e bordas |
+| `--ink` / `--ink-2` / `--ink-3` | `#28352C` / `#5B6C5F` / `#7D8B80` | texto principal / secundário / só decorativo |
+| `--green` / `--green-soft` / `--green-ink` | `#347D60` / `#E3EEE5` / `#22573F` | ação principal, disponível, positivo |
+| `--lilac` (+ `-soft`, `-ink`) | `#6C5FAE` | reservado, agendado, jornada, foco |
+| `--amber` (+ `-soft`, `-ink #7A5420`) | `#A67838` | prioridade, pendência (texto sempre em `--amber-ink`) |
+| `--terra` (+ `-soft`, `-ink`) | `#A8533A` | atraso, saída, falta |
+| Tipografia | `--t-xs 12,5` · `--t-sm 14` · `--t-md 15,5` · `--t-lg 18` · `--t-xl 28` · `--t-h1 23` | complementar · comum · nomes/títulos de seção · valores secundários · valor principal · título da página |
+| Espaços | `--s1 4` · `--s2 8` · `--s3 12` · `--s4 16` · `--s5 24` | |
+| Raio | `--r-sm 10` · `--r-md 14` · `--r-lg 16` (cards) · `--r-full` | |
+| Sombra | quase nenhuma; cards com borda `--line` | |
+| Números | `.num` (`tabular-nums`) | |
+
+Regra: nada de cor de texto escrita direto no CSS; usar os tokens `*-ink`.
+
+## Componentes da Product Experience 002
+Estilos em `styles/ds.css` (carregado depois dos demais) e `styles/hoje.css`; HTML em `js/components/ui.js`.
+
+| Componente | Onde | Uso |
+|---|---|---|
+| `toggle({name,label,checked,desc})` | `ui.js`, `.tgl` | liga/desliga (`role="switch"`), em "Mais opções" e Ajustes |
+| `menuLinha({href,icon,nome,info})` | `ui.js`, `.menu-lista` | linha de menu com ícone, nome, informação e › (Ajustes) |
+| `.grupo-menu` / `.perfil-linha` / `.sair-link` | `ds.css` | grupos do menu, linha de perfil, sair |
+| `.tela-topo` / `.voltar-link` | `ds.css` | topo das telas de ajuste com "‹ Ajustes" |
+| `simbolos(lista)` / `SIMBOLOS` | `ui.js`, `.simbolos` | ícones pequenos com nome acessível: dividida, automático, cartão, prioridade, integral, contrato, investimento, dívida |
+| `barraPlano(total, partes)` | `ui.js`, `.bp` | barra Pago · Reservado · No plano (+ legenda `.bp-legenda`) |
+| `.busca` / `.segmentado` | `ds.css` | busca e abas compactas |
+| `.fin-lista` / `.fin-linha` | `ds.css` | linha financeira: ícone · nome e um dado · valor |
+| Gerenciador de contas | `components/gerenciadorContas.js`, `.gc` | lista de contas a pagar compartilhada (Contas e Ajustes) |
+| Editor de conta | `pages/cadastros.js`, `.cad-resumo` | resumo primeiro (`.res-linha` leva ao campo), "Mais opções" com toggles |
+| `.atalhos-rapidos` / `.atalho-r` | `hoje.css` | ações rápidas com ícone e texto curto |
+| `.prio-card` | `hoje.css` | prioridade: nome, prazo, tipo, total, barra, Revisar plano |
+| `.entra-cols` / `.entra-det` | `hoje.css` | Recebido · Previsto; Entradas e "Como a Savia calculou" recolhidos |
 
 ## Padrões
-- **Navegação:** Home · Hoje · **+** · (atalho) · **Mais**. O "+" só inicia ações de adicionar (Registrar gasto, Adicionar conta a pagar, Adicionar banco, Adicionar cartão); "Mais" abre as páginas.
-- **Nomes explícitos:** "Adicionar banco" (conta bancária), "Registrar gasto" (despesa que aconteceu), "Adicionar conta a pagar" (futura ou recorrente). Nunca dois "+ Adicionar" com destinos diferentes na mesma tela.
+- **Navegação:** 4 abas — Home · Hoje · Contas · Mais. Ajustes é um menu; cada item abre sua tela (`#ajustes/<tela>`).
+- **Nomes explícitos:** "Adicionar banco" (conta bancária), "Registrar gasto" (despesa que aconteceu), "Nova conta" (futura ou recorrente). Nunca dois "+ Adicionar" com destinos diferentes na mesma tela.
 - **Cadastros em folha** (`pages/cadastros.js`, `.folha`): poucos campos primeiro, o resto em "Mais detalhes"; opções visuais (`escolhas()`) quando há poucas; Cancelar e Salvar fixos no rodapé; erro perto do campo (`.erro-campo`, `aria-invalid`); mensagem curta ao salvar. Cancelar, ✕, fundo ou Esc não mexem em nenhum registro. Abrir de qualquer tela: `data-cadastro="gasto|pagar|banco|cartao"` (+ `data-cat`).
 - **Uma ação principal por contexto** (botão verde cheio, `.btn.primary.block`); secundárias em botão claro.
 - Ações secundárias em texto verde com ícone (`.txt-acao`).
@@ -34,5 +60,5 @@ Tokens em `styles/tokens.css`. Mobile primeiro.
 - Etapas: `.cam-lista` / `.cam-etapa.ok|atual` com número em círculo.
 - Textos curtos, em primeira pessoa ("Guardo por semana", "Meu pagamento").
 - Cenário da jornada (`scene.js`): paisagem que clareia com o progresso (começo nublado, sem tempestade); o **gatinho** anda até a etapa atual pela fração real e pula numa conquista de organização (`scene(p, { feliz })`, só animação). Vale para qualquer objetivo.
-- Hoje: cartão verde "Dinheiro que entra na semana" (detalhe recolhido) → aviso âmbar de falta → "Contas desta semana" (aberta) → "Atrasadas" e "Vai para a próxima semana" (`details.sec-dobra`, fechadas) → "Fechar semana". Status na linha com texto: Paga, Agendada, Débito automático, Atrasada · incluída no plano.
+- Hoje: cartão verde "Disponível agora" (Recebido · Previsto; Entradas e "Como a Savia calculou" recolhidos) → Prioridade da semana → "Contas desta semana" (aberta, com atalhos no fim) → "Atrasadas" e "Próxima semana" (`details.sec-dobra`, fechadas) → "Fechar semana". Status na linha com texto: Paga, Agendada, Débito automático, Atrasada · incluída no plano.
 - Home: objetivo principal (★) → próximo passo (uma ação que abre o lugar certo) → jornada compacta com o próximo marco e "Ver caminho completo" → outros objetivos.

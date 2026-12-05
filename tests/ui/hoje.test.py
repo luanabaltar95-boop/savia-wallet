@@ -52,18 +52,18 @@ async def main():
             # $215 = Mercado 110 + Transporte 35 + Cartão Azul 70: orçamento todo comprometido
             c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
             topo = await txt(pg, ".entra-card")
-            check("Dinheiro da semana" in topo and "$215,00" in topo and "Entrada prevista em" in topo, "dinheiro da semana no topo, com a entrada, a data e 'prevista'")
+            check("Disponível agora" in topo and "$215,00" in topo and "Previsto ·" in topo and "Recebido" in topo, "topo: disponível, recebido e previsto (com a data)")
             main = await txt(pg, "main")
-            check(main.index("Dinheiro da semana") < main.index("Contas desta semana") < main.index("Atrasadas") < main.index("Vai para a próxima") < main.index("Fechar semana"), "ordem: entrada, contas, atrasadas, próxima, fechar")
+            check(main.index("Disponível agora") < main.index("Contas desta semana") < main.index("Atrasadas") < main.index("Próxima semana") < main.index("Fechar semana"), "ordem: entrada, contas, atrasadas, próxima, fechar")
             check(await pg.locator("#sec-semana").count() == 1 and main.count("Contas desta semana") == 1, "uma única lista principal")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Atrasadas e Próxima semana começam fechadas")
-            check(await pg.locator(".entra-det").get_attribute("open") is None, "detalhe das entradas fechado")
+            check(await pg.locator(".entra-det").first.get_attribute("open") is None and await pg.locator(".entra-det.calc").get_attribute("open") is None, "entradas e cálculo fechados")
             card_txt = await txt(pg, ".entra-card")
             check(await pg.locator("#disp-agora").is_visible() and card_txt.count("Disponível agora") == 1, "Disponível agora visível com o cartão fechado, uma vez só")
             y0 = (await pg.locator("#disp-agora").bounding_box())["y"]
-            await pg.click(".entra-det > summary")
-            det = await txt(pg, ".entra-det")
-            check("Outra entrada" in det and "Meu pagamento" in det and "Já recebido" in det and "Já saiu" in det and "Ainda vai entrar" in det and "Disponível agora" not in det, "Ver entradas: composição (previsto, recebido, saiu) e ações")
+            await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
+            det = await txt(pg, ".entra-det:not(.calc)"); calc = await txt(pg, ".entra-det.calc")
+            check("Outra entrada" in det and "Meus ganhos" in det and "Entra na semana" in calc and "Já saiu" in calc and "Ainda não recebido" in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
             check((await pg.locator("#disp-agora").bounding_box())["y"] == y0 and (await txt(pg, ".entra-card")).count("Disponível agora") == 1, "Disponível agora no mesmo lugar com o cartão aberto")
             check("Com $" not in main and not await pg.locator(".aviso-falta").count(), "sem o bloco 'Com $X eu pago' e sem aviso quando cabe")
 
@@ -91,8 +91,8 @@ async def main():
 
             print("\n== Despesa única nesta semana ==")
             c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
-            await pg.click(".add-menu > summary"); await pg.click(".add-op[data-cadastro=pagar]"); await pg.wait_for_timeout(300)
-            check(await pg.locator("#folha-titulo").inner_text() == "Adicionar conta a pagar" and await pg.locator("input[name=repete][value=nao]").is_checked(), "o botão abre a folha com 'Repete? Não'")
+            await pg.click(".atalho-r[data-cadastro=pagar]"); await pg.wait_for_timeout(300)
+            check(await pg.locator("#folha-titulo").inner_text() == "Nova conta" and await pg.locator("input[name=rec][value=unica]").is_checked(), "o atalho abre a folha com 'Repete: Única'")
             await pg.fill("#cadastro #nome", "PRESENTE-UNICO"); await pg.fill("#cadastro #valor", "12")
             await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
             check("PRESENTE-UNICO" in await txt(pg, "#sec-semana") or "PRESENTE-UNICO" in await pg.locator(".fica-card").inner_html(), "a despesa única entra na semana que está na tela")
@@ -114,7 +114,7 @@ async def main():
             await pg.click(".fica-card > summary")
             fica = await txt(pg, ".fica-card")
             check("Cartão Azul" in fica and "$15,00" in fica, "o resto ($15) fica na próxima semana")
-            await ir(pg, "hoje"); await pg.click(".add-menu > summary"); await pg.click(".add-op[data-cadastro=pagarCartao]")
+            await ir(pg, "hoje"); await pg.click(".atalho-r[data-cadastro=pagarCartao]")
             # Data sugerida = próximo dia de pagamento (agendado). Se hoje for o dia, usa o dia seguinte.
             await pg.fill("#cadastro #valor", "70")
             dt = await pg.locator("#cadastro #data").input_value()
@@ -146,7 +146,7 @@ async def main():
             print("\n== Larguras ==")
             for w, h in [(320, 640), (1280, 900)]:
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
-                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click(".entra-det > summary")
+                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
                 check(await pg.evaluate("document.documentElement.scrollWidth") <= w + 1 and not pg.erros, f"{w}px sem rolagem horizontal e sem erros")
                 await c.close()
             await b.close()

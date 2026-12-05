@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-05 — Product Experience 002, Fases 1 e 2 (branch `product-experience-002`, só preview)
+- **Design system:** paleta mais clara e neutra, texto com contraste conferido (tokens `*-ink`), escala tipográfica (`--t-xs … --t-h1`), raios menores, quase sem sombra. Novo `styles/ds.css` com toggle, linha de menu, símbolos, barra do plano, busca, abas compactas e linha financeira.
+- **Ajustes vira menu** (Meu dinheiro · Minha jornada · Meu aplicativo, perfil e Sair). Cada item abre sua tela com "‹ Ajustes". Perfil e Segurança são telas próprias. A página inicial passa de 108 campos no DOM para 0.
+- **Gerenciador de contas a pagar compartilhado** (`components/gerenciadorContas.js`) em Contas e em Ajustes: busca, abas Contas/Atrasadas/Futuras, categorias recolhíveis com ≈/mês, tocar para editar, organizar por categoria. Ajustes → Contas a pagar: de 2,9 telas para 1.
+- **Cadastro de conta mais rápido:** Nome, Valor, Repete (Única/Semanal/Mensal/Outra), Vencimento, Como pago (Manual/Automático/Cartão), Categoria sugerida pelo nome; o resto em "Mais opções" (toggles). Editar abre o resumo e cada linha leva ao campo. Confirmação curta; sem conexão, avisa que ficou guardado no aparelho.
+- **Hoje compacta:** Disponível agora + Recebido/Previsto em colunas; "Entradas" e "Como a Savia calculou" separados e recolhidos; Prioridade com prazo, tipo, total e barra Pago · Reservado · No plano · Falta planejar; linhas com ícone da categoria e moeda uma vez no cabeçalho; atalhos Nova conta · Gasto · Pagar cartão; entradas tocáveis na linha inteira.
+- **7.10:** compromisso integral que vence antes da próxima entrada não aparece mais em "Próxima semana" (antes "Vai para a próxima semana"); fica como prioridade com quanto falta planejar. Só apresentação: a regra de alocação não mudou (causa em `SAVIA_UX.md`).
+- Docs: novo `SAVIA_UX.md`; `DESIGN_SYSTEM.md` e `ROADMAP.md` atualizados. Testes de UI adaptados aos novos textos.
+
 ## 2026-12-05 — Hoje mais fácil de usar (branch `ux-hoje-v2`, só preview)
 - **Dinheiro da semana:** "Disponível agora" é o maior número e só conta o que já foi recebido (antes contava a entrada prevista). A entrada aparece com data e estado ("Entrada prevista em 11 dez" / "Recebido em 11 dez"). "Ver entradas" mostra previsto, recebido, saiu, agendado, reservado, taxas e o que ainda está no plano.
 - **Seletor:** "Contas de 12 a 18 dez" (sem a segunda linha de datas).
