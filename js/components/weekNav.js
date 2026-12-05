@@ -21,12 +21,13 @@ export function rotuloPeriodo(payday) {
 }
 
 // Cabeçalho compacto: título + seletor de período com as setas nas pontas
-export function weekNav(payday, titulo = "Pagamentos", sub, extra = "") {
+// rotulo: texto do seletor no lugar do período (ex.: "Contas de 12 a 18 dez")
+export function weekNav(payday, titulo = "Pagamentos", sub, extra = "", rotulo = "") {
   return `<header class="page-head ph-compact">
     <div class="ph-top"><h1>${titulo}</h1>${extra}</div>
     <div class="periodo">
       <button class="periodo-btn" type="button" data-week="-1" aria-label="Período anterior">${PREV}</button>
-      <div class="periodo-txt"><b class="num">${rotuloPeriodo(payday)}</b>${sub ? `<small>${sub}</small>` : ""}</div>
+      <div class="periodo-txt"><b class="num">${rotulo || rotuloPeriodo(payday)}</b>${sub ? `<small>${sub}</small>` : ""}</div>
       <button class="periodo-btn" type="button" data-week="1" aria-label="Próximo período">${NEXT}</button>
     </div>
   </header>`;

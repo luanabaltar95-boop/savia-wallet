@@ -28,6 +28,14 @@ export function fullDate(d) {
   return d.toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" }).replace(/\./g, "");
 }
 
+// "17 dez" (datas curtas e fáceis de ler nas telas de pagamento)
+const MES3 = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+export function diaMes(d) {
+  if (!d) return "";
+  const x = typeof d === "string" ? new Date(d + "T12:00:00") : d;
+  return `${x.getDate()} ${MES3[x.getMonth()]}`;
+}
+
 export function shortDate(d) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }

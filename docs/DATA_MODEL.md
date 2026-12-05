@@ -89,6 +89,9 @@ beneficio: { id, cartao, tipo, valor, periodo, usado }
 - `ordem: { <semana>: [id…] }` — minha ordem da semana (só o que não está comprometido).
 - `adiados: { <semana>: { <id>: true } }` — passei para a próxima semana.
 - `avulsos: [{ id, nome, valor, data, banco, cartao, semana }]` — pagamento de cartão sem mínimo em aberto naquela semana.
+- `pagos[…].reserva: true` — dinheiro **reservado** para um compromisso (não é pagamento). Ao pagar, vira `reserva: false` + `pagoEm`.
+- Ids de partes: `<id>@<semana>` (carregada de outra semana) e `<id>~r` (resto de parte paga de conta que não pode atrasar, na mesma semana).
+- `config.mensais[].cobraEm: <id do cartão>` + `cobraDesde: "AAAA-MM-DD"` — conta recorrente cobrada no cartão (vai para a fatura; não entra no caixa na data).
 
 ## No aparelho (por conta)
 - `savia-wallet:u:<id>` — cópia da carteira.

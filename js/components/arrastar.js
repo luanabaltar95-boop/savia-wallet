@@ -1,17 +1,20 @@
 // =========================================================
-// ARRASTAR PARA REORDENAR — segurar a alça de uma linha e soltar
-// onde ela deve ficar. Ponteiro (dedo, mouse, caneta) e teclado.
+// ARRASTAR PARA REORDENAR — no modo Organizar, segurar a alça de uma
+// linha e soltar onde ela deve ficar. Ponteiro (dedo, mouse, caneta) e teclado.
 //   ativarArrastar(lista, { aoSoltar(id, antesDe), aoMoverTeclado(id, delta) })
 //   · linhas: <li data-id> com um botão [data-alca] (só as que podem mover)
-//   · começa ao segurar ~180 ms ou mover o dedo 6 px na alça; um toque curto
-//     não faz nada e a rolagem fora da alça continua normal
+//   · dedo: começa depois de SEGURAR ~500 ms parado na alça. Se o dedo
+//     começar a rolar antes disso, o arraste é cancelado e a página rola.
+//     Quando pode mover, a linha "levanta" (retorno visual e vibração curta).
+//   · mouse: começa ao arrastar (sem conflito com a rolagem)
 //   · perto da borda da tela a página rola sozinha
 //   · antesDe: id da linha que vai ficar logo depois (null = fim da lista)
 //   · teclado: ↑/↓ na alça move uma posição (aoMoverTeclado)
 // =========================================================
-const SEGURAR_MS = 180;
-const MOVER_PX = 6;
-const BORDA = 72; // px perto do topo/da barra de baixo que fazem rolar
+const SEGURAR_MS = 500;
+const ROLAR_PX = 8;   // mexeu isso antes do tempo: é rolagem, não arraste
+const MOUSE_PX = 6;
+const BORDA = 72;     // px perto do topo/da barra de baixo que fazem rolar
 
 export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
   if (!lista) return;
@@ -30,26 +33,31 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
     const linha = alca.closest("[data-id]");
     if (!linha) return;
     const id = linha.dataset.id;
-    const y0 = e.clientY;
-    let ativo = false, timer = null, rolar = 0, raf = 0, ultimoY = y0, alvo = null;
+    const toque = e.pointerType !== "mouse";
+    const y0 = e.clientY, x0 = e.clientX;
+    let ativo = false, cancelado = false, timer = null, rolar = 0, raf = 0, ultimoY = y0, alvo = null;
     let marca = null, scroll0 = window.scrollY;
-    try { alca.setPointerCapture(e.pointerId); } catch { /* sem suporte */ }
 
     const linhas = () => [...lista.querySelectorAll("[data-id]")];
+    // Enquanto arrasta, o dedo não rola a página (só a rolagem automática da borda)
+    const travaRolagem = (ev) => { if (ativo) ev.preventDefault(); };
+    alca.addEventListener("touchmove", travaRolagem, { passive: false });
+
     const comecar = () => {
-      if (ativo) return;
+      if (ativo || cancelado) return;
       ativo = true;
+      try { alca.setPointerCapture(e.pointerId); } catch { /* sem suporte */ }
       scroll0 = window.scrollY;
       linha.classList.add("arrastando");
       lista.classList.add("em-arraste");
       document.body.classList.add("sem-selecao");
       marca = document.createElement("li");
       marca.className = "encaixe"; marca.setAttribute("aria-hidden", "true");
-      if (navigator.vibrate) { try { navigator.vibrate(10); } catch { /* ok */ } }
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch { /* ok */ } }
       atualizar(ultimoY);
       raf = requestAnimationFrame(passo);
     };
-    timer = setTimeout(comecar, SEGURAR_MS);
+    if (toque) timer = setTimeout(comecar, SEGURAR_MS);
 
     // Onde a linha vai encaixar: antes da primeira linha cujo meio fica abaixo do dedo
     const atualizar = (y) => {
@@ -68,14 +76,22 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
       raf = requestAnimationFrame(passo);
     };
     const mover = (ev) => {
-      if (!ativo && Math.abs(ev.clientY - y0) > MOVER_PX) { clearTimeout(timer); comecar(); }
+      if (!ativo) {
+        const d = Math.max(Math.abs(ev.clientY - y0), Math.abs(ev.clientX - x0));
+        if (toque && d > ROLAR_PX) { cancelado = true; clearTimeout(timer); return limpar(); } // é rolagem
+        if (!toque && d > MOUSE_PX) comecar();
+      }
       if (ativo) { ev.preventDefault(); atualizar(ev.clientY); }
     };
-    const fim = (ev) => {
+    const limpar = () => {
       clearTimeout(timer); cancelAnimationFrame(raf);
       alca.removeEventListener("pointermove", mover);
       alca.removeEventListener("pointerup", fim);
       alca.removeEventListener("pointercancel", fim);
+      alca.removeEventListener("touchmove", travaRolagem);
+    };
+    const fim = (ev) => {
+      limpar();
       if (!ativo) return;
       ativo = false;
       linha.classList.remove("arrastando"); linha.style.transform = "";

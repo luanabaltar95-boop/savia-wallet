@@ -28,9 +28,34 @@ export function movsDoCartao(state, cartao) {
   return (state.movs || []).filter((m) => m.cartao === cartao.id && m.ts > (cartao.saldoEm || 0));
 }
 
+// Contas recorrentes cobradas no cartão (mensais com cobraEm): cada vencimento depois do
+// vínculo (cobraDesde) e depois do saldo informado entra como compra. Calculado, não gravado:
+// não duplica e some sozinho se a conta deixar de ser cobrada no cartão.
+const MESES_COB = { mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
+export function cobrancasNoCartao(state, cartao, agora = Date.now()) {
+  const out = [];
+  parte(state, "mensais").filter((m) => m.cobraEm === cartao.id && Number(m.valor) > 0).forEach((m) => {
+    const ini = Math.max(m.cobraDesde ? new Date(m.cobraDesde + "T00:00:00").getTime() : agora, cartao.saldoEm || 0);
+    const passo = MESES_COB[m.freq] || 1;
+    const ref = m.desde ? new Date(m.desde + "T12:00:00") : null;
+    const d0 = new Date(ini);
+    for (let y = d0.getFullYear(), mo = d0.getMonth(), k = 0; k < 240; k++, mo++) {
+      const ultimo = new Date(y, mo + 1, 0).getDate();
+      const dia = new Date(y, mo, Math.min(Number(m.dia) || 1, ultimo), 12);
+      if (dia.getTime() > agora) break;
+      if (dia.getTime() < ini) continue;
+      if (passo > 1 && ref) { const dif = (dia.getFullYear() - ref.getFullYear()) * 12 + dia.getMonth() - ref.getMonth(); if (((dif % passo) + passo) % passo) continue; }
+      if (m.ate && dia.toISOString().slice(0, 10) > m.ate) break;
+      out.push({ id: `cob:${m.id}:${dia.toISOString().slice(0, 7)}`, valor: Number(m.valor), data: dia, nome: m.nome });
+    }
+  });
+  return out;
+}
+
 export function saldoAtual(state, cartao) {
   const v = movsDoCartao(state, cartao).reduce((a, m) => a + (m.tipo === "compra" ? 1 : -1) * Number(m.valor || 0), 0);
-  return Math.max(0, Math.round((cartao.saldo + v) * 100) / 100);
+  const cob = cobrancasNoCartao(state, cartao).reduce((a, c) => a + c.valor, 0);
+  return Math.max(0, Math.round((cartao.saldo + v + cob) * 100) / 100);
 }
 
 // Pagamentos que baixam as outras dívidas: cada conta/parcela/atrasado pode

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-05 — Hoje mais fácil de usar (branch `ux-hoje-v2`, só preview)
+- **Dinheiro da semana:** "Disponível agora" é o maior número e só conta o que já foi recebido (antes contava a entrada prevista). A entrada aparece com data e estado ("Entrada prevista em 11 dez" / "Recebido em 11 dez"). "Ver entradas" mostra previsto, recebido, saiu, agendado, reservado, taxas e o que ainda está no plano.
+- **Seletor:** "Contas de 12 a 18 dez" (sem a segunda linha de datas).
+- **Prioridade da semana:** compromisso com prazo ou cartão sem dinheiro → "Airbnb (JOA) · Pagar por inteiro até 17 dez · Faltam USD X no plano" + **Revisar plano** (prévia do que muda, conflitos, escolha manual, deixar o cartão atrasar). Substitui o alerta do cartão que repetia o nome.
+- **Compromissos agrupados** pelas ligações dos registros: uma linha só (ex.: Airbnb em 3 partes), com total, pago, reservado, no plano e falta nos detalhes. Reservar ≠ pagar. Parte paga/reservada de conta que não pode atrasar deixa o resto na mesma semana.
+- **Lista:** pendentes primeiro; nome à esquerda (até 2 linhas) e um dado útil embaixo; sem "⋯" — tocar abre detalhes e ações; a caixinha tem alvo próprio. **Organizar** no cabeçalho mostra as alças (segurar ~500 ms; rolar antes cancela) e "Restaurar ordem sugerida". **Adicionar** reúne Conta avulsa, Registrar gasto e Pagar cartão.
+- **Recolhidas:** Pagas, Atrasadas ("Incluir nesta semana" mesmo sem dinheiro / "Já no plano") e Próxima semana, com quantidade e total.
+- **Semana fechada:** "Sobrou na semana · USD X" com o gatinho, Entradas recebidas e Pagamentos alinhados, Ver cálculo (reservado, agendado, taxas e câmbio), Ver pagamentos recolhido, Ir para a semana atual.
+- **Contas:** conta recorrente pode ser "Cobrar no cartão → X" (lista mostra "Netflix · Amex"); entra na fatura e não sai do caixa duas vezes.
+- **Início:** nome do objetivo + % abaixo da trajetória; se faltar dado, diz o que informar.
+
 ## 2026-12-04 — Celular: arrastar contas, 4 abas e avanço na Home (branch `ajustes-celular`, só preview)
 - **Arrastar para reordenar** (Hoje → Contas desta semana): alça ⠿ nas contas que podem mudar de lugar. Segurar (~180 ms) ou deslizar na alça começa o arraste; a linha flutua e uma faixa verde mostra onde encaixa; perto da borda a página rola. Ao soltar, salva a ordem da semana (`state.ordem[iso]`) e o plano recalcula. Toque curto e rolagem pelo resto da linha não arrastam. Teclado: ↑/↓ na alça. Componente reutilizável `js/components/arrastar.js`.
 - Menu ⋯: sai "Subir/Descer uma posição"; ficam "Pagar primeiro", "Passar para a próxima semana" e "Ou levar para a posição" (alternativa sem arrastar).

@@ -139,13 +139,14 @@ function areaPagar(ctx) {
   const todas = listarContasPagar(state).filter((x) => x.src !== "pontuais" || !(pagoDe(state, x.r.id).quitado || pagoDe(state, x.r.id).total >= Number(x.r.valor || 0) - 0.005));
   const lista = todas.filter((x) => !filtro || x.categoria === filtro);
   const freqTxt = (x) => (x.repete ? (FREQ_PAGAR.find((f) => f.id === x.freq) || {}).label : "Uma vez");
+  const cartaoDe = (r) => (r.cobraEm ? (parte(state, "cartoes").find((c) => c.id === r.cobraEm) || {}).nome || "" : "");
   const valorTxt = (r) => (emOutraMoeda(state, r) ? fmtMoeda(r.valorMoeda, r.moeda) : money(r.valor, true));
   const linha = (x) => {
     const atrasada = x.src === "pontuais" && x.r.atrasado;
     const data = x.src === "semanais" ? "" : x.r.diaConfirmar ? "dia a confirmar" : x.proxima ? `vence ${shortDate(x.proxima)}` : "";
     return `<li><button type="button" class="linha-item" data-editar-pagar="${x.src}|${x.i}">
       <span class="li-ico">${icoCat(x.categoria)}</span>
-      <span class="li-txt"><b>${esc(x.r.nome || "Sem nome")}</b><small>${[freqTxt(x), data].filter(Boolean).map(esc).join(" · ")}</small></span>
+      <span class="li-txt"><b>${esc(x.r.nome || "Sem nome")}${cartaoDe(x.r) ? ` · ${esc(cartaoDe(x.r))}` : ""}</b><small>${[freqTxt(x), data, cartaoDe(x.r) ? "no cartão" : ""].filter(Boolean).map(esc).join(" · ")}</small></span>
       <span class="li-val"><b class="num">${valorTxt(x.r)}</b>${atrasada ? `<span class="pend">atrasada</span>` : ""}</span>
       <span class="li-seta">${ICO.seta}</span></button></li>`;
   };

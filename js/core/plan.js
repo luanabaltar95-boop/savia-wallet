@@ -136,6 +136,8 @@ function baseItems(seed, state, payday) {
   // Vale pela data de vencimento (não pela sexta), para respeitar desde/até
   // frequência: mensal, bimestral, trimestral, semestral ou anual (conta a partir de "desde")
   [...seed.mensais, ...(seed.parcelas || [])].forEach((m) => {
+    // Cobrada no cartão: vai para a fatura (config.cobrancasNoCartao); o caixa paga o cartão
+    if (m.cobraEm && seed.cartoes.some((c) => c.id === m.cobraEm)) return;
     const d = dueInWeek(m.dia, payday);
     if (!d || !ativo(m, toISO(d))) return;
     const n = MESES_FREQ[m.freq] || 1;
@@ -196,7 +198,9 @@ export function ordemDaSemana(state, iso, sugerida) {
   const minha = (state.ordem || {})[iso];
   if (!minha || !minha.length) return sugerida;
   const pos = new Map(minha.map((id, k) => [id, k]));
-  const p = (i) => (pos.has(i.id) ? pos.get(i.id) : Infinity);
+  // Parte ligada a uma conta da minha ordem (resto "~r" ou carregada "@semana") fica junto dela
+  const base = (id) => String(id).split("@")[0].split("~")[0];
+  const p = (i) => (pos.has(i.id) ? pos.get(i.id) : pos.has(i.restoDe) ? pos.get(i.restoDe) + 0.5 : pos.has(base(i.id)) ? pos.get(base(i.id)) + 0.25 : Infinity);
   const travados = sugerida.filter((i) => i.travado);
   const resto = sugerida.filter((i) => !i.travado).map((i, k) => ({ i, k })).sort((a, b) => p(a.i) - p(b.i) || a.k - b.k).map((x) => x.i);
   return [...travados, ...resto];
@@ -265,7 +269,8 @@ function buildWeekRaw(seed, state, payday, iso) {
       const orig = (i) => { const { travado, adiado, original, ...x } = i; return { ...x, valor: original ?? i.valor }; };
       const limpa = (i) => { const { incluido, ...x } = i; return x; };
       carry = prev.items.map(orig)
-        .filter((i) => CARRY_GROUPS.includes(i.grupo) && restante(state, prev.iso, i, cob(i)) > 0.005)
+        // (parte paga de conta com resto na mesma semana: quem passa adiante é o resto)
+        .filter((i) => CARRY_GROUPS.includes(i.grupo) && !i.temResto && restante(state, prev.iso, i, cob(i)) > 0.005)
         .map((i) => ({
           ...limpa(i),
           id: i.veioDe ? i.id : `${i.id}@${prev.iso}`,
@@ -281,20 +286,28 @@ function buildWeekRaw(seed, state, payday, iso) {
   const pagos = (state.pagos || {})[iso] || {};
   const adiados = (state.adiados || {})[iso] || {};
   const incluidos = (state.incluidos || {})[iso] || {};
-  const items = [...carry, ...baseItems(seed, state, payday)].map((i) => {
+  const marcar = (i) => {
     const p = pagos[i.id];
     if (p && typeof p === "object") {
       const saiu = (Number(p.valor) || 0) + (Number(p.juros) || 0);
       // Paguei tudo: conta o que saiu (pode ser mais, ex.: cartão acima do mínimo). Parte: só o que saiu; o resto passa adiante
       const v = Math.round(saiu * 100) / 100;
-      return { ...i, travado: true, original: i.valor, valor: p.quitado === false ? v : Math.max(i.valor, v) };
+      const t = { ...i, travado: true, original: i.valor, valor: p.quitado === false ? v : Math.max(i.valor, v) };
+      // Conta que não pode atrasar paga (ou reservada) em parte: o resto continua NESTA semana,
+      // ligado à mesma conta (id "<id>~r"), em vez de passar para depois do prazo
+      if (p.quitado === false && i.naoAtrasa && !i.cartao) {
+        const resto = Math.round((i.valor - (Number(p.valor) || 0)) * 100) / 100;
+        if (resto > 0.005) return [{ ...t, temResto: true }, ...marcar({ ...i, id: `${i.id}~r`, valor: resto, restoDe: i.id })];
+      }
+      return [t];
     }
-    if (p === true) return { ...i, travado: true, original: i.valor };
-    if (i.debito) return { ...i, travado: true };
-    if (incluidos[i.id]) return { ...i, incluido: true };
-    if (adiados[i.id]) return { ...i, adiado: true };
-    return i;
-  });
+    if (p === true) return [{ ...i, travado: true, original: i.valor }];
+    if (i.debito) return [{ ...i, travado: true }];
+    if (incluidos[i.id]) return [{ ...i, incluido: true }];
+    if (adiados[i.id]) return [{ ...i, adiado: true }];
+    return [i];
+  };
+  const items = [...carry, ...baseItems(seed, state, payday)].flatMap(marcar);
   const sum = (g) => items.filter((i) => g.includes(i.grupo)).reduce((a, b) => a + b.valor, 0);
   const precisa = sum(["contas", "investimento", "minimos", "vida", "pedidos"]);
 
