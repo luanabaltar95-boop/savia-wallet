@@ -63,6 +63,9 @@ Vêm do módulo **Planejar**: a pessoa pede dinheiro para uma data ou ocasião (
 ## Contas atrasadas (`core/atrasos.js`)
 Atrasada = venceu e não foi paga no pagamento em aberto: as cadastradas em atraso **e** as que passaram de um pagamento anterior sem pagar. Home e Hoje usam a mesma função sobre o mesmo período, então a contagem é a mesma; a Hoje mostra o recorte ("até dd/mm"). A etapa "Colocar as contas em dia" continua cumprida quando as cadastradas em atraso são pagas (regra de sempre); o "tudo em dia" cobre as que passaram.
 
+## Futuras que não podem atrasar
+Uma futura (pagamento em partes até uma data) marcada com `naoAtrasa` é tratada como inadiável: o plano a paga antes das atrasadas, junto com cartões e contas marcadas.
+
 ## Disponível
 `Disponível = Entradas − Saídas`. Ajuste de conferência negativo (banco com mais dinheiro) conta como entrada; positivo, como saída.
 

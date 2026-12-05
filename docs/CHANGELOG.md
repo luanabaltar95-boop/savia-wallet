@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 — Futuras que não podem atrasar (branch `futura-nao-atrasa`, só preview)
+- Em Ajustes → Futuras, nova marca "Não pode atrasar" (ex.: reserva que cancela se não pagar até a data).
+- Marcada, a futura entra na camada "inadiáveis" (com cartões e contas que não podem atrasar), antes das atrasadas. Sem a marca, nada muda.
+
 ## 2026-12-04 — "Disponível agora" sempre visível (branch `disponivel-visivel`, só preview)
 - Saiu de dentro de "Ver entradas" e fica no cartão "Dinheiro que entra na semana", logo abaixo do valor e do status, antes de "Ver entradas". Aparece uma vez, no mesmo lugar com o cartão aberto ou fechado.
 - Mesmo cálculo (já entrou − já saiu) da semana exibida; "Para o plano", "Já entrou" e "Já saiu" continuam na expansão.

@@ -165,7 +165,7 @@ function baseItems(seed, state, payday) {
 
   seed.pedidos.forEach((p) => {
     const v = p.parcelas[iso];
-    if (v) add({ id: p.id, nome: p.nome, valor: v, vence: fromISO(p.vence), grupo: "pedidos", protegido: true });
+    if (v) add({ id: p.id, nome: p.nome, valor: v, vence: fromISO(p.vence), grupo: "pedidos", protegido: true, naoAtrasa: !!p.naoAtrasa });
   });
 
   (state.pedidos || []).forEach((p) => {

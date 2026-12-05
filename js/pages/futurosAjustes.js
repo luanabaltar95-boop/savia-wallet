@@ -2,7 +2,8 @@
 // PAGAMENTOS FUTUROS (Ajustes → Minhas contas) — compras e reservas
 // pagas em partes até uma data (ex.: Airbnb). Cada parte cai em um
 // pagamento meu. Aparecem na Hoje na semana de cada parte.
-//   config.pedidos: [{ id, nome, vence, parcelas: { [pagamento ISO]: valor } }]
+//   config.pedidos: [{ id, nome, vence, parcelas: { [pagamento ISO]: valor }, naoAtrasa? }]
+//   naoAtrasa: se não pagar até a data perde (ex.: reserva cancela) → o plano paga antes das atrasadas
 // =========================================================
 import { parte, salvarParte } from "../core/config.js";
 import { toISO, fromISO, proximoPagamento, pagamentoSeguinte, pagamentoAnterior } from "../core/calendar.js";
@@ -35,6 +36,7 @@ export function futurosHtml(ctx) {
         ${field({ id: "fut-nome", name: "nome", label: "Nome", type: "text", value: p.nome || "", placeholder: "Ex.: Airbnb, viagem, presente" })}
         ${field({ id: "fut-vence", name: "vence", label: "Precisa estar pago até", type: "date", value: p.vence || "" })}
       </div>
+      <label class="check-field"><input class="check" type="checkbox" name="naoAtrasa" ${p.naoAtrasa ? "checked" : ""}><span>Não pode atrasar (ex.: reserva que cancela se não pagar)</span></label>
       <h4 class="sub-h">Partes (em qual pagamento · quanto)</h4>
       <div class="fut-partes">${linhas.map((l, k) => `<div class="fut-parte">
           ${select({ id: `fut-iso-${k}`, label: "", options: ops, value: l.iso, attrs: `data-fut-iso="${k}"` })}
@@ -53,7 +55,7 @@ export function futurosHtml(ctx) {
 
   const linha = (p) => ed === p.id ? form(rascunho) : `<li class="share">
       <div><div class="name">${esc(p.nome)}</div>
-        <div class="hint">${Object.entries(p.parcelas || {}).sort().map(([iso, v]) => `${shortDate(fromISO(iso))} ${money(Number(v), true)}`).join(" · ")}${p.vence ? ` · até ${shortDate(fromISO(p.vence))}` : ""}</div></div>
+        <div class="hint">${Object.entries(p.parcelas || {}).sort().map(([iso, v]) => `${shortDate(fromISO(iso))} ${money(Number(v), true)}`).join(" · ")}${p.vence ? ` · até ${shortDate(fromISO(p.vence))}` : ""}${p.naoAtrasa ? " · não pode atrasar" : ""}</div></div>
       <div class="ent-dir"><b>${money(totalDe(p), true)}</b><button class="link" data-fut-edit="${esc(p.id)}">editar</button></div>
     </li>`;
 
@@ -80,7 +82,7 @@ export function bindFuturos(root, ctx) {
   const r = ctx.futRasc;
   // Guardo o que foi digitado antes de redesenhar (adicionar/tirar parte)
   const ler = () => {
-    r.nome = f.nome.value; r.vence = f.vence.value;
+    r.nome = f.nome.value; r.vence = f.vence.value; r.naoAtrasa = f.naoAtrasa.checked;
     r.linhas = r.linhas.map((l, k) => ({ iso: f.querySelector(`[data-fut-iso="${k}"]`).value, valor: f.querySelector(`[data-fut-val="${k}"]`).value }));
   };
   f.querySelector("#fut-add-parte").onclick = () => {
@@ -106,8 +108,10 @@ export function bindFuturos(root, ctx) {
     if (!Object.keys(parcelas).length) return toast("Coloque o valor de pelo menos uma parte");
     const ultimo = Object.keys(parcelas).sort().pop();
     const item = { id: f.dataset.id || "ped-" + Date.now().toString(36), nome: r.nome.trim(), vence: r.vence || ultimo, parcelas };
+    if (r.naoAtrasa) item.naoAtrasa = true;
     const lista = parte(state, "pedidos");
-    salvarParte(state, "pedidos", f.dataset.id ? lista.map((x) => (x.id === item.id ? { ...x, ...item } : x)) : [...lista, item]);
+    const junta = (x) => { const y = { ...x, ...item }; if (!item.naoAtrasa) delete y.naoAtrasa; return y; };
+    salvarParte(state, "pedidos", f.dataset.id ? lista.map((x) => (x.id === item.id ? junta(x) : x)) : [...lista, item]);
     fechar(); persist(); ctx.rerender(); toast("Salvo ✓");
   });
 }
