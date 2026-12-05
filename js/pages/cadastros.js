@@ -117,7 +117,7 @@ function corpoPagar(ctx, c) {
     !semanal && dividas.length ? select({ id: "divida", label: "Abate a dívida", options: [{ id: "", label: "Nenhuma" }, ...dividas.map((o) => ({ id: o.id, label: o.nome || "Sem nome" }))], value: d.divida || "" }) : "",
     !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="semParcial" ${d.semParcial ? "checked" : ""}><span>Só aceita o valor inteiro</span></label>` : "",
     !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="naoAtrasa" ${d.naoAtrasa ? "checked" : ""}><span>Não pode atrasar (ex.: aluguel)</span></label>` : "",
-    !semanal && contasCorrentes(state).length ? select({ id: "debito", label: "Débito automático", options: opcoesDebito(state), value: d.debito || "", note: "O banco tira sozinho na data: o plano reserva o valor inteiro." }) : "",
+    !semanal && !d.cobraEm && contasCorrentes(state).length ? select({ id: "debito", label: "Débito automático", options: opcoesDebito(state), value: d.debito || "", note: "O banco tira sozinho na data: o plano reserva o valor inteiro." }) : "",
     d.repete && !semanal ? `<label class="check-field"><input class="check" type="checkbox" name="investimento" ${d.investimento ? "checked" : ""}><span>É investimento</span></label>` : "",
     semanal && ativo(state, "dividir") ? `<label class="check-field"><input class="check" type="checkbox" name="compartilhado" ${d.compartilhado ? "checked" : ""}><span>Dividida com outra pessoa</span></label>` : "",
   ].filter(Boolean).join("");
@@ -132,6 +132,7 @@ function corpoPagar(ctx, c) {
     ${semanal ? "" : `<div class="fields stack">${campo(c, { id: "vence", name: "vence", label: d.repete ? "Próximo vencimento" : "Vencimento", type: "date" })}</div>`}
     ${escolhas({ name: "repete", label: "Repete?", value: d.repete ? "sim" : "nao", cls: "seg2", options: [{ id: "nao", label: "Não, uma vez" }, { id: "sim", label: "Sim" }] })}
     ${d.repete ? escolhas({ name: "freq", label: "De quanto em quanto tempo", value: d.freq, cls: "freqs", options: FREQ_PAGAR }) : ""}
+    ${d.repete && !semanal && parte(state, "cartoes").length ? `<div class="fields stack">${select({ id: "cobraEm", label: "Como pago", options: [{ id: "", label: "Pelo banco (sai do caixa)" }, ...parte(state, "cartoes").map((x) => ({ id: x.id, label: `Cobrar no cartão → ${x.nome || "Cartão"}` }))], value: d.cobraEm || "", note: d.cobraEm ? "Entra na fatura do cartão. O dinheiro sai quando eu pago o cartão." : "" })}</div>` : ""}
     ${escolhas({ name: "categoria", label: "Categoria", value: d.categoria, cls: "cats", options: cats.map((x) => ({ ...x, icon: icoCat(x.id) })) })}
     ${det ? `<details class="mais-det" ${c.mais ? "open" : ""}><summary>Mais detalhes</summary><div class="fields stack">${det}</div></details>` : ""}
     ${c.onde ? `<button class="link danger-link" type="button" id="cad-remover">${c.confirmaRemover ? "Confirmar: remover esta conta" : "Remover esta conta"}</button>` : ""}`;

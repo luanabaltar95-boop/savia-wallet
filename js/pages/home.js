@@ -169,8 +169,12 @@ export function renderHome(root, ctx) {
       <h2 id="jor-tit" class="sr-only">Minha jornada</h2>
       ${scene(p, { feliz })}
       ${etapas.length ? `<div class="jornada-prog">
+        <p class="jp-nome">${esc(um.titulo)}</p>
         <p><b class="num">${um.continuo ? `${etapas.filter((e) => e.ok).length} de ${etapas.length}` : `${pct}%`}</b> <span>${um.continuo ? "em dia" : "do objetivo"}</span></p>
         <div class="track" role="progressbar" aria-label="Progresso de ${esc(um.titulo)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${pct}% do objetivo"><div class="fill" style="width:${pct}%"></div></div>
+      </div>` : (um.faltando || []).length ? `<div class="jornada-prog falta">
+        <p class="jp-nome">${esc(um.titulo)}</p>
+        <p class="hint">Para calcular o avanço, falta informar: ${um.faltando.map((f) => f.onde && f.onde.sec ? `<a href="#ajustes" data-abrir-sec="${esc(f.onde.sec)}">${esc(f.label)}</a>` : `<a href="${esc((f.onde && f.onde.href) || "#ajustes")}">${esc(f.label)}</a>`).join(", ")}.</p>
       </div>` : ""}
       <div class="jornada-pe">
         ${prox ? `<p><span class="hint">Próximo marco</span><b>${esc(prox.titulo)}</b>${prox.quando ? `<span class="previsto">previsão ${quandoTexto(prox.quando)}</span>` : `<span class="hint">sem previsão ainda</span>`}</p>`

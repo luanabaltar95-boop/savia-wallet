@@ -51,7 +51,7 @@ export function formDe(state, src, r) {
     nome: r.nome || "", valor: outra ? r.valorMoeda : (r.valor || ""), moeda: outra ? r.moeda : moedaBase(state),
     categoria: r.categoria || "outras", ate: r.ate || "", divida: r.divida || "",
     semParcial: !!r.semParcial, investimento: r.grupo === "investimento", compartilhado: !!r.compartilhado,
-    debito: r.debito || "", naoAtrasa: !!r.naoAtrasa,
+    debito: r.debito || "", naoAtrasa: !!r.naoAtrasa, cobraEm: r.cobraEm || "",
   };
   if (src === "semanais") return { ...base, repete: true, freq: "semanal", vence: r.desde || "" };
   if (src === "mensais") return { ...base, repete: true, freq: r.freq || "mensal", vence: r.diaConfirmar ? "" : toISO(proximoVencimento(r.dia)) };
@@ -82,7 +82,7 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
   if (f.divida) r.divida = f.divida; else delete r.divida;
 
   if (f.repete && f.freq === "semanal") {
-    ["freq", "dia", "diaConfirmar", "semana", "venceEm", "atrasado", "acao", "semParcial", "divida", "debito", "naoAtrasa"].forEach((k) => delete r[k]);
+    ["freq", "dia", "diaConfirmar", "semana", "venceEm", "atrasado", "acao", "semParcial", "divida", "debito", "naoAtrasa", "cobraEm", "cobraDesde"].forEach((k) => delete r[k]);
     r.grupo = "vida";
     if (f.vence) r.desde = f.vence; else if (!antes) delete r.desde;
     if (f.compartilhado) r.compartilhado = true; else delete r.compartilhado;
@@ -93,6 +93,12 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
   // Débito automático: o banco tira sozinho na data (o plano reserva o valor inteiro)
   if (f.debito) r.debito = f.debito; else delete r.debito;
   if (f.naoAtrasa) r.naoAtrasa = true; else delete r.naoAtrasa;
+  // Cobrada no cartão (recorrente): a cobrança vai para a fatura; o caixa só sente
+  // quando a fatura é paga. Não tem débito automático do banco ao mesmo tempo.
+  if (f.repete && f.cobraEm) {
+    if (r.cobraEm !== f.cobraEm) r.cobraDesde = toISO(hoje);
+    r.cobraEm = f.cobraEm; delete r.debito;
+  } else { delete r.cobraEm; delete r.cobraDesde; }
   if (f.repete) {
     ["semana", "venceEm", "atrasado", "acao"].forEach((k) => delete r[k]);
     const d = fromISO(f.vence);

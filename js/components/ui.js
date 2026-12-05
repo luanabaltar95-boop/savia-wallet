@@ -150,6 +150,22 @@ export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, d
 }
 
 
+// Linha de conta (Hoje): nome à esquerda (até 2 linhas) e uma segunda linha curta com o
+// dado mais útil; valor à direita com o estado logo abaixo ("✓ Paga"). Tocar no nome/linha
+// abre os detalhes e as ações; a caixinha tem alvo próprio. No modo Organizar aparecem
+// a posição e a alça de arrastar.
+export const GRIP = `<svg viewBox="0 0 12 20" aria-hidden="true"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg>`;
+export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, input, n, organizar, alca, done, abrir }) {
+  const [st, cls] = estado;
+  const nm = esc(nome);
+  return `<li class="ct-linha ${done ? "done" : ""} ${organizar ? "org" : ""}" data-id="${esc(id)}">
+    ${organizar ? (alca ? `<button class="pl-alca" type="button" data-alca="${esc(id)}" aria-label="Mover ${nm}, posição ${n}. Segure e arraste, ou use as setas" aria-roledescription="alça de arrastar">${GRIP}</button>` : `<span class="pl-alca vazia" aria-hidden="true"></span>`) : ""}
+    ${organizar ? `<span class="pl-n num">${n || ""}</span>` : ""}
+    <button class="ct-abrir" type="button" data-abrir="${esc(abrir || id)}"><span class="ct-nome">${nm}</span>${sub ? `<span class="ct-sub ${subCls}">${sub}</span>` : ""}<span class="sr-only">. Ver detalhes</span></button>
+    <div class="ct-dir"><b class="num">${valor}</b>${input ? `<label class="pl-ctrl ${cls}">${input}<span class="pl-st ${cls}" aria-hidden="true">${st}</span></label>` : `<span class="pl-st ${cls}">${st}</span>`}</div>
+  </li>`;
+}
+
 export function mission(item, { coberto, pago, mostrarCobertura }) {
   const tags = [];
   if (item.atrasado) tags.push(chip("atrasado", "miss"));

@@ -66,8 +66,25 @@ Atrasada = venceu e não foi paga no pagamento em aberto: as cadastradas em atra
 ## Futuras que não podem atrasar
 Uma futura (pagamento em partes até uma data) marcada com `naoAtrasa` é tratada como inadiável: o plano a paga antes das atrasadas, junto com cartões e contas marcadas.
 
+## Compromissos com prazo integral (`core/compromissos.js`)
+- Conta que precisa estar paga **por inteiro** até uma data (marcada "não pode atrasar", menos cartão). Caso real: reserva de hospedagem que cancela.
+- As partes se juntam pelas **ligações dos registros**, nunca pelo nome: futura = id base (`<id>`, `<id>@<semana>` carregada, `<id>~r` resto); conta a pagar = cada ocorrência + o resto dela. Duas contas com o mesmo nome continuam separadas.
+- Valores: total · já pago · agendado · **reservado** (separado, não é pagamento) · no plano desta semana · falta. `falta = total − pago − agendado − reservado − no plano`.
+- Prazo antes do próximo dinheiro e falta > 0 → **Prioridade da semana**: "Nome · Pagar por inteiro até 17 dez" + "Faltam USD X no plano" + Revisar plano.
+- Pagar ou reservar **parte** de conta que não pode atrasar: o resto continua **na mesma semana** (não passa do prazo) e herda a posição da conta na minha ordem.
+- Pagar depois de reservar: a reserva vira pagamento sem sair dinheiro de novo.
+- **Revisar plano** mostra antes de aplicar quais contas e valores mudam (comprometido → despesas da semana → prioridades por prazo → resto). Conflito = outra conta com prazo nesta semana (cartão ou "não pode atrasar") que perde dinheiro, com vencimento, mínimo, juros/multa quando cadastrados e "estimado". Se mesmo assim faltar, a conta continua visível com o valor que falta. Também dá para escolher à mão o que passa para a próxima, ou deixar o cartão atrasar.
+
+## Conta cobrada no cartão
+- Conta recorrente com "Como pago: Cobrar no cartão → X" (`cobraEm`) não sai do caixa na data: entra na fatura do cartão (`config.cobrancasNoCartao`, calculado, a partir do vínculo e do saldo informado). O caixa só sente quando a fatura (mínimo ou "Pagar cartão") é paga. Nunca reduz o saldo duas vezes.
+
 ## Disponível
-`Disponível = Entradas − Saídas`. Ajuste de conferência negativo (banco com mais dinheiro) conta como entrada; positivo, como saída.
+- `Disponível agora = recebido − já saiu − agendado − reservado − ajustes`. Entrada futura (fixa antes do dia, variável sem confirmar, avulsa com data futura, previsão sem salário) **não** entra no disponível até ser recebida (`caixa.dinheiroDaSemana`).
+- O plano continua distribuindo o previsto da semana; "Ver entradas" mostra a composição (entra na semana, ainda vai entrar, já recebido, já saiu, agendado, reservado, taxas, resultado, ainda no plano).
+- Ajuste de conferência negativo (banco com mais dinheiro) conta como entrada; positivo, como saída.
+
+## Semana fechada
+- Resultado "Sobrou/Faltou na semana" = o disponível daquele período, com centavos. Duas linhas (Entradas recebidas · Pagamentos) e "Ver cálculo" com reservado, agendado, taxas e câmbio e o que não foi recebido.
 
 ## Objetivos (Goal Engine)
 - Vários objetivos ativos; **um principal**; ordem = prioridade. Status: ativo, pausado, arquivado (remover = arquivar; nada é apagado).
