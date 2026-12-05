@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 — "Disponível agora" sempre visível (branch `disponivel-visivel`, só preview)
+- Saiu de dentro de "Ver entradas" e fica no cartão "Dinheiro que entra na semana", logo abaixo do valor e do status, antes de "Ver entradas". Aparece uma vez, no mesmo lugar com o cartão aberto ou fechado.
+- Mesmo cálculo (já entrou − já saiu) da semana exibida; "Para o plano", "Já entrou" e "Já saiu" continuam na expansão.
+
 ## 2026-12-04 — Linhas de "Contas desta semana" mais compactas (branch `linha-paga`, só preview)
 - Estado e ação num controle só, abaixo do valor: "✓ Paga", "○ A pagar", "◌ Agendada" (caixinha 18px + texto, 5px entre eles; o rótulo inteiro é tocável, ≈40px). Desmarcar "Paga" continua desfazendo; marcar "Agendada" confirma.
 - O "⋯" fica antes do valor; linha sem menu não reserva mais a coluna. Valores alinhados à direita em todas as linhas.
