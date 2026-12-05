@@ -11,6 +11,7 @@ import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/ca
 import { cambioHtml, bindCambio } from "./cambio.js";
 import { meuMenuHtml, bindMeuMenu } from "./meuMenu.js";
 import { bancosAjustesHtml, bindBancosAjustes } from "./bancosAjustes.js";
+import { listaCartoesHtml, bindCartoes } from "../components/cartoes.js";
 import { gerenciadorContasHtml, bindGerenciadorContas } from "../components/gerenciadorContas.js";
 import { pagamentoHtml, bindPagamento, resumoPagamento } from "./pagamentoAjustes.js";
 import { objetivoHtml, bindObjetivo, objetivoResumo } from "./objetivoAjustes.js";
@@ -282,7 +283,9 @@ export function renderAjustes(root, ctx) {
     ciclo: () => pagamentoHtml(ctx),
     objetivo: () => objetivoHtml(ctx),
     contas: () => gerenciadorContasHtml(ctx),
-    cartoes: () => SECOES.filter((x) => x.bloco === "cartoes").map(lista).join(""),
+    // Mesmo componente de Dívidas → Cartões (lista, folha, atualização rápida e o formulário "cartao")
+    cartoes: () => `<section class="card bk-lista-card" aria-label="Meus cartões">${ctx.seed.cartoes.length ? listaCartoesHtml(ctx) : `<p class="hint">Nenhum cartão ainda.</p>`}</section>
+      <button class="btn primary block" type="button" data-cadastro="cartao">${ICO.mais} Adicionar cartão</button>`,
     dividas: () => SECOES.filter((x) => x.bloco === "dividas").map(lista).join(""),
     financiamentos: () => SECOES.filter((x) => x.bloco === "financiamentos").map(lista).join(""),
     bancos: () => bancosAjustesHtml(ctx),
@@ -448,6 +451,7 @@ export function renderAjustes(root, ctx) {
   bindPagamento(root, ctx);
   bindObjetivo(root, ctx);
   bindGerenciadorContas(root, ctx);
+  bindCartoes(root, ctx);
   const sair = root.querySelector("#sair");
   if (sair) sair.onclick = async () => { await sairDaConta(ctx); location.hash = "home"; ctx.rerender(); };
 

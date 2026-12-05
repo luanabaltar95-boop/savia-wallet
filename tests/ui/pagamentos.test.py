@@ -83,8 +83,11 @@ async def main():
                 await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
                 t = await pg.locator("#sec-semana").inner_text()
                 check("Agendada" in t and "agendada para" in t and not await pg.locator(".prio-card").count(), "agendado aparece na lista, cobre o mínimo e já conta como comprometido")
-                await ir(pg, "ajustes/cartoes")
-                check(await pg.locator("label:has-text('Débito automático'), label:has-text('Pagamento automático do mínimo')").count() >= 1, "Ajustes → Meus cartões: pagamento automático do mínimo")
+                await ir(pg, "ajustes/cartoes"); await pg.locator("[data-cartao-menu]").first.click(); await pg.wait_for_timeout(300)
+                check("Pagamento automático" in await pg.locator("#ct-sheet").inner_text(), "Ajustes → Cartões: a folha do cartão mostra o pagamento automático")
+                await pg.click("[data-ct-editar]"); await pg.wait_for_timeout(300)
+                check(await pg.locator("#cadastro label:has-text('Pagamento automático do mínimo')").count() >= 1, "Editar cartão (mesmo formulário de Dívidas) tem o pagamento automático")
+                await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
                 ruim = await pg.evaluate("document.documentElement.scrollWidth") > w + 1
                 check(not ruim and not pg.erros, f"sem rolagem horizontal e sem erros {pg.erros[:1]}")
                 await c.close()

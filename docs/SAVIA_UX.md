@@ -20,9 +20,9 @@ Entrega por fases, cada uma com preview em modo demonstração e aprovação da 
 
 | Fase | Escopo | Estado |
 |---|---|---|
-| 1 — Fundação visual | tokens, tipografia, cores, espaçamentos, componentes | ✅ branch `product-experience-002` |
-| 2 — Uso diário | Ajustes em menu, gerenciador de contas, cadastro/edição rápidos, Hoje compacta | ✅ branch `product-experience-002` |
-| 3 — Organização financeira | Dividir, Bancos, Cartões, Dívidas, Parcelamentos, Gastos | aguardando aprovação |
+| 1 — Fundação visual | tokens, tipografia, cores, espaçamentos, componentes | ✅ publicada (PR #14) |
+| 2 — Uso diário | Ajustes em menu, gerenciador de contas, cadastro/edição rápidos, Hoje compacta | ✅ publicada (PR #14) |
+| 3 — Organização financeira | Dividir, Bancos, Cartões, Dívidas, Gastos (Parcelamentos fica para a Fase 5) | ✅ branch `px-002-fase3` (preview) |
 | 4 — Motivação | Home, Objetivos, Jornada, Planejar compras | pendente |
 | 5 — Simplificação global | menu personalizável, retirar "Dinheiro extra" da navegação, linguagem | pendente |
 | 6 — Validação | regressão, visual, acessibilidade, persistência, isolamento | contínua |
@@ -76,6 +76,77 @@ Entrega por fases, cada uma com preview em modo demonstração e aprovação da 
 | Nova conta — perguntas visíveis | 9 (com 3 sobre débito/parcial/atraso) | 7 essenciais + "Mais opções" |
 
 Metas de usabilidade da especificação (cadastrar em ~15 s, informação em até 2 toques, entender a Home em ~5 s) são **metas, não resultados comprovados**: precisam de teste com tarefas reais.
+
+## O que mudou na Fase 3
+
+### Bancos
+- Resumo com **Total nos bancos**, quantidade de contas e uma barra de distribuição por banco.
+- A barra **só aparece quando faz sentido**: com saldo negativo ou ainda a conferir, ela não é desenhada e uma frase explica por quê. Saldo a conferir fica fora do total e isso aparece escrito.
+- Atalhos **Banco · Transferir · Extrato**.
+- Cada banco tem inicial colorida (sem logos inventados), nome, tipo, data da última conferência e saldo.
+- Tocar no banco abre uma folha com saldo, última conferência, **Atualizar saldo** e as ações que já existem: Transferir dinheiro, Ver movimentações e dados, Importar extrato, Editar banco. Não há função fictícia.
+
+### Gastos
+- Resumo do período, com total, quantidade e o total do mês.
+- As categorias com ícone e valor também servem de filtro. Há busca, e a lista vem agrupada por dia.
+- "apagar" saiu da lista: tocar no gasto abre os detalhes, e "Apagar gasto" pede confirmação.
+
+### Dívidas e cartões
+- **Falta quitar** em tamanho moderado, com Cartões e Outras dívidas separados.
+- Abas **Meu plano · Cartões · Outras dívidas**.
+- **Meu plano:** próximo passo em linguagem acolhedora, dívida prioritária, progresso real (quanto já reduzi; só aparece quando há referência), previsão marcada como previsão (ou "falta dado" quando faltam juros), juros estimados e **Entender meu plano**, onde ficam os detalhes.
+- **Cartões:** um componente só (`components/cartoes.js`), usado em Dívidas e em Ajustes → Cartões.
+  - A lista mostra saldo, mínimo, vencimento, juros e uma barra de uso do limite.
+  - Os cartões quitados ficam numa seção separada ("Uma dívida a menos!").
+  - Tocar abre os detalhes: **Devo agora** e **Fatura informada** com nomes diferentes, pagamentos e compras depois da fatura, limite, juros e pagamento automático.
+  - **Atualizar fatura, mínimo ou vencimento** muda só esses campos; Editar cartão abre o formulário completo de sempre.
+- **Outras dívidas:** lista compacta, com detalhes ao tocar. Pagamentos de contas ligadas já descontam do saldo e não contam duas vezes.
+
+### 10.5 — "Juros mais altos primeiro" com outra ordem na tela
+**Causa.** A ordem dos cartões no plano é a que ficou guardada em `config.alvos`, escolhida antes. Só os cartões novos entram pelos juros (`core/config.js`, `getSeed`). A página antiga escrevia sempre "Juros mais altos primeiro" e "É o que mais cobra juros" sem conferir. As taxas mostradas e as usadas pelo motor são as mesmas; o problema era só o texto.
+
+**Correção.** A estratégia não muda sozinha:
+- a tela diz quando a ordem foi escolhida antes e qual cartão mais cobra juros;
+- "Entender meu plano" compara as duas ordens (juros estimados e previsão de quitação);
+- só se a troca economizar, aparece **Usar juros mais altos primeiro**, que pede confirmação antes de gravar;
+- sem os juros de todos os cartões, a comparação não é feita e a tela diz "falta dado".
+
+### Dividir
+- Resumo **Você deve | Te devem**, só com acertos entre pessoas. Abas **Acertos · Contas · A receber**.
+- **Acertos:** uma linha por pessoa, com inicial, nome e direção ("Te deve $X" / "Você deve $X").
+  - A ação muda conforme a direção: **Recebi** ou **Paguei**, além de **Nova dívida**.
+  - Histórico, dívidas anotadas, vincular a um @ e remover ficam nos detalhes, com confirmação. Quem está em dia fica recolhido.
+- **Contas:** seletor da semana; contas agrupadas por pessoa ("Com Lia · 3 contas").
+  - Cada linha tem ícone, nome, minha parte e **um único controle** de estado (Dividido / Paguei sozinha).
+  - Tocar mostra valor total, valor original e conversão, frequência, divisão, com quem, quem paga e a semana.
+  - Contas que outra pessoa divide comigo aparecem "De @x", só para leitura.
+- **Nova conta dividida:** folha curta. O nome da pessoa só aparece em "Outra pessoa", a divisão é mostrada (barra e a parte de cada um) e "A partir de" fica em Mais opções.
+- **A receber:** separado dos acertos. Mostra valor, data prevista, progresso ("$0 recebido de $4.000") e o botão **Recebi**; histórico e remover ficam em Detalhes. Diz na tela que **não conta no disponível**.
+
+### Proposta técnica separada (não implementada): divisão por porcentagem
+A especificação pede divisão 50/50, 60/40, personalizada ou por valor exato. Hoje a regra é fixa em `core/divisao.js` (`parte = total / 2`), e essa parte é publicada no livro que a outra pessoa vê. Mudar isso mexe numa regra financeira compartilhada entre duas carteiras, então **não foi feito nesta fase**. Proposta:
+- campo opcional `minhaParte` (0–1) em cada conta dividida, com padrão 0,5, para que nada mude nos dados existentes;
+- `ocorrencias()` passa a usar `total × (1 − minhaParte)` como o que a outra pessoa deve;
+- o livro publicado leva a porcentagem, para os dois lados verem o mesmo número;
+- valor exato vira uma porcentagem calculada e guardada junto;
+- testes em `tests/` com 50/50, 60/40 e valor exato, ida e volta entre os dois livros.
+
+A tela já mostra a divisão de forma visual (50/50) e está pronta para o controle deslizante quando a regra for aprovada.
+
+### Métricas da Fase 3 (390 px, cenário fictício)
+
+| Tela | Antes | Depois |
+|---|---|---|
+| Dividir | 2,5 telas, 126 palavras, 6 botões apagar/remover | **1 tela**, 27 palavras, 0 |
+| Dívidas | 1,8 tela, 189 palavras | 1,4 tela, 91 palavras |
+| Gastos | 4 "apagar" visíveis | 0 (apagar nos detalhes, com confirmação) |
+| Ajustes → Cartões | 28 campos | **0** (mesma lista de Dívidas) |
+| Bancos | 1 tela, sem distribuição | 1 tela, com distribuição e folha de ações |
+
+### Testes da Fase 3
+- Nova suíte `tests/ui/fase3.test.py` (40 verificações): Bancos, Gastos, Dívidas (inclui 10.5 e a atualização rápida que não mexe no resto do cartão), Dividir e A receber, além de larguras de 320 a 1280 px.
+- As suítes `redesign`, `pagamentos` e o percurso `val.py` (31/31) passam. `hoje` tem só as 5 falhas de data que a `main` também tem. Testes de unidade: 110/110.
+- Com texto ampliado (130%), nada sai da tela. A faixa de categorias de Gastos rola para o lado de propósito.
 
 ## Funcionalidades preservadas
 Autenticação (login pela Edge Function `entrar`, login legado), Edge Functions, RLS, isolamento entre usuários, Supabase, dados existentes (nenhum campo novo obrigatório; `desde` em contas mensais é opcional e já existia na leitura), regras de alocação, compromissos agrupados, resto `~r`, cobrança no cartão, arrastar para reordenar, semana fechada, modo demonstração.

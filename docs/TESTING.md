@@ -90,6 +90,7 @@ Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da
 ## 11c. Redesign mobile (modo demonstração)
 ```
 python3 tests/ui/redesign.test.py   # 29: ações e cadastros, Home/Hoje e atrasos, objetivos e dívidas, demais telas, 320–1280 px
+python3 tests/ui/fase3.test.py      # 40: Bancos, Gastos, Dívidas (10.5, atualização rápida do cartão), Dividir e A receber, 320–1280 px
 ```
 Sem pilha local: sobe um servidor estático na porta 8766 e usa os perfis fictícios (`?mock`). Os testes de ponta a ponta usam a folha nova (`#add-gasto`, `#cadastro`).
 
