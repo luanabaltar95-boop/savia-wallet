@@ -169,5 +169,15 @@ t("semana de uma data: o último pagamento até ela", () => {
   eq(semanaDaData(fromISO("2026-12-02")).toISOString().slice(0, 10), NOV27);
 });
 
+t("futura que não pode atrasar (reserva) vem antes das atrasadas; sem a marca, depois", () => {
+  const extra = (nao) => ({ pontuais: [{ id: "seguro", nome: "Seguro", valor: 500, semana: DEZ4, atrasado: true, grupo: "contas", acao: "pagar" }],
+    pedidos: [{ id: "reserva", nome: "Reserva", vence: "2026-12-09", parcelas: { [DEZ4]: 300 }, ...(nao ? { naoAtrasa: true } : {}) }] });
+  const st = carteira(extra(true)); st.renda[DEZ4] = { salario: "400" };
+  const r = semana(st, DEZ4);
+  eq(r.cover.reserva, 300, "marcada: a reserva é paga inteira");
+  const st2 = carteira(extra(false)); st2.renda[DEZ4] = { salario: "400" };
+  sim((semana(st2, DEZ4).cover.reserva || 0) < 300, "sem a marca: as atrasadas vêm antes");
+});
+
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);
