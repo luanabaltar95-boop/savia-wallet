@@ -142,6 +142,8 @@ export function renderHome(root, ctx) {
 
   const etapas = um.etapas;
   const p = um.progresso;
+  // Percentual do objetivo em vista: o mesmo número que move o gatinho na trilha
+  const pct = Math.max(0, Math.min(100, Math.round(p * 100)));
   const prox = um.atual;
   const feliz = ctx.gatoFeliz && Date.now() - ctx.gatoFeliz < 60000;
   if (feliz) ctx.gatoFeliz = null; // pula uma vez, na volta para a Home
@@ -158,7 +160,6 @@ export function renderHome(root, ctx) {
       <p class="eyebrow">${ehPrincipal ? `<span class="estrela" aria-hidden="true">${ICO.estrela}</span> Objetivo principal` : "Objetivo"}</p>
       <h2 id="ob-tit" class="ob-titulo">${um.icone} ${esc(um.titulo)}</h2>
       <p class="ob-resumo">${esc(resumo(um))}${um.previsao && um.atual && !um.continuo ? ` · <span class="previsto">previsão ${quandoTexto(um.previsao)}</span>` : ""}</p>
-      <div class="track" role="progressbar" aria-label="Progresso de ${esc(um.titulo)}" aria-valuenow="${Math.round(p * 100)}" aria-valuemin="0" aria-valuemax="100"><div class="fill" style="width:${p * 100}%"></div></div>
       ${!ehPrincipal ? `<button class="link" type="button" data-vista="">Voltar ao principal</button>` : ""}
     </section>
 
@@ -167,6 +168,10 @@ export function renderHome(root, ctx) {
     <section class="card jornada-card" aria-labelledby="jor-tit">
       <h2 id="jor-tit" class="sr-only">Minha jornada</h2>
       ${scene(p, { feliz })}
+      ${etapas.length ? `<div class="jornada-prog">
+        <p><b class="num">${um.continuo ? `${etapas.filter((e) => e.ok).length} de ${etapas.length}` : `${pct}%`}</b> <span>${um.continuo ? "em dia" : "do objetivo"}</span></p>
+        <div class="track" role="progressbar" aria-label="Progresso de ${esc(um.titulo)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${pct}% do objetivo"><div class="fill" style="width:${pct}%"></div></div>
+      </div>` : ""}
       <div class="jornada-pe">
         ${prox ? `<p><span class="hint">Próximo marco</span><b>${esc(prox.titulo)}</b>${prox.quando ? `<span class="previsto">previsão ${quandoTexto(prox.quando)}</span>` : `<span class="hint">sem previsão ainda</span>`}</p>`
           : `<p><b>${etapas.length ? (um.continuo ? "Tudo em dia ✓" : "Objetivo alcançado 🎉") : "Sem etapas ainda"}</b></p>`}

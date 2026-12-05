@@ -70,7 +70,7 @@ async def main():
                 await pg.locator("[data-mover]").last.click(); await pg.click("[data-mv=topo]"); await pg.wait_for_timeout(300)
                 check(await pg.evaluate(f"Object.values({MEU}.ordem||{{}}).length") == 1, "⋯ → Pagar primeiro grava a ordem desta semana")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
-                await pg.click("#plus"); await pg.click("[data-acao=pagarCartao]")
+                await ir(pg, "hoje"); await pg.click(".add-pgcartao")
                 check(await pg.locator("#folha-titulo").inner_text() == "Pagar cartão", "+ → Pagar cartão")
                 await pg.fill("#cadastro #valor", "120"); await pg.fill("#cadastro #data", "2026-12-04"); await pg.locator("#cadastro #data").dispatch_event("change"); await pg.wait_for_timeout(200)
                 check("Fica agendado" in await pg.locator("#cadastro").inner_text(), "data futura: fica agendado")

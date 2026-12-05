@@ -114,7 +114,7 @@ async def main():
             await pg.click(".fica-card > summary")
             fica = await txt(pg, ".fica-card")
             check("Cartão Azul" in fica and "$15,00" in fica, "o resto ($15) fica na próxima semana")
-            await pg.click("#plus"); await pg.click("[data-acao=pagarCartao]")
+            await ir(pg, "hoje"); await pg.click(".add-pgcartao")
             # Data sugerida = próximo dia de pagamento (agendado). Se hoje for o dia, usa o dia seguinte.
             await pg.fill("#cadastro #valor", "70")
             dt = await pg.locator("#cadastro #data").input_value()
