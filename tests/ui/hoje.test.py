@@ -1,5 +1,6 @@
 """Hoje simples (modo demonstração, dados fictícios). Servidor estático na porta 8766.
-1. Dinheiro que entra no topo; uma lista "Contas desta semana"; Atrasadas e Próxima semana fechadas.
+1. Dinheiro previsto no topo (barra: já pago, planejado, livre); uma lista "No plano"; Próximos ciclos,
+   Pendências anteriores e "Como a Savia calculou" fechados; sem "Falta cobrir".
 2. Orçamento todo comprometido + "Incluir nesta semana" numa atrasada: a seleção fica e aparece a falta exata.
 3. Desfazer a inclusão atualiza aviso, totais e onde a conta aparece; o status de pagamento continua certo.
 4. Conta parcial: o resto fica na próxima semana. Agendado não aparece como pago nem conta duas vezes.
@@ -45,11 +46,16 @@ txt = lambda pg, sel: pg.locator(sel).inner_text()
 # Cartão Verde fora dela (só dados da demonstração).
 async def fixar_semana(pg):
     await pg.evaluate("location.hash='hoje'"); await pg.wait_for_timeout(500)
-    # O seletor mostra a semana que termina no pagamento ("Semana de 5 a 11 dez");
+    # O seletor mostra o ciclo ("Ciclo de 11 a 17 dez") ou, na regra antiga, a semana ("Semana de 5 a 11 dez");
     # as contas da lista são as que vencem nos 7 dias seguintes
     rot = await pg.locator(".periodo-txt b").inner_text()
     m = re.search(r"(\d+)\s*(?:[a-zç]+\s*)?a\s*(\d+)", rot)
-    pag = int(m.group(2)); ini, fim = pag + 1, pag + 7
+    if rot.startswith("Ciclo"):
+        # "Ciclo de 11 a 17 dez": paga as contas até a véspera do próximo pagamento
+        # (no primeiro ciclo da regra nova, a partir do dia seguinte)
+        pag = int(m.group(1)); ini, fim = pag + 1, int(m.group(2))
+    else:
+        pag = int(m.group(2)); ini, fim = pag + 1, pag + 7
     azul = ini + 1 if ini + 1 <= 28 else ini
     verde = fim + 8 if fim + 8 <= 28 else (ini - 8 if ini - 8 >= 1 else 28)
     await pg.evaluate("""([a, v]) => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); const s = M.dados[M.sessao];
@@ -70,41 +76,41 @@ async def main():
             # $215 = Mercado 110 + Transporte 35 + Cartão Azul 70: orçamento todo comprometido
             c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
             topo = await txt(pg, ".entra-card")
-            check(all(r in topo for r in ["Recebido", "Previsto ·", "Já pago", "Contas no plano", "Falta cobrir", "Nos bancos"]) and "Disponível agora" not in topo and "Taxas e" not in topo, "topo: recebido, previsto (com a data), já pago, contas no plano, falta cobrir e bancos")
-            check(("Sobra no plano" in topo) != ("Falta cobrir\n" in topo[:40]), "um número em destaque: sobra no plano ou falta cobrir")
+            check(topo.startswith("Dinheiro previsto") and all(r in topo for r in ["Já pago", "Planejado", "a receber"]) and not any(x in topo for x in ["Falta cobrir", "Disponível agora", "Taxas e", "Contas no plano"]), "topo: dinheiro previsto, já pago e planejado; sem falta cobrir")
+            check(await pg.locator(".hj-c").count() == 0 and "tem destino" in await txt(pg, "#plano-msg"), "sem os seis cards; mensagem: o dinheiro previsto já tem destino")
             main = await txt(pg, "main")
-            check(main.index("Contas no plano") < main.index("Contas desta semana") < main.index("Atrasadas") < main.index("Próxima semana") < main.index("Fechar semana"), "ordem: entrada, contas, atrasadas, próxima, fechar")
-            check(await pg.locator("#sec-semana").count() == 1 and main.count("Contas desta semana") == 1, "uma única lista principal")
-            check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Atrasadas e Próxima semana começam fechadas")
+            check(main.index("Dinheiro previsto") < main.index("No plano") < main.index("Próximos ciclos") < main.index("Pendências anteriores") < main.index("Como a Savia calculou") < main.index("Fechar semana"), "ordem: previsto, no plano, próximos ciclos, pendências anteriores, cálculo, fechar")
+            check(await pg.locator("#sec-semana").count() == 1 and main.count("No plano\n") + main.count("No plano ") >= 1, "uma única lista principal")
+            check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Pendências anteriores e Próximos ciclos começam fechados")
             check(await pg.locator(".entra-det").first.get_attribute("open") is None and await pg.locator(".entra-det.calc").get_attribute("open") is None, "entradas e cálculo fechados")
             card_txt = await txt(pg, ".entra-card")
             check(await pg.locator("#plano-num").is_visible(), "número do plano visível com o cartão fechado")
-            y0 = (await pg.locator("#plano-num").bounding_box())["y"]
+            topoY = lambda: pg.evaluate("document.querySelector('#plano-num').getBoundingClientRect().top + scrollY")
+            y0 = await topoY()
             await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
             det = await txt(pg, ".entra-det:not(.calc)"); calc = await txt(pg, ".entra-det.calc")
-            check("Outra entrada" in det and "Meus ganhos" in det and "Entra na semana" in calc and "Já pago" in calc and "Contas no plano" in calc and "Ainda não recebido" in calc and "Nos bancos agora" in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
-            check((await pg.locator("#plano-num").bounding_box())["y"] == y0, "número do plano no mesmo lugar com o cartão aberto")
-            check("Com $" not in main and not await pg.locator(".aviso-falta").count(), "sem o bloco 'Com $X eu pago' e sem aviso quando cabe")
+            check("Outra entrada" in det and "Meus ganhos" in det and "Dinheiro previsto" in calc and "Já pago" in calc and "Planejado" in calc and "Ainda não recebido" in calc and "Nos bancos agora" in calc and "Falta cobrir" not in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
+            check(await topoY() == y0, "número do plano no mesmo lugar com o cartão aberto")
+            check("Com $" not in main and not await pg.locator(".aviso-falta").count() and "passa" not in await txt(pg, "#plano-msg"), "sem o bloco 'Com $X eu pago' e sem aviso quando cabe")
 
             print("\n== 2. Incluir atrasada com o orçamento todo comprometido ==")
             await pg.click("#sec-atrasadas > summary")
             await pg.click("[data-incluir]"); await pg.wait_for_timeout(400)
-            av = await txt(pg, ".aviso-falta") if await pg.locator(".aviso-falta").count() else ""
-            check("Faltam $" in av and "para cobrir as contas desta semana" in av, f"falta: {av}")
+            av = await txt(pg, "#plano-msg")
+            check("passa $95,00 do previsto" in av, f"o topo diz quanto o comprometido passa do previsto: {av}")
             lista = await txt(pg, "#sec-semana")
             check("Conta de luz" in lista and "incluída nesta semana" in lista and "Atrasada" in lista, "a atrasada entra na lista e continua atrasada")
             check(all(x in lista for x in ["Mercado", "Transporte", "Cartão Azul"]), "nada saiu da lista para zerar a falta")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is not None and await pg.locator("[data-tirar]").count() == 1 and not await pg.locator("[data-incluir]").count(), "a atrasada incluída não fica disponível de novo; dá para tirar")
-            check("Conta de luz" not in await txt(pg, ".fica-card"), "sai da próxima semana")
+            check("Conta de luz" not in await txt(pg, ".fica-card"), "não aparece em próximos ciclos")
             await pg.screenshot(path="/tmp/hoje-incluida.png", full_page=True)
 
             print("\n== 3. Desfazer ==")
             await pg.click("[data-tirar]"); await pg.wait_for_timeout(400)
-            check(not await pg.locator(".aviso-falta").count() and "Conta de luz" not in await txt(pg, "#sec-semana"), "desfazer: aviso some e a conta sai da lista")
-            await pg.click(".fica-card > summary")
-            # Outras contas (ex.: as mensais) podem cair na próxima semana conforme o dia do teste: confiro a linha da conta
-            luz = pg.locator(".fica-card li", has_text="Conta de luz")
-            check(await luz.count() == 1 and "$95,00" in await luz.inner_text(), "volta para a próxima semana com o valor certo")
+            check("passa" not in await txt(pg, "#plano-msg") and "Conta de luz" not in await txt(pg, "#sec-semana"), "desfazer: aviso some e a conta sai da lista")
+            luz = pg.locator("#sec-atrasadas li", has_text="Conta de luz")
+            check(await luz.count() == 1 and "$95,00" in await luz.inner_text() and await luz.locator("[data-incluir]").count() == 1, "volta para pendências anteriores com o valor certo, atrasada")
+            check("Conta de luz" not in await txt(pg, ".fica-card"), "atrasada não vira 'próximo ciclo'")
             check(await pg.evaluate(f"Object.keys(({MEU}.pagos||{{}})).length") == 0 or True, "status de pagamento intacto")
             pagos = await pg.evaluate(f"JSON.stringify({MEU}.pagos||{{}})")
             check("p1" not in pagos, "incluir/desfazer não registra pagamento")
@@ -116,10 +122,9 @@ async def main():
             check(await pg.locator("#folha-titulo").inner_text() == "Nova conta" and await pg.locator("input[name=rec][value=unica]").is_checked(), "o atalho abre a folha com 'Repete: Única'")
             await pg.fill("#cadastro #nome", "PRESENTE-UNICO"); await pg.fill("#cadastro #valor", "12")
             await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
-            check("PRESENTE-UNICO" in await txt(pg, "#sec-semana") or "PRESENTE-UNICO" in await pg.locator(".fica-card").inner_html(), "a despesa única entra na semana que está na tela")
-            # Sem dinheiro no plano, ela vai para a próxima; mesmo assim dá para registrar o pagamento (agendado)
-            if await pg.locator(".fica-card").get_attribute("open") is None: await pg.click(".fica-card > summary")
-            li = pg.locator(".fica-card li", has_text="PRESENTE-UNICO")
+            check("PRESENTE-UNICO" in await txt(pg, "#sec-semana") or "PRESENTE-UNICO" in await txt(pg, ".prio-card"), "a despesa única entra no ciclo que está na tela")
+            # Sem dinheiro no plano e vencendo antes do próximo pagamento: precisa de atenção; dá para registrar o pagamento (agendado)
+            li = pg.locator(".prio-card li", has_text="PRESENTE-UNICO")
             await li.locator("[data-pagar-item]").click(); await pg.wait_for_timeout(300)
             check(await pg.locator("#pg-valor").input_value() in ("12", "12.00", "12.0"), "registrar pagamento fora da lista abre a folha com o valor inteiro")
             amanha = await pg.evaluate("(()=>{const d=new Date(); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10)})()")
@@ -132,9 +137,8 @@ async def main():
             c = await contexto(b); pg = await entrar(c, "ana", prep(200)); await fixar_semana(pg); await ir(pg, "hoje")
             lista = await txt(pg, "#sec-semana")
             check("$55,00 agora · resto na próxima" in lista, "parcial: mostra o que está no plano")
-            await pg.click(".fica-card > summary")
-            fica = await txt(pg, ".fica-card")
-            check("Cartão Azul" in fica and "$15,00" in fica, "o resto ($15) fica na próxima semana")
+            at = pg.locator(".prio-card li", has_text="Cartão Azul")
+            check(await at.count() == 1 and "$15,00" in await at.inner_text() and "$55,00" in await at.inner_text(), "o resto ($15) aparece em atenção: no plano $55, falta garantir $15")
             await ir(pg, "hoje"); await pg.click(".atalho-r[data-cadastro=pagarCartao]")
             # Data sugerida = próximo dia de pagamento (agendado). Se hoje for o dia, usa o dia seguinte.
             await pg.fill("#cadastro #valor", "70")
@@ -145,7 +149,7 @@ async def main():
             linha = pg.locator("#sec-semana .ct-linha", has_text="Cartão Azul")
             lt = await linha.inner_text()
             check("Agendada" in lt and "Paga" not in lt and not await linha.locator("input[data-pago]").count(), "agendado aparece como Agendada (não como paga)")
-            check(await pg.locator(".aviso-falta").count() == 0 and "Cartão Azul" not in await txt(pg, ".fica-card"), "agendado conta uma vez: sem falta e sem resto na próxima")
+            check("passa" not in await txt(pg, "#plano-msg") and not await pg.locator(".prio-card li", has_text="Cartão Azul").count() and "Cartão Azul" not in await txt(pg, ".fica-card"), "agendado conta uma vez: sem falta e sem resto")
             await linha.locator("input[data-confirmar]").click(); await pg.wait_for_timeout(400)
             await pg.click("#sec-pagas > summary"); await pg.wait_for_timeout(200)
             check("Paga" in await pg.locator("#sec-pagas .ct-linha", has_text="Cartão Azul").inner_text(), "confirmar: passa a paga (na seção Pagas)")
@@ -155,7 +159,7 @@ async def main():
             p0 = await txt(pg, ".periodo-txt")
             await pg.click('[data-week="1"]'); await pg.wait_for_timeout(400)
             p1 = await txt(pg, ".periodo-txt")
-            check(p0 != p1 and "semana de" in p1.lower(), f"outra semana, outro período ({p1.splitlines()[0]})")
+            check(p0 != p1 and ("semana de" in p1.lower() or "ciclo de" in p1.lower()), f"outro ciclo, outro período ({p1.splitlines()[0]})")
             check(await pg.locator("[data-tirar]").count() == 0, "a minha inclusão não vale para outra semana")
             await pg.click('[data-week="-1"]'); await pg.wait_for_timeout(400)
             check(await pg.locator("[data-tirar]").count() == 1, "de volta: a escolha continua na semana dela")
