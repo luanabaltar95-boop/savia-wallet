@@ -44,19 +44,19 @@
   "rewrites": [
     {
       "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|ajustes|extra|objetivos|perfil|login|signup|forgot-password|reset-password)",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|ajustes|extra)/:sub([^/.]+)",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/auth/callback",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/:pagina(extra-[a-z0-9-]+)",
-      "destination": "/index.html"
+      "destination": "/"
     }
   ]
 }
