@@ -33,7 +33,7 @@ Fragmentos com `=` ou `&` (tokens, códigos, erros dos links de e-mail) **não**
 Os links de e-mail continuam voltando para a raiz (`origem + "/"`), que já está nas URLs permitidas do Supabase e da função `entrar`. Trocar para `/auth/callback` só depois de incluir esse caminho nelas.
 
 ## Vercel
-`vercel.json → rewrites` lista **só** as rotas do app (nada de "tudo vai para o index"): `/api/*`, `/js/*`, `/styles/*`, `/assets/*` e arquivos continuam servidos como arquivos. `index.html` e `manifest.json` sem cache longo. Os caminhos do `index.html` são absolutos (`/styles/…`, `/js/app.js`) para funcionarem em `/contas/bancos`.
+`vercel.json → rewrites` aponta para `/` (não `/index.html`: com `cleanUrls` ele vira redirecionamento e a rota direta dá 404) e lista **só** as rotas do app (nada de "tudo vai para o index"): `/api/*`, `/js/*`, `/styles/*`, `/assets/*` e arquivos continuam servidos como arquivos. `index.html` e `manifest.json` sem cache longo. Os caminhos do `index.html` são absolutos (`/styles/…`, `/js/app.js`) para funcionarem em `/contas/bancos`.
 
 ## Testes
 - `node tests/rotas.test.mjs` — tradução de rotas, links antigos, fragmentos de autenticação, títulos.
