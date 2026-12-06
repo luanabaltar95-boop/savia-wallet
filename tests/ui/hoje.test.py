@@ -45,9 +45,11 @@ txt = lambda pg, sel: pg.locator(sel).inner_text()
 # Cartão Verde fora dela (só dados da demonstração).
 async def fixar_semana(pg):
     await pg.evaluate("location.hash='hoje'"); await pg.wait_for_timeout(500)
-    rot = await pg.locator(".periodo-txt").inner_text()
+    # O seletor mostra a semana que termina no pagamento ("Semana de 5 a 11 dez");
+    # as contas da lista são as que vencem nos 7 dias seguintes
+    rot = await pg.locator(".periodo-txt b").inner_text()
     m = re.search(r"(\d+)\s*(?:[a-zç]+\s*)?a\s*(\d+)", rot)
-    ini, fim = int(m.group(1)), int(m.group(2))
+    pag = int(m.group(2)); ini, fim = pag + 1, pag + 7
     azul = ini + 1 if ini + 1 <= 28 else ini
     verde = fim + 8 if fim + 8 <= 28 else (ini - 8 if ini - 8 >= 1 else 28)
     await pg.evaluate("""([a, v]) => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); const s = M.dados[M.sessao];
@@ -152,7 +154,7 @@ async def main():
             p0 = await txt(pg, ".periodo-txt")
             await pg.click('[data-week="1"]'); await pg.wait_for_timeout(400)
             p1 = await txt(pg, ".periodo-txt")
-            check(p0 != p1 and "contas de" in p1.lower(), f"outra semana, outro período ({p1.splitlines()[0]})")
+            check(p0 != p1 and "semana de" in p1.lower(), f"outra semana, outro período ({p1.splitlines()[0]})")
             check(await pg.locator("[data-tirar]").count() == 0, "a minha inclusão não vale para outra semana")
             await pg.click('[data-week="-1"]'); await pg.wait_for_timeout(400)
             check(await pg.locator("[data-tirar]").count() == 1, "de volta: a escolha continua na semana dela")

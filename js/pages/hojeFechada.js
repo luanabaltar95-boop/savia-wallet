@@ -16,7 +16,7 @@ import { weekNav, bindWeekNav } from "../components/weekNav.js";
 // Gatinho discreto ao lado do resultado
 const GATO = `<svg class="gato-mini" viewBox="0 0 40 36" aria-hidden="true"><path d="M7 14 L9 3 L17 10 Z M33 14 L31 3 L23 10 Z" fill="#f1a94e"/><ellipse cx="20" cy="20" rx="15" ry="13" fill="#f4b45f"/><circle cx="14.5" cy="19" r="1.8" fill="#3b2f2a"/><circle cx="25.5" cy="19" r="1.8" fill="#3b2f2a"/><path d="M17 24 q3 3 6 0" stroke="#3b2f2a" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="11" cy="23.5" r="2" fill="#f19a8c" opacity=".6"/><circle cx="29" cy="23.5" r="2" fill="#f19a8c" opacity=".6"/></svg>`;
 
-export function renderFechada(root, ctx, { week, payday, iso, din, extraFeito, pagos, cover, PER, rotulo }) {
+export function renderFechada(root, ctx, { week, payday, iso, din, extraFeito, pagos, cover, PER, rotulo, subRotulo }) {
   const { state } = ctx;
   const Per = PER[0].toUpperCase() + PER.slice(1);
   const masc = PER === "mês" || PER === "período";
@@ -44,7 +44,7 @@ export function renderFechada(root, ctx, { week, payday, iso, din, extraFeito, p
   const totalFica = fica.reduce((a, i) => a + restante(state, iso, i, cover[i.id]), 0);
   const atual = semanaAberta(state);
   root.innerHTML = `
-    ${weekNav(payday, "Pagamentos", "", "", rotulo)}
+    ${weekNav(payday, "Pagamentos", subRotulo, "", rotulo)}
     <section class="card fech-card" aria-labelledby="fech-tit">
       <p class="eyebrow">${Per} fechad${masc ? "o" : "a"} ✓</p>
       <div class="fech-res ${res < -0.005 ? "neg" : ""}">${GATO}<div><span id="fech-tit">${titulo}</span><b class="num">${res < -0.005 ? "− " : ""}${money(Math.abs(res), true)}</b></div></div>
