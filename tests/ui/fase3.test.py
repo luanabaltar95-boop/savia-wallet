@@ -71,8 +71,8 @@ async def dados(pg):
     return await pg.evaluate("(() => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); return M.dados[M.sessao]; })()")
 
 async def main():
-    subprocess.call(["pkill", "-f", "http.server 8766"])
-    srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call(["pkill", "-f", "servidor.py 8766"])
+    srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "tests", "servidor.py"), "8766", RAIZ], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     await asyncio.sleep(1)
     try:
         async with async_playwright() as p:
@@ -93,7 +93,7 @@ async def main():
             check(not await pg.locator("#bk-sheet").count() and await pg.evaluate("document.activeElement.dataset.bancoMenu") is not None, "Esc fecha e o foco volta para o banco")
             await pg.click("#tf-abrir"); await pg.fill("#tf-saiu", "50"); await pg.click("#form-transf button[type=submit]"); await pg.wait_for_timeout(400)
             check("$350,00" in await pg.locator(".bk-lista").inner_text(), "transferir pela folha move o saldo")
-            r = await pg.evaluate("""async () => { const m = (await import('./js/pages/contas.js')).distribuicaoBancos;
+            r = await pg.evaluate("""async () => { const m = (await import('/js/pages/contas.js')).distribuicaoBancos;
                 return [m([{id:'a',saldo:10},{id:'b',saldo:-5}]).motivo, m([{id:'a',saldo:10},{id:'b',saldo:null}]).motivo, m([{id:'a',saldo:30},{id:'b',saldo:10}]).partes.map(p=>Math.round(p.pct))]; }""")
             check("negativo" in r[0] and "conferir" in r[1] and r[2] == [75, 25], "distribuição não desenha proporção com saldo negativo ou desconhecido")
 

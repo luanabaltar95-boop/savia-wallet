@@ -36,8 +36,8 @@ async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_fo
 mock = lambda pg: pg.evaluate(f"localStorage.getItem('{MOCK}')")
 
 async def main():
-    subprocess.call(["pkill", "-f", "http.server 8766"])
-    srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call(["pkill", "-f", "servidor.py 8766"])
+    srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "tests", "servidor.py"), "8766", RAIZ], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     await asyncio.sleep(1)
     try:
         async with async_playwright() as p:
@@ -79,7 +79,7 @@ async def main():
             await ir(pg, "home")
             check(await pg.locator(".objetivo-card .estrela").count() == 1, "Home começa pelo objetivo principal (★)")
             await pg.click("#passo-acao"); await pg.wait_for_timeout(500)
-            check(await pg.evaluate("location.hash") == "#hoje/atrasadas" and await pg.evaluate("document.activeElement.id") == "tit-atrasadas" and await pg.locator("#sec-atrasadas").get_attribute("open") is not None, "'Revisar contas atrasadas' abre Hoje com as atrasadas abertas")
+            check(await pg.evaluate("location.pathname") == "/hoje/atrasadas" and await pg.evaluate("document.activeElement.id") == "tit-atrasadas" and await pg.locator("#sec-atrasadas").get_attribute("open") is not None, "'Revisar contas atrasadas' abre Hoje com as atrasadas abertas")
             t = (await pg.locator("main").inner_text()).lower()  # títulos podem vir em maiúsculas (CSS)
             check(t.index("contas no plano") < t.index("contas desta semana") < t.index("atrasadas") < t.index("próxima semana") < t.index("fechar semana"), "Hoje: meu plano, contas desta semana, atrasadas e próxima semana, e fechar no fim")
             check("Apagar os incêndios" not in await pg.content(), "'Apagar os incêndios' saiu")

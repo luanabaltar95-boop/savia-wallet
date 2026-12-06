@@ -7,12 +7,12 @@ import { telaAcesso } from "../components/acesso.js";
 import { confirmarLink, deixarLink, outraConta } from "../core/link.js";
 
 const CONFIRMAR = {
-  invite: { titulo: "Convite para a Savia Wallet", texto: "Fui convidada(o) para a Savia Wallet. Aceito o convite e configuro minha conta: meu @, minha senha e meus objetivos.", botao: "Aceitar convite" },
+  invite: { titulo: "Convite para a Savia", texto: "Fui convidada(o) para a Savia. Aceito o convite e configuro minha conta: meu @, minha senha e meus objetivos.", botao: "Aceitar convite" },
   signup: { titulo: "Confirmar meu e-mail", texto: "Confirmo meu e-mail e entro na minha carteira.", botao: "Confirmar e entrar" },
   email: { titulo: "Confirmar meu e-mail", texto: "Confirmo meu e-mail e entro na minha carteira.", botao: "Confirmar e entrar" },
   recovery: { titulo: "Criar nova senha", texto: "Confirmo que sou eu e crio uma nova senha.", botao: "Continuar" },
   email_change: { titulo: "Confirmar meu novo e-mail", texto: "Confirmo a troca do e-mail da minha conta.", botao: "Confirmar" },
-  magiclink: { titulo: "Entrar na Savia Wallet", texto: "Entro na minha carteira por este link.", botao: "Entrar" },
+  magiclink: { titulo: "Entrar na Savia", texto: "Entro na minha carteira por este link.", botao: "Entrar" },
 };
 const GERAL = { titulo: "Confirmar meu link", texto: "Confirmo o link que recebi por e-mail e continuo.", botao: "Continuar" };
 

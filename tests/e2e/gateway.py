@@ -39,6 +39,9 @@ class Gateway(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = _repassar
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from servidor import destino  # mesmas reescritas da Vercel (rotas limpas → index.html)
+
 class App(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k): super().__init__(*a, directory=RAIZ, **k)
     def log_message(self, *a): pass
@@ -46,6 +49,9 @@ class App(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/api/config"):
             b = json.dumps({"ambiente": "preview", "supabaseUrl": "http://127.0.0.1:54321", "supabaseKey": ANON}).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        caminho = self.path.split("?")[0]
+        d = destino(caminho, RAIZ)
+        if d: self.path = d + self.path[len(caminho):]
         super().do_GET()
 
 threading.Thread(target=lambda: http.server.ThreadingHTTPServer(("127.0.0.1", 54321), Gateway).serve_forever(), daemon=True).start()

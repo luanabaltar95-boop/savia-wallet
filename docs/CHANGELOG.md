@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 — Brand Identity 001.1: Savia, logo flor e URLs limpas (branch `brand-identity-001`, só preview)
+- **Marca:** "Savia Wallet" → **Savia** em todas as telas, título da aba, manifest (Savia/Savia), metadados e Open Graph. Logo flor (recortes da arte aprovada em `assets/brand/`): institucional com slogan no login, cadastro e links de e-mail; horizontal sem slogan na Home, primeiro uso, carregamento, indisponível e 404. A estrela antiga saiu da identidade (estrelas funcionais continuam).
+- **Paleta e tipografia** nos tokens: fundo creme, verde-floresta nas ações e na navegação ativa, texto verde escuro, Nunito só na marca. Cores de alerta preservadas. Contraste conferido (axe 0 violações).
+- **URLs limpas** (`core/rotas.js`, History API): `/hoje`, `/contas/bancos`, `/ajustes/ganhos`, `/perfil`, `/login`, `/signup`, `/forgot-password`… Atualizar, voltar/avançar, abrir direto, títulos ("Pagamentos | Savia"), rota protegida que volta depois do login, 404 da Savia. `/#rota` antiga vira `/rota` no navegador; fragmentos de autenticação continuam no fluxo de login. Reescritas explícitas no `vercel.json`; caminhos absolutos no `index.html`.
+- **gosavia.com** incluído em `PRODUCAO_HOSTS` (o domínio ainda não está conectado). Links de e-mail continuam voltando para a raiz. Passo a passo em `DOMAIN_MIGRATION.md`.
+- **Não mudou:** chaves de armazenamento (`savia-wallet:*`), tabelas, RLS, regras financeiras, dados. Templates de e-mail do Supabase ainda com o nome antigo (aguardando autorização).
+- **Corrigido de passagem:** aviso do ambiente de teste no login quebrava em colunas no celular.
+- **Testes:** `rotas.test.mjs` (6) e `ui/rotas.test.py` (44) novos; `tests/servidor.py` reproduz as reescritas da Vercel; e2e de login, links, sincronização e dados locais passando.
+
 ## 2026-12-06 — Atualizar saldo não é mais despesa; Hoje mostra o plano separado (branch `ajuste-saldo-simples`, só preview)
 - **Bug:** atualizar o saldo de um banco guardava a diferença (calculado − real) como "Taxas e ajustes" na semana aberta, e a Hoje descontava esse valor do disponível. Diferenças de semanas e datas antigas viravam despesa da semana atual (diagnóstico: `DIAGNOSTICO_TAXAS_AJUSTES.md`).
 - **Atualizar saldo** só grava o saldo e a data; a conferência fica em `state.conferencias`, como histórico. Nenhum gasto, taxa ou ajuste é criado. Aviso: "Saldo atualizado".

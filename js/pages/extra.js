@@ -3,6 +3,7 @@
 // Cada calculadora nasce de um modelo (motorista de app, simples).
 // #extra = central · #extra-<id> = calculadora
 // =========================================================
+import { ir } from "../core/rotas.js";
 import { syncNote } from "../core/sync.js";
 import { MODELOS, liquidoFonte, simplesLiquido, simplesDaSemana, simplesDoMes } from "../core/extra.js";
 import { parte, salvarParte } from "../core/config.js";
@@ -27,7 +28,7 @@ function renderCentral(root, ctx) {
   const nomeModelo = (id) => MODELOS.find((m) => m.id === id)?.label || id;
 
   const lista = fontes.map((f) => `
-    <a class="fonte" href="#extra-${esc(f.id)}">
+    <a class="fonte" href="/extra-${esc(f.id)}">
       <span><b>${esc(f.nome)}</b><small>${esc(nomeModelo(f.modelo))}</small></span>
       <span class="fonte-val">${money(liquidoFonte(state, f, iso))}<small>esta semana</small></span>
     </a>`).join("");
@@ -72,7 +73,7 @@ function renderCentral(root, ctx) {
     salvarParte(state, "fontes", [...parte(state, "fontes"), novo]);
     ctx.novaFonte = false;
     persist();
-    location.hash = `extra-${novo.id}`;
+    ir(`extra-${novo.id}`);
   });
 }
 
@@ -95,7 +96,7 @@ function renderSimples(root, ctx, fonte) {
     <button class="link" data-dels="${esc(e.id)}">apagar</button></li>`).join("");
 
   root.innerHTML = `
-    <a class="back" href="#extra">‹ Dinheiro extra</a>
+    <a class="back" href="/extra">‹ Dinheiro extra</a>
     ${weekNav(ctx.payday, esc(fonte.nome), `entradas ${shortDate(pagamentoAnterior(ctx.payday))} – ${shortDate(addDays(ctx.payday, -1))}`)}
 
     ${card({
@@ -153,7 +154,7 @@ function bindRemover(root, ctx, fonte) {
       state.lyft = (state.lyft || []).filter((x) => (x.origem || "lyft") !== fonte.id);
       state.gasolina = (state.gasolina || []).filter((x) => (x.origem || "lyft") !== fonte.id);
       ctx.persist();
-      location.hash = "extra";
+      ir("extra");
     } else {
       b.dataset.confirm = "1";
       b.textContent = "Toque de novo para remover (apaga os registros dela)";
@@ -165,7 +166,7 @@ export function renderExtra(root, ctx, page) {
   if (page === "extra") return renderCentral(root, ctx);
   const id = page.replace(/^extra-/, "");
   const fonte = (ctx.seed.fontes || []).find((f) => f.id === id);
-  if (!fonte) { location.hash = "extra"; return; }
+  if (!fonte) { ir("extra"); return; }
   if (fonte.modelo === "simples") return renderSimples(root, ctx, fonte);
   renderLyft(root, ctx, fonte);
   // Lyft (motorista) também pode ser removida

@@ -125,6 +125,14 @@ Feito em `evolucao-002-pagamentos`: débito automático em conta, agendado, paga
 - ✅ Fase 6 — Validação completa (preview, aguardando aprovação): todas as baterias passam; axe sem violações.
 - Fora do visual, continuam abertas as pendências P1–P8 da Release 001 (P1, P4 e P5 com prioridade; P4+P5 numa arquitetura de sincronização com versão).
 
+## Brand Identity 001.1 (branch `brand-identity-001`, preview)
+- ✅ Marca Savia (logo flor, paleta, Nunito na marca), sem "Wallet" e sem a estrela antiga.
+- ✅ URLs limpas (`/hoje`, `/contas/bancos`, `/ajustes/ganhos`…) com compatibilidade para `/#rota`.
+- ⏳ Domínio gosavia.com: preparado, aguardando aprovação (`DOMAIN_MIGRATION.md`).
+- ⏳ Templates de e-mail com a marca nova (aguardando autorização para mexer nos templates).
+- Futuro: página pública em `/` ("Sua vida, florescendo." · Começar minha jornada · Entrar); SVG fiel do logo, se aprovado.
+- **Mascotes (futuro):** escolher o companheiro (gato, cachorro, raposa, coelho, capivara, tartaruga), aparência e nome; acompanhar a evolução; acessórios ligados a conquistas reais. Personagens originais com nostalgia de jogos de aventura e criaturas colecionáveis dos anos 2000; avaliar pixel art e cel shading. O gatinho atual continua. O mascote nunca sofre por dívidas ou atrasos.
+
 ## Próximo
 1. **Futuras automáticas:** distribuir o valor pelas semanas até a data conforme a folga de cada semana; avisar quanto falta e sugerir extra.
 2. **Carteira familiar:** tabela `wallet_workspaces` + `wallet_membros (papel: dono|editor|leitor)`; objetivos com `workspace_id`; RLS por membro.

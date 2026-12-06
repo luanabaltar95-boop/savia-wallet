@@ -2,15 +2,17 @@
 
 Tokens em `styles/tokens.css`. Mobile primeiro.
 
-Atualizado na Product Experience 002 (Fase 1). Paleta mais clara e neutra; texto com contraste ≥ 4,5:1.
+Atualizado na Product Experience 002 (Fase 1) e na **Brand Identity 001.1** (cores do logo; ver `BRAND_GUIDELINES.md`). Texto com contraste ≥ 4,5:1. Uma só camada de tokens: as cores da marca (`--brand-*`) alimentam os tokens de interface abaixo, sem estilos paralelos.
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--bg` | `#F3F2ED` | fundo do app |
-| `--surface` / `--surface-2` | `#FFFFFF` / `#EEF0EA` | cards / campos, chips, atalhos |
-| `--line` | `#E2E5DD` | divisores e bordas |
-| `--ink` / `--ink-2` / `--ink-3` | `#28352C` / `#5B6C5F` / `#5F6E63` | texto principal / secundário / apoio (≥ 4,5:1 desde a Fase 6) |
-| `--green` / `--green-soft` / `--green-ink` | `#30775B` / `#E3EEE5` / `#22573F` | ação principal, disponível, positivo |
+| `--brand-forest` · `--brand-sprout` · `--brand-sun` · `--brand-vanilla` · `--brand-cream` · `--brand-ink` | `#3D633D` · `#A6BE60` · `#F8CF5C` · `#FFF0D0` · `#FAF6EB` · `#355633` | marca (broto e sol nunca em texto) |
+| `--bg` | `#FAF6EB` (creme) | fundo do app |
+| `--surface` / `--surface-2` | `#FFFFFF` / `#F1EEE2` | cards / campos, chips, atalhos |
+| `--line` | `#E6E1D2` | divisores e bordas |
+| `--ink` / `--ink-2` / `--ink-3` | `#355633` / `#5A6B57` / `#5A6B57` | texto principal (7,7:1) / secundário e apoio (5,3:1 no creme; 4,9:1 em surface-2) |
+| `--green` / `--green-soft` / `--green-ink` | `#3D633D` / `#ECF1DD` / `#355633` | ação principal, navegação ativa, positivo |
+| `--f-brand` | Nunito 800 | só marca e títulos acolhedores (Home, login, primeiro uso) |
 | `--lilac` (+ `-soft`, `-ink`) | `#6C5FAE` | reservado, agendado, jornada, foco |
 | `--amber` (+ `-soft`, `-ink #7A5420`) | `#A67838` | prioridade, pendência (texto sempre em `--amber-ink`) |
 | `--terra` (+ `-soft`, `-ink`) | `#A8533A` | atraso, saída, falta |

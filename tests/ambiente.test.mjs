@@ -32,6 +32,7 @@ await t("Vercel diz production, mas o endereço não é o oficial → demo", () 
 await t("preview com variáveis de teste continua no banco de teste", () => noHost("savia-wallet-git-x-time.vercel.app", async () => eq((await detectar(resp({ ambiente: "preview", supabaseUrl: TESTE, supabaseKey: "k" }))).nome, "preview")));
 await t("localhost sem /api → demo", () => noHost("localhost", async () => eq((await detectar(resp(null, 404))).nome, "demo")));
 await t("domínio oficial está na lista", async () => { const { PRODUCAO_HOSTS } = await import("../js/config/backend.js"); eq(PRODUCAO_HOSTS.includes("savia-wallet.vercel.app"), true); });
+await t("gosavia.com é produção; www e previews não", async () => { const { PRODUCAO_HOSTS } = await import("../js/config/backend.js"); eq(PRODUCAO_HOSTS.includes("gosavia.com"), true); eq(PRODUCAO_HOSTS.includes("www.gosavia.com"), false); eq(PRODUCAO_HOSTS.some((h) => h.includes("*")), false); });
 await t("/api/config 404 no domínio oficial → banco real (não derruba a produção)", async () => eq((await detectar(resp(null, 404))).nome, "production"));
 await t("?mock em produção é ignorado", async () => { location.search = "?mock"; eq((await detectar(resp({ ambiente: "production" }))).nome, "production"); location.search = ""; });
 console.log(`\n${ok} ok, ${falhou} falharam`);

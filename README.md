@@ -1,4 +1,8 @@
-# Savia Wallet
+# Savia
+
+*Sua vida, florescendo.* · https://gosavia.com (em preparação; ver `docs/DOMAIN_MIGRATION.md`)
+
+> O repositório, o projeto na Vercel/Supabase e as chaves internas continuam com o nome antigo (`savia-wallet`) para não quebrar dados e sessões.
 
 Hub de finanças pessoais guiado por objetivos: o que pagar, o que guardar e quando chego lá.
 Documentação do produto em [`docs/`](docs/).
