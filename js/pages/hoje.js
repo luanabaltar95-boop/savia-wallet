@@ -284,17 +284,18 @@ export function renderHoje(root, ctx) {
   // ---- Precisa de atenção: vence antes do próximo pagamento e não está coberto ----
   const ESCUDO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg>`;
   const SUB = { compromisso: "pagar por inteiro", cartao: "mínimo do cartão", essencial: "não pode atrasar", conta: "conta do ciclo" };
+  // Uma linha por conta (todas visíveis, sem "Mais N"): nome e prazo à esquerda, quanto falta à direita
   const linhaAtencao = (p) => `<li class="at-item">
-      <div class="at-cab"><span class="pl-nome">${esc(p.nome)}</span><span class="pl-sub">${p.vence ? `Até ${diaMes(p.vence)} · ` : ""}${SUB[p.tipo]}${p.item && p.item.estimativa ? " · estimado" : ""}</span></div>
-      <dl class="at-nums"><div><dt>No plano</dt><dd class="num">${money(p.noPlano, true)}</dd></div><div class="falta"><dt>Falta garantir</dt><dd class="num">${money(p.falta, true)}</dd></div></dl>
-      ${p.ordemManual ? `<p class="hint warn">Na minha ordem, ficou depois de outras contas.</p>` : ""}
-      ${p.item ? `<div class="at-acoes"><button class="link" type="button" data-pagar-item="${esc(p.id)}">já paguei</button></div>` : ""}
+      <div class="at-cab"><span class="pl-nome">${esc(p.nome)}</span>
+        <span class="pl-sub">${p.vence ? `Até ${diaMes(p.vence)} · ` : ""}${SUB[p.tipo]}${p.item && p.item.estimativa ? " · estimado" : ""}${p.noPlano > 0.005 ? ` · no plano ${money(p.noPlano, true)}` : ""}${p.item ? ` · <button class="link at-pago" type="button" data-pagar-item="${esc(p.id)}">já paguei</button>` : ""}</span>
+        ${p.ordemManual ? `<span class="pl-sub warn">Na minha ordem, ficou depois de outras contas.</span>` : ""}</div>
+      <div class="at-falta"><b class="num">${money(p.falta, true)}</b><small>falta garantir</small></div>
     </li>`;
   const prioHtml = prioridades.length ? `<section class="card prio-card" aria-labelledby="prio-tit">
       <div class="prio-topo"><span class="prio-ico" aria-hidden="true">${ESCUDO}</span>
         <div class="prio-txt"><h2 id="prio-tit">Precisa de atenção</h2><p class="prio-sub">Vence antes do próximo pagamento e ainda não tem dinheiro garantido.</p></div></div>
-      <ul class="at-itens">${prioridades.slice(0, 3).map(linhaAtencao).join("")}</ul>
-      ${prioridades.length > 3 ? `<details class="at-mais"><summary>Mais ${prioridades.length - 3}</summary><ul class="at-itens">${prioridades.slice(3).map(linhaAtencao).join("")}</ul></details>` : ""}
+      <ul class="at-itens">${prioridades.map(linhaAtencao).join("")}</ul>
+      ${prioridades.length > 1 ? `<p class="at-total"><span>${prioridades.length} contas</span><b class="num">${money(cls.totalAtencao, true)}</b></p>` : ""}
       <div class="prio-acoes"><button class="btn mini primary" type="button" id="revisar-abrir">Encontrar uma solução</button>
         ${prioridades[0].comp ? `<button class="link" type="button" data-abrir="c:${esc(prioridades[0].comp.id)}">Detalhes</button>` : ""}</div>
     </section>` : "";

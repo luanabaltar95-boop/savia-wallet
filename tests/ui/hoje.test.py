@@ -80,7 +80,7 @@ async def main():
             check(await pg.locator(".hj-c").count() == 0 and "tem destino" in await txt(pg, "#plano-msg"), "sem os seis cards; mensagem: o dinheiro previsto já tem destino")
             main = await txt(pg, "main")
             check(main.index("Dinheiro previsto") < main.index("No plano") < main.index("Próximos ciclos") < main.index("Pendências anteriores") < main.index("Como a Savia calculou") < main.index("Fechar semana"), "ordem: previsto, no plano, próximos ciclos, pendências anteriores, cálculo, fechar")
-            check(await pg.locator("#sec-semana").count() == 1 and main.count("No plano\n") + main.count("No plano ") >= 1, "uma única lista principal")
+            check(await pg.locator("#sec-semana").count() == 1 and (await pg.locator("#tit-semana").inner_text()).startswith("No plano"), "uma única lista principal")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Pendências anteriores e Próximos ciclos começam fechados")
             check(await pg.locator(".entra-det").first.get_attribute("open") is None and await pg.locator(".entra-det.calc").get_attribute("open") is None, "entradas e cálculo fechados")
             card_txt = await txt(pg, ".entra-card")
