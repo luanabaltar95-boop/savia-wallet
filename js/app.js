@@ -97,6 +97,8 @@ function render(opts = {}) {
   }
   if (!ctx.payday) ctx.payday = semanaAberta(ctx.state);
   renderNav(nav, page, ctx.menuAberto, ctx.state);
+  // Página atual no <main> (o CSS usa para as colunas no desktop)
+  main.dataset.pagina = `${page}${ctx.sub ? `/${ctx.sub}` : ""}`;
 
   // Primeira vez: monto o app com poucas perguntas
   if (page === "home" && precisaComecar(ctx)) { nav.hidden = true; renderComecar(main, ctx); }

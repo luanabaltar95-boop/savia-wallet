@@ -23,8 +23,8 @@ Entrega por fases, cada uma com preview em modo demonstração e aprovação da 
 | 1 — Fundação visual | tokens, tipografia, cores, espaçamentos, componentes | ✅ publicada (PR #14) |
 | 2 — Uso diário | Ajustes em menu, gerenciador de contas, cadastro/edição rápidos, Hoje compacta | ✅ publicada (PR #14) |
 | 3 — Organização financeira | Dividir, Bancos, Cartões, Dívidas, Gastos (Parcelamentos fica para a Fase 5) | ✅ publicada (PR #15) |
-| 4 — Motivação | Home, Objetivos, Jornada, Planejar compras | ✅ branch `px-002-fase4` (preview) |
-| 5 — Simplificação global | menu personalizável, retirar "Dinheiro extra" da navegação, linguagem | pendente |
+| 4 — Motivação | Home, Objetivos, Jornada, Planejar compras | ✅ publicada (PR #16) |
+| 5 — Simplificação global | Parcelamentos, menu personalizável, retirar "Dinheiro extra", câmbio, segurança, linguagem, desktop | ✅ branch `px-002-fase5` (preview) |
 | 6 — Validação | regressão, visual, acessibilidade, persistência, isolamento | contínua |
 
 ## O que mudou nas Fases 1 e 2
@@ -209,6 +209,66 @@ A Home ficou com um pouco mais de texto porque ganhou o resumo de dinheiro com a
 - As suítes `redesign`, `pagamentos` e `fase3` passam, assim como o percurso `val.py` e os testes de unidade (110/110).
 - Texto ampliado (130%) sem cortes.
 - `tests/e2e/fundacao.test.py` (usa o banco local) foi atualizado para "Minha meta", mas não rodou neste ambiente.
+
+## O que mudou na Fase 5
+
+### Dinheiro extra fora da navegação
+- Saiu do menu Mais, de Personalizar menu (funções e ordem) e das perguntas do primeiro uso. As três usam `core/modulos.js` e `components/nav.js`.
+- **Nada foi apagado:**
+  - entradas extras continuam em Hoje → Outra entrada;
+  - entradas variáveis, a lógica de renda variável (`core/lyft.js`) e os valores já registrados seguem iguais. Hoje ainda mostra "Dinheiro extra · registrado antes" quando houver;
+  - a rota `#extra` continua funcionando para links antigos, só não tem mais atalho;
+  - quem tinha o módulo ligado não perde dados (a chave antiga em `config.modulos` só é ignorada).
+
+### Personalizar menu
+- Cada função mostra ícone, nome, descrição curta e um **interruptor** (`toggle`).
+- Textos: "Deixe visível só o que você usa." e "Desativar não apaga seus dados."
+- A ordem no Mais segue o mesmo **arrastar** de Hoje e de Contas a pagar (segurar a alça). Teclado: ↑/↓ na alça, com o foco mantido. As setas de subir e descer saíram.
+
+### Parcelamentos
+- Resumo com o total das parcelas por mês e quantos parcelamentos estão ativos.
+- Cada linha mostra o valor por mês, o dia, a parcela "N de M **pela data**", quando termina e uma barra.
+- A contagem é calendário (primeira e última parcela) e está escrito assim: os pagamentos confirmados continuam em Hoje.
+- A edição segue a mesma de antes.
+
+### Moedas e câmbio
+- Moeda principal com código e nome; a troca fica atrás de "Mudar" e avisa que os valores guardados não são convertidos sozinhos.
+- Cada outra moeda vira uma linha com código, nome, "1 USD = X" e a origem: **Mercado**, **Registrada num pagamento** ou **Manual**, com a data.
+- Cotação com mais de 7 dias aparece como "pode estar desatualizada". Tocar abre a cotação manual e "Usar a cotação do mercado".
+
+### Segurança e meus dados
+- Segurança virou um menu com Trocar senha, Trocar e-mail, Privacidade e conexões (quem me encontra pelo @), Exportar ou importar meus dados e Encerrar sessão.
+- Senha e e-mail têm **telas próprias** (`#ajustes/senha`, `#ajustes/email`): nunca há dois formulários sensíveis abertos ao mesmo tempo.
+- Os mecanismos são os mesmos (mesmos formulários, ids e chamadas); a autenticação não mudou.
+
+### Linguagem
+- "Registrar pagamento" → **Paguei** (detalhes de um compromisso e a folha de pagamento).
+- Na Home: "Marcar o que paguei", "Nova conta" e "Cadastrar meus ganhos".
+- No menu: Planejar uma compra → "Ver se cabe no meu plano"; Dividir → "Acertos, contas divididas e a receber".
+- Os outros itens da lista da especificação já tinham saído nas Fases 2 a 4 (Você deve / Te devem, Próximo passo, Segure e arraste, "Ver detalhes" em linhas tocáveis, Contas com seletor semanal).
+
+### Desktop (≥ 1024 px)
+- Colunas onde ajudam:
+  - **Home:** dinheiro, próxima ação e planejamento à esquerda, jornada à direita;
+  - **Hoje:** disponível, prioridade, atrasadas e próxima semana à esquerda, a lista à direita;
+  - **Ajustes:** grupos lado a lado;
+  - **Dívidas:** passo e prioridade | números e explicação.
+- As outras telas seguem numa coluna central (não são esticadas). No celular, nada mudou: uma coluna.
+- O `<main>` ganhou `data-pagina` para o CSS saber a tela.
+
+### Fora desta fase
+- Os **editores compartilhados** (seção 14) já valem para conta, cartão e banco.
+- Parcelamentos e outras dívidas ainda usam o formulário em linha de Ajustes. Unificar num editor em folha fica como próximo passo, com testes, porque mexe em vínculos de dívida (abatimento) e débito automático.
+
+### Testes da Fase 5
+- Nova suíte `tests/ui/fase5.test.py` (28 verificações):
+  - Dinheiro extra fora do Mais, da personalização e do primeiro uso, com "Outra entrada" ainda em Hoje;
+  - interruptores e desligar sem apagar dados;
+  - ordem por teclado e por arraste com o mouse, e a ordem nova valendo no Mais;
+  - parcelamentos, câmbio, segurança em telas separadas (com o erro do e-mail preservado) e textos novos;
+  - colunas no desktop e uma coluna no celular;
+  - larguras de 320 a 1280 px.
+- As suítes `fase3`, `fase4`, `redesign` e `pagamentos` passam, assim como o percurso `val.py` e os testes de unidade (110/110). `hoje` tem só as 5 falhas de data que a `main` também tem.
 
 ## Funcionalidades preservadas
 Autenticação (login pela Edge Function `entrar`, login legado), Edge Functions, RLS, isolamento entre usuários, Supabase, dados existentes (nenhum campo novo obrigatório; `desde` em contas mensais é opcional e já existia na leitura), regras de alocação, compromissos agrupados, resto `~r`, cobrança no cartão, arrastar para reordenar, semana fechada, modo demonstração.

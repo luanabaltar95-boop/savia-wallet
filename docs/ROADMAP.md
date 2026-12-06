@@ -119,8 +119,9 @@ Feito em `evolucao-002-pagamentos`: débito automático em conta, agendado, paga
 - ✅ Fase 2 — Ajustes em menu, gerenciador de contas compartilhado, cadastro/edição rápidos, Hoje compacta (publicada).
 - ✅ Fase 3 — Bancos, Gastos, Dívidas, Cartões e Dividir (publicada). Parcelamentos passa para a Fase 5.
 - Proposta a aprovar: divisão por porcentagem (50/50, 60/40, personalizada, valor exato) — mexe em `core/divisao.js` e no livro compartilhado.
-- ✅ Fase 4 — Home, Objetivos, Jornada, Planejar compras (preview, aguardando aprovação).
-- Fase 5 — Parcelamentos, menu personalizável, retirar "Dinheiro extra" da navegação, linguagem e consistência.
+- ✅ Fase 4 — Home, Objetivos, Jornada, Planejar compras (publicada).
+- ✅ Fase 5 (preview) — Parcelamentos, menu personalizável, retirar "Dinheiro extra" da navegação, linguagem e consistência.
+- Próximo: editor em folha para parcelamentos e outras dívidas (seção 14).
 - Fase 6 — Validação completa (regressão, visual, acessibilidade, persistência, isolamento).
 - Fora do visual, continuam abertas as pendências P1–P8 da Release 001 (P1, P4 e P5 com prioridade; P4+P5 numa arquitetura de sincronização com versão).
 

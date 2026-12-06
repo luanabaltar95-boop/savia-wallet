@@ -80,15 +80,15 @@ function proximoPasso(ctx, a) {
   const dividas = a && a.tipo === "dividas";
   if (dividas && !seed.cartoes.length && !seed.outras.length) return { texto: "Para montar o caminho, preciso dos seus cartões.", botao: "Adicionar meu primeiro cartão", cadastro: "cartao" };
   if (!(state.bancos || []).some((b) => b.banco)) return { texto: "Comece pelo banco onde o dinheiro cai.", botao: "Adicionar banco", cadastro: "banco" };
-  if (!["mensais", "semanais", "pontuais"].some((k) => parte(state, k).length)) return { texto: "Cadastre o que você paga (aluguel, celular, assinaturas).", botao: "Adicionar conta a pagar", cadastro: "pagar" };
-  if (!((state.config || {}).entradas || []).length && !Object.keys(state.renda || {}).length) return { texto: "Conte quando e quanto você recebe; o plano se monta sozinho.", botao: "Cadastrar meu pagamento", sec: "ciclo" };
+  if (!["mensais", "semanais", "pontuais"].some((k) => parte(state, k).length)) return { texto: "Cadastre o que você paga (aluguel, celular, assinaturas).", botao: "Nova conta", cadastro: "pagar" };
+  if (!((state.config || {}).entradas || []).length && !Object.keys(state.renda || {}).length) return { texto: "Conte quando e quanto você recebe; o plano se monta sozinho.", botao: "Cadastrar meus ganhos", sec: "ciclo" };
   // Contas desta semana que já cabem no dinheiro e ainda não foram marcadas
   const payday = semanaAberta(state);
   const w = buildWeek(seed, state, payday);
   const { cover } = allocate(w, rendaEfetiva(seed, state, w.iso).valor);
   const pagos = (state.pagos || {})[w.iso] || {};
   const pagar = w.ordem.filter((i) => i.acao !== "guardar" && i.grupo !== "vida" && (cover[i.id] || 0) > 0.005 && !pagos[i.id]);
-  if (pagar.length) return { texto: `${plural(pagar.length, "conta vence", "contas vencem")} nesta semana. Já pagou alguma?`, botao: "Registrar um pagamento", href: "#hoje/semana" };
+  if (pagar.length) return { texto: `${plural(pagar.length, "conta vence", "contas vencem")} nesta semana. Já pagou alguma?`, botao: "Marcar o que paguei", href: "#hoje/semana" };
   const falta = a && a.faltando && a.faltando[0];
   if (falta) return { texto: `Para calcular melhor: ${falta.label.toLowerCase()}.`, botao: "Completar agora", ...(falta.onde.sec ? { sec: falta.onde.sec } : { href: falta.onde.href }) };
   return { texto: "Tudo o que vence nesta semana está marcado.", botao: "Ver o plano da semana", href: "#hoje" };
