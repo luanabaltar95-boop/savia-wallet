@@ -144,6 +144,21 @@ async def main():
             await pg.click("#form-email button[type=submit]"); await pg.wait_for_timeout(200)
             check("e-mail válido" in await pg.locator("#pe-msg").inner_text(), "erro do e-mail perto do campo (mecanismo preservado)")
 
+            print("\n== Como pago (Cartão e Automático) ==")
+            await ir(pg, "contas/pagar"); await pg.click(".gc-add"); await pg.wait_for_timeout(300)
+            await pg.fill("#cadastro #nome", "TESTE-STREAMING"); await pg.fill("#cadastro #valor", "19.3")
+            await pg.click("label:has(input[name=rec][value=mensal])"); await pg.wait_for_timeout(200)
+            await pg.click("label:has(input[name=forma][value=cartao])"); await pg.wait_for_timeout(300)
+            check(await pg.locator("input[name=forma][value=cartao]").is_checked() and await pg.locator("#cadastro #cobraEm").count() == 1, "tocar em Cartão fica em Cartão e mostra a escolha do cartão")
+            await pg.click("label:has(input[name=forma][value=auto])"); await pg.wait_for_timeout(300)
+            check(await pg.locator("input[name=forma][value=auto]").is_checked() and await pg.locator("#cadastro #debito").count() == 1, "tocar em Automático fica em Automático e mostra o banco")
+            await pg.click("label:has(input[name=forma][value=cartao])"); await pg.wait_for_timeout(300)
+            cartao_id = await pg.locator("#cadastro #cobraEm option").nth(1).get_attribute("value") if await pg.locator("#cadastro #cobraEm option").count() > 1 else await pg.locator("#cadastro #cobraEm").input_value()
+            await pg.select_option("#cadastro #cobraEm", cartao_id)
+            await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(400)
+            mens = [x for x in (await dados(pg))["config"].get("mensais", []) if x.get("nome") == "TESTE-STREAMING"]
+            check(len(mens) == 1 and mens[0].get("cobraEm") == cartao_id and not mens[0].get("debito"), f"salva cobrada no cartão escolhido ({mens[0].get('cobraEm') if mens else '-'})")
+
             print("\n== Textos ==")
             await ir(pg, "hoje"); await pg.locator("[data-abrir]").first.click(); await pg.wait_for_timeout(300)
             check("Registrar pagamento" not in await pg.locator("body").inner_text(), "sem 'Registrar pagamento' nos detalhes")
