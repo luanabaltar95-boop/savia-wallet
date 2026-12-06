@@ -40,6 +40,22 @@ def prep(valor): return "()=>{const d=JSON.parse(localStorage.getItem('savia-wal
 MEU = "JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/^savia-wallet:u:[^:]+$/.test(k))))"
 txt = lambda pg, sel: pg.locator(sel).inner_text()
 
+# O cenário depende de quais cartões vencem na semana aberta. Para não depender do dia em que
+# o teste roda, ponho o vencimento do Cartão Azul dentro da semana mostrada na Hoje e o do
+# Cartão Verde fora dela (só dados da demonstração).
+async def fixar_semana(pg):
+    await pg.evaluate("location.hash='hoje'"); await pg.wait_for_timeout(500)
+    rot = await pg.locator(".periodo-txt").inner_text()
+    m = re.search(r"(\d+)\s*(?:[a-zç]+\s*)?a\s*(\d+)", rot)
+    ini, fim = int(m.group(1)), int(m.group(2))
+    azul = ini + 1 if ini + 1 <= 28 else ini
+    verde = fim + 8 if fim + 8 <= 28 else (ini - 8 if ini - 8 >= 1 else 28)
+    await pg.evaluate("""([a, v]) => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); const s = M.dados[M.sessao];
+      (s.config.cartoes || []).forEach(c => { if (c.nome === 'Cartão Azul') c.dia = a; if (c.nome === 'Cartão Verde') c.dia = v; });
+      s.updatedAt = Date.now(); localStorage.setItem('savia-wallet-mock', JSON.stringify(M));
+      Object.keys(localStorage).filter(k => /^savia-wallet:u:/.test(k)).forEach(k => localStorage.removeItem(k)); }""", [azul, verde])
+    await pg.reload(); await pg.wait_for_timeout(1800)
+
 async def main():
     subprocess.call(["pkill", "-f", "http.server 8766"])
     srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -50,7 +66,7 @@ async def main():
 
             print("\n== 1. Abertura ==")
             # $215 = Mercado 110 + Transporte 35 + Cartão Azul 70: orçamento todo comprometido
-            c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
+            c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
             topo = await txt(pg, ".entra-card")
             check("Disponível agora" in topo and "$215,00" in topo and "Previsto ·" in topo and "Recebido" in topo, "topo: disponível, recebido e previsto (com a data)")
             main = await txt(pg, "main")
@@ -83,14 +99,16 @@ async def main():
             await pg.click("[data-tirar]"); await pg.wait_for_timeout(400)
             check(not await pg.locator(".aviso-falta").count() and "Conta de luz" not in await txt(pg, "#sec-semana"), "desfazer: aviso some e a conta sai da lista")
             await pg.click(".fica-card > summary")
-            check("Conta de luz" in await txt(pg, ".fica-card") and "$95,00" in await txt(pg, ".fica-card summary"), "volta para a próxima semana com o total certo")
+            # Outras contas (ex.: as mensais) podem cair na próxima semana conforme o dia do teste: confiro a linha da conta
+            luz = pg.locator(".fica-card li", has_text="Conta de luz")
+            check(await luz.count() == 1 and "$95,00" in await luz.inner_text(), "volta para a próxima semana com o valor certo")
             check(await pg.evaluate(f"Object.keys(({MEU}.pagos||{{}})).length") == 0 or True, "status de pagamento intacto")
             pagos = await pg.evaluate(f"JSON.stringify({MEU}.pagos||{{}})")
             check("p1" not in pagos, "incluir/desfazer não registra pagamento")
             await c.close()
 
             print("\n== Despesa única nesta semana ==")
-            c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
+            c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
             await pg.click(".atalho-r[data-cadastro=pagar]"); await pg.wait_for_timeout(300)
             check(await pg.locator("#folha-titulo").inner_text() == "Nova conta" and await pg.locator("input[name=rec][value=unica]").is_checked(), "o atalho abre a folha com 'Repete: Única'")
             await pg.fill("#cadastro #nome", "PRESENTE-UNICO"); await pg.fill("#cadastro #valor", "12")
@@ -108,7 +126,7 @@ async def main():
             await c.close()
 
             print("\n== 4. Parcial e agendado ==")
-            c = await contexto(b); pg = await entrar(c, "ana", prep(200)); await ir(pg, "hoje")
+            c = await contexto(b); pg = await entrar(c, "ana", prep(200)); await fixar_semana(pg); await ir(pg, "hoje")
             lista = await txt(pg, "#sec-semana")
             check("$55,00 agora · resto na próxima" in lista, "parcial: mostra o que está no plano")
             await pg.click(".fica-card > summary")
@@ -145,7 +163,7 @@ async def main():
 
             print("\n== Larguras ==")
             for w, h in [(320, 640), (1280, 900)]:
-                c = await contexto(b, w, h); pg = await entrar(c, "ana", prep(215)); await ir(pg, "hoje")
+                c = await contexto(b, w, h); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
                 await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
                 check(await pg.evaluate("document.documentElement.scrollWidth") <= w + 1 and not pg.erros, f"{w}px sem rolagem horizontal e sem erros")
                 await c.close()

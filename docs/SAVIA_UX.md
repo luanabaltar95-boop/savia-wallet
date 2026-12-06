@@ -24,8 +24,8 @@ Entrega por fases, cada uma com preview em modo demonstração e aprovação da 
 | 2 — Uso diário | Ajustes em menu, gerenciador de contas, cadastro/edição rápidos, Hoje compacta | ✅ publicada (PR #14) |
 | 3 — Organização financeira | Dividir, Bancos, Cartões, Dívidas, Gastos (Parcelamentos fica para a Fase 5) | ✅ publicada (PR #15) |
 | 4 — Motivação | Home, Objetivos, Jornada, Planejar compras | ✅ publicada (PR #16) |
-| 5 — Simplificação global | Parcelamentos, menu personalizável, retirar "Dinheiro extra", câmbio, segurança, linguagem, desktop | ✅ branch `px-002-fase5` (preview) |
-| 6 — Validação | regressão, visual, acessibilidade, persistência, isolamento | contínua |
+| 5 — Simplificação global | Parcelamentos, menu personalizável, retirar "Dinheiro extra", câmbio, segurança, linguagem, desktop | ✅ publicada (PR #17) |
+| 6 — Validação | regressão, visual, acessibilidade, persistência, isolamento | ✅ branch `px-002-fase6` (preview) |
 
 ## O que mudou nas Fases 1 e 2
 
@@ -269,6 +269,71 @@ A Home ficou com um pouco mais de texto porque ganhou o resumo de dinheiro com a
   - colunas no desktop e uma coluna no celular;
   - larguras de 320 a 1280 px.
 - As suítes `fase3`, `fase4`, `redesign` e `pagamentos` passam, assim como o percurso `val.py` e os testes de unidade (110/110). `hoje` tem só as 5 falhas de data que a `main` também tem.
+
+## Fase 6 — Validação (05/12/2026)
+
+Tudo rodou neste ambiente, com dados fictícios: Postgres 16 local, Auth oficial do Supabase (v2.164 e v2.199), PostgREST, Deno e Chrome.
+
+| Camada | Bateria | Resultado |
+|---|---|---|
+| Regras (unidade) | `tests/*.test.mjs` (8 arquivos) | **110/110** |
+| Função `entrar` | `deno test supabase/functions/entrar/logica.test.ts` | **16/16** |
+| Isolamento entre usuários (RLS) | `tests/rls/rodar.sh` (migrações aplicadas duas vezes) | **43 OK, 0 FALHA** |
+| Isolamento pela API | `tests/rls/api.py` (PostgREST) | **11/11** |
+| Login seguro | `auth`, `sessoes`, `login_0010`, `correcao_0009` | **33/33, 14/14, 22/22, 9/9** |
+| Links de e-mail | `links` (três rodadas) | **94/94** |
+| Dados no aparelho e troca de conta | `dados_locais` | **29/29** |
+| Sincronização com versão | `sincronizacao` | **17/17** |
+| Objetivos e onboarding no banco | `fundacao` | **39/39** |
+| Login na interface | `ui_auth` | **15/15** |
+| Produção indisponível (nunca demo) | `producao_indisponivel` | **22/22** |
+| Interface (demonstração) | `redesign`, `pagamentos`, `hoje`, `fase3`, `fase4`, `fase5` | **29, 32, 34, 40, 31, 28: todas sem falhas** |
+| Percurso de uso | `val.py` | **31/31** |
+| Acessibilidade automática | `tests/ui/acessibilidade.test.py` — axe-core 4 (WCAG 2.0/2.1 A e AA), 27 telas e folhas × celular e desktop | **56/56, 0 violações** |
+| Larguras | 320, 375, 390, 430, 768 e 1280 px, mais texto 130% | sem rolagem horizontal nem cortes (a faixa de categorias de Gastos rola de propósito) |
+
+### O que a validação encontrou e foi corrigido nesta fase
+- **Contraste:**
+  - `--ink-3` (#7D8B80) ficava com 3,1–3,6:1 em textos pequenos (barra de baixo, etapas do caminho, metas). Passou para **#5F6E63**, com ≥ 4,5:1 no fundo, nos cards e em `surface-2`.
+  - O verde dos links ("‹ Ajustes") tinha 4,4:1 no fundo. `--green` passou para **#30775B** (4,8:1; 5,4:1 com texto branco nos botões).
+- **ARIA:** a estrela de "Minha meta" usava `aria-label` sem papel; ganhou `role="img"`.
+- **Testes de ponta a ponta desatualizados:** `fundacao`, `ui_auth` e `links` ainda procuravam as seções antigas de Ajustes (`details[data-sec=…]`) e o "Repete? Sim/Não". Foram atualizados para as telas `#ajustes/<tela>` e para o editor novo. O app não mudou por causa disso.
+- **`hoje.test.py` dependia do dia em que rodava** (as 5 falhas "de data" das fases anteriores). Agora o teste põe o vencimento dos cartões dentro e fora da semana mostrada e confere a linha da conta, não um total que muda com o calendário: **34/34**.
+- **Ambiente:** a primeira rodada de `auth` falhou com a pilha "fria" (o Postgres acabara de subir); repetida, passou 33/33, igual à `main`. `dados_locais` falhou uma vez por tempo (um aviso passageiro cobria "Sair"); repetido, 29/29.
+
+### Antes da PX-002 × agora (390 px, mesmo cenário fictício)
+Antes = versão publicada antes da PX-002 (commit `e504564`). Agora = esta branch.
+
+| Tela | Altura (telas) | Palavras | Campos no DOM | Apagar/remover à vista |
+|---|---|---|---|---|
+| Home | 1,6 → 1,5 | 63 → 90 | 0 → 0 | 0 → 0 |
+| Hoje | 2,0 → 1,8 | 136 → 112 | 6 → 6 | 0 → 0 |
+| Contas → Bancos | 1,0 → 1,0 | 31 → 41 | 0 → 0 | 0 → 0 |
+| Contas → Gastos | 1,0 → 1,4 | 67 → 64 | 0 → 1 (busca) | **4 → 0** |
+| Contas → Contas a pagar | 1,3 → **1,0** | 89 → 25 | 0 → 1 (busca) | 0 → 0 |
+| Dívidas | 1,8 → 1,4 | 184 → **92** | 0 → 0 | 0 → 0 |
+| Dividir | 2,5 → **1,0** | 126 → **27** | 0 → 0 | **6 → 0** |
+| Planejar | 1,1 → 1,3 | 37 → 92 | 3 → 14 (tipos e datas são botões de escolha; perguntas à vista: 5) | 0 → 0 |
+| Ajustes | 1,4 → 1,4 | 53 → 42 | **159 → 0** | 0 → 0 |
+| Ajustes → Contas a pagar | 3,0 → **1,0** | 119 → 22 | **159 → 1** | 0 → 0 |
+
+**Onde ficou maior, e por quê:**
+- **Home:** ganhou o resumo do dinheiro com a natureza de cada valor (pedido na especificação).
+- **Gastos:** ganhou resumo, categorias e lista por dia.
+- **Planejar:** ganhou os tipos e os atalhos de data. Em troca, a resposta virou uma frase com uma ação, em vez de uma tabela.
+
+As metas de tempo da especificação (cadastrar em ~15 s, entender a Home em ~5 s) continuam **metas, não resultados comprovados**: precisam de teste com pessoas.
+
+### Limites desta validação
+- O axe encontra só o que é automático. Ordem de foco, folhas que fecham com Esc e devolvem o foco, e alças de arrastar com teclado foram conferidas pelas baterias de interface, mas não houve teste com leitor de tela de verdade (VoiceOver ou TalkBack).
+- Os testes de banco rodam numa cópia local que simula o Supabase. Nada foi executado na produção. A migração 0012 continua pendente (aplicação pela dona) e a 0011 continua bloqueada.
+
+### Pendências que continuam abertas (fora do visual)
+- **P1–P8** da auditoria da Release 001, principalmente:
+  - **P1:** sobra apresentada como confirmada com dados incompletos;
+  - **P4 e P5:** sobrescrita entre aparelhos e sincronização ao voltar a conexão. A arquitetura com versão já está na branch da Evolução 002 (fase S) e depende da 0012.
+- **Divisão por porcentagem:** proposta técnica pronta, não implementada (regra compartilhada entre duas carteiras).
+- **Editor em folha** para parcelamentos e outras dívidas (seção 14), por causa do abatimento de dívidas e do débito automático.
 
 ## Funcionalidades preservadas
 Autenticação (login pela Edge Function `entrar`, login legado), Edge Functions, RLS, isolamento entre usuários, Supabase, dados existentes (nenhum campo novo obrigatório; `desde` em contas mensais é opcional e já existia na leitura), regras de alocação, compromissos agrupados, resto `~r`, cobrança no cartão, arrastar para reordenar, semana fechada, modo demonstração.

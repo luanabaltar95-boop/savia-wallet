@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-05 — Product Experience 002, Fase 6: validação (branch `px-002-fase6`, só preview)
+- **Validação completa:**
+  - unidade 110/110, `entrar` 16/16;
+  - RLS 43 OK, API 11/11;
+  - login (33, 14, 22, 9), links 94/94, dados no aparelho 29/29, sincronização 17/17, fundação 39/39, login na interface 15/15, produção indisponível 22/22;
+  - interface (29, 32, 34, 40, 31, 28) e percurso 31/31.
+- **Acessibilidade:** axe-core (WCAG 2.1 AA) em 27 telas e folhas, celular e desktop: 0 violações depois das correções.
+  - `--ink-3` #5F6E63 e `--green` #30775B, para contraste ≥ 4,5:1;
+  - estrela de "Minha meta" com `role="img"`.
+- **Testes:**
+  - `fundacao`, `ui_auth` e `links` atualizados para as telas novas de Ajustes e o editor novo;
+  - `hoje.test.py` não depende mais do dia em que roda (34/34).
+- **Relatório antes × depois** da PX-002 inteira em `SAVIA_UX.md`.
+
 ## 2026-12-05 — Product Experience 002, Fase 5 (branch `px-002-fase5`, só preview)
 - **Dinheiro extra** saiu do Mais, da personalização e do primeiro uso; entradas extras seguem em Hoje → Outra entrada; nada apagado (rota e lógica de renda variável preservadas).
 - **Personalizar menu:** interruptores com ícone e descrição; ordem por arraste (ou ↑/↓ no teclado).

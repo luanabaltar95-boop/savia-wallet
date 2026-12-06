@@ -93,6 +93,7 @@ python3 tests/ui/redesign.test.py   # 29: ações e cadastros, Home/Hoje e atras
 python3 tests/ui/fase3.test.py      # 40: Bancos, Gastos, Dívidas (10.5, atualização rápida do cartão), Dividir e A receber, 320–1280 px
 python3 tests/ui/fase4.test.py      # 31: Home (ordem, ocultar valores, planejamento), Planejar (4 estados), metas, 320–1280 px
 python3 tests/ui/fase5.test.py      # 28: Dinheiro extra fora do menu, Personalizar menu, Parcelamentos, câmbio, segurança, textos, desktop
+python3 tests/ui/acessibilidade.test.py  # 56: axe-core (WCAG 2.1 AA) em 27 telas e folhas, celular e desktop (npm install axe-core@4)
 ```
 Sem pilha local: sobe um servidor estático na porta 8766 e usa os perfis fictícios (`?mock`). Os testes de ponta a ponta usam a folha nova (`#add-gasto`, `#cadastro`).
 
