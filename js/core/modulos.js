@@ -5,11 +5,13 @@
 //   state.config.atalhos  [id]                     1 atalho na barra de baixo (redesign; um 2º antigo fica guardado)
 //   state.config.ordemMenu [id…]                   ordem no menu "Mais"
 // Desligar só esconde: os dados ficam guardados.
+// "Dinheiro extra" saiu da navegação (PX-002 Fase 5): entradas extras são
+// registradas em Hoje → Outra entrada. A página #extra e a lógica de renda
+// variável (core/lyft.js) continuam, sem atalho, para não perder nada.
 // =========================================================
 export const MODULOS = [
   { id: "dividir", label: "Dividir", desc: "Contas divididas e quem me deve", pagina: "dividir", pergunta: "Divide contas com alguém?" },
   { id: "dividas", label: "Dívidas e cartões", desc: "Cartões, dívidas e o que quitar primeiro", pagina: "dividas", blocos: ["cartoes", "dividas"], pergunta: "Tem cartões ou dívidas que quer quitar?" },
-  { id: "extra", label: "Dinheiro extra", desc: "Calculadoras de renda que muda", pagina: "extra", pergunta: "Tem renda extra que muda (app de corrida, gorjeta, freela)?" },
   { id: "financiamentos", label: "Financiamentos", desc: "Carro e compras parceladas", blocos: ["financiamentos"], pergunta: "Tem financiamento ou compras parceladas?" },
   { id: "moedas", label: "Moedas", desc: "Contas em outra moeda e câmbio", pergunta: "Paga contas em outra moeda?" },
   { id: "planejar", label: "Planejar uma compra", desc: "Guardar para datas e ocasiões", pagina: "planejar", pergunta: "Quer guardar para datas e ocasiões?" },
@@ -63,6 +65,13 @@ export function ordemMenu(state) {
     const ia = ordem.indexOf(a.id), ib = ordem.indexOf(b.id);
     return (ia < 0 ? 99 + comPagina.indexOf(a) : ia) - (ib < 0 ? 99 + comPagina.indexOf(b) : ib);
   });
+}
+// Coloca um módulo antes de outro (arrastar); antesDe null = fim
+export function posicionarMenu(state, id, antesDe) {
+  const ids = ordemMenu(state).map((m) => m.id).filter((x) => x !== id);
+  const k = antesDe ? ids.indexOf(antesDe) : -1;
+  ids.splice(k < 0 ? ids.length : k, 0, id);
+  state.config = { ...cfg(state), ordemMenu: ids };
 }
 export function moverMenu(state, id, dir) {
   const ids = ordemMenu(state).map((m) => m.id);

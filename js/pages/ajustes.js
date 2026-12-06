@@ -30,8 +30,8 @@ import { ICONE, ICO } from "../components/icones.js";
 import { contasCorrentes } from "../core/caixa.js";
 
 // Linha resumida: nome e detalhe à esquerda, valor à direita
-const resumoRow = (nome, [valor, detalhe]) => `<summary>
-  <span class="name">${esc(nome || "Sem nome")}${detalhe ? `<small>${esc(detalhe)}</small>` : ""}</span>
+const resumoRow = (nome, [valor, detalhe], barra = null) => `<summary>
+  <span class="name">${esc(nome || "Sem nome")}${detalhe ? `<small>${esc(detalhe)}</small>` : ""}${barra != null ? `<span class="ct-uso larga row-barra" role="img" aria-label="${Math.round(barra * 100)}% das parcelas pela data"><i style="width:${(barra * 100).toFixed(1)}%"></i></span>` : ""}</span>
   <span class="value">${valor}</span></summary>`;
 
 const blocoDe = (chave) => (["mensais", "semanais"].includes(chave) ? "contas" : (SECOES.find((x) => x.chave === chave) || {}).bloco || null);
@@ -143,9 +143,23 @@ const SECOES = [
       { f: "naoAtrasa", label: "Não pode atrasar", type: "checkbox" },
     ],
     novo: () => ({ id: novoId(), nome: "", valor: 0, dia: 1, grupo: "minimos", ate: "" }),
-    resumo: (r) => [money(r.valor, true), `dia ${r.dia}${r.ate ? ` · até ${shortDate(fromISO(r.ate))}` : ""}`],
+    resumo: (r) => { const c = contagemParcelas(r); return [`${money(r.valor, true)}<small>/mês</small>`, [`dia ${r.dia}`, c ? `parcela ${c.atual} de ${c.total} pela data` : "", r.ate ? `termina ${mesAno(r.ate)}` : "sem data de fim"].filter(Boolean).join(" · ")]; },
+    barra: (r) => { const c = contagemParcelas(r); return c ? c.atual / c.total : null; },
   },
 ];
+
+// Parcelas pela data (primeira e última): estimativa de calendário, não confirma pagamentos
+const MESES_C = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const mesAno = (iso) => { const d = fromISO(iso); return `${MESES_C[d.getMonth()]}/${d.getFullYear()}`; };
+export function contagemParcelas(r, hoje = new Date()) {
+  if (!r.desde || !r.ate) return null;
+  const a = fromISO(r.desde), b = fromISO(r.ate);
+  const total = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1;
+  if (!(total > 0)) return null;
+  let atual = (hoje.getFullYear() - a.getFullYear()) * 12 + hoje.getMonth() - a.getMonth() + (hoje.getDate() >= a.getDate() ? 1 : 0);
+  atual = Math.max(0, Math.min(total, atual));
+  return { atual, total };
+}
 
 // Qualquer data escolhida vira o dia de pagamento cuja lista inclui a data
 function sextaDe(iso) {
@@ -175,7 +189,7 @@ function linha(sec, r, i, state) {
   }).join("");
   const p = periodo(r);
   return `<details class="row-edit">
-    ${resumoRow(r.nome, sec.resumo(r))}
+    ${resumoRow(r.nome, sec.resumo(r), sec.barra ? sec.barra(r) : null)}
     ${p ? `<p class="hint">Vale ${p}.</p>` : ""}
     <form class="row-form" data-form="${sec.chave}" data-i="${i}" novalidate>
       <div class="fields stack">${campos}</div>
@@ -193,7 +207,7 @@ function linha(sec, r, i, state) {
 const TELAS = {
   ciclo: "Meus ganhos", bancos: "Bancos", contas: "Contas a pagar", cartoes: "Cartões", dividas: "Dívidas", financiamentos: "Parcelamentos",
   objetivo: "Meus objetivos", conexoes: "Conexões", menu: "Personalizar menu", cambio: "Moedas e câmbio",
-  perfil: "Meu perfil", seguranca: "Segurança", dados: "Meus dados",
+  perfil: "Meu perfil", seguranca: "Segurança", dados: "Meus dados", senha: "Trocar senha", email: "Trocar e-mail",
 };
 const SETA_V = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>`;
 
@@ -287,7 +301,14 @@ export function renderAjustes(root, ctx) {
     cartoes: () => `<section class="card bk-lista-card" aria-label="Meus cartões">${ctx.seed.cartoes.length ? listaCartoesHtml(ctx) : `<p class="hint">Nenhum cartão ainda.</p>`}</section>
       <button class="btn primary block" type="button" data-cadastro="cartao">${ICO.mais} Adicionar cartão</button>`,
     dividas: () => SECOES.filter((x) => x.bloco === "dividas").map(lista).join(""),
-    financiamentos: () => SECOES.filter((x) => x.bloco === "financiamentos").map(lista).join(""),
+    financiamentos: () => {
+      const ps = parte(state, "parcelas");
+      const ativas = ps.filter((r) => { const c = contagemParcelas(r); return !c || c.atual < c.total; });
+      return `${ps.length ? `<section class="card bk-resumo"><p class="bk-tot-lbl">Parcelas por mês</p><b class="bk-tot num">${money(ativas.reduce((a, r) => a + Number(r.valor || 0), 0), true)}</b>
+        <p class="bk-sub">${ativas.length} ${ativas.length === 1 ? "parcelamento ativo" : "parcelamentos ativos"}${ps.length > ativas.length ? ` · ${ps.length - ativas.length} terminado${ps.length - ativas.length > 1 ? "s" : ""}` : ""}</p>
+        <p class="bk-nota">A contagem de parcelas é pela data (primeira e última); os pagamentos confirmados ficam em Hoje.</p></section>` : ""}
+        <div class="card parc-lista">${SECOES.filter((x) => x.bloco === "financiamentos").map(lista).join("")}</div>`;
+    },
     bancos: () => bancosAjustesHtml(ctx),
     menu: () => meuMenuHtml(ctx),
     cambio: () => cambioHtml(ctx),
@@ -296,7 +317,15 @@ export function renderAjustes(root, ctx) {
     perfil: () => `<div class="perfil-linha estatico"><span class="avatar" aria-hidden="true">${esc(((ctx.usuario || "?")[0]).toUpperCase())}</span><span><b>@${esc(ctx.usuario || "")}</b><small>Meu @ na Savia</small></span></div>
       <ul class="menu-lista">${menuLinha({ href: "#ajustes/seguranca", icon: ICO.cadeado, nome: "Segurança", info: "senha e e-mail" })}${menuLinha({ href: "#ajustes/dados", icon: ICO.dados, nome: "Meus dados", info: "" })}${ativo(state, "dividir") ? menuLinha({ href: "#ajustes/conexoes", icon: ICO.pessoa, nome: "Conexões", info: "" }) : ""}</ul>
       <button class="sair-link" type="button" id="sair">Sair</button>`,
-    seguranca: () => `<details class="card sec-dobra" ${ctx.pedirCodigo ? "open" : ""}><summary class="card-head"><h2>Trocar senha</h2></summary>
+    // Segurança: um menu; cada formulário sensível tem a sua tela (nunca dois abertos juntos)
+    seguranca: () => `<ul class="menu-lista">
+        ${menuLinha({ href: "#ajustes/senha", icon: ICO.cadeado, nome: "Trocar senha" })}
+        ${menuLinha({ href: "#ajustes/email", icon: ICO.pessoa, nome: "Trocar e-mail" })}
+        ${ativo(state, "dividir") ? menuLinha({ href: "#ajustes/conexoes", icon: ICO.pessoa, nome: "Privacidade e conexões", info: "quem me encontra pelo @" }) : ""}
+        ${menuLinha({ href: "#ajustes/dados", icon: ICO.dados, nome: "Exportar ou importar meus dados" })}
+      </ul>
+      <button class="sair-link" type="button" id="sair">Encerrar sessão</button>`,
+    senha: () => `<section class="card">
       <form id="form-perfil" novalidate autocomplete="on">
         <input type="text" name="conta" value="${esc(ctx.usuario || "")}" autocomplete="username" hidden>
         <div class="fields stack">
@@ -308,21 +337,22 @@ export function renderAjustes(root, ctx) {
         <p class="hint">Pelo menos ${SENHA_MIN} caracteres. Esqueci a atual? Saio e uso "Esqueci minha senha".</p>
         <p class="preview" id="pf-msg" aria-live="polite"></p>
         <button class="btn primary block" type="submit">Salvar senha</button>
-      </form></details>
-      <details class="card sec-dobra"><summary class="card-head"><h2>Trocar e-mail</h2></summary>
+      </form></section>`,
+    email: () => `<section class="card">
       <form id="form-email" novalidate autocomplete="off">
         <div class="fields stack">
           ${field({ id: "pf-email", name: "email", label: "Novo e-mail", type: "email", attrs: 'autocapitalize="none" inputmode="email" autocomplete="email"' })}
         </div>
+        <p class="hint">Mando um link de confirmação para o novo e-mail. Só troca depois de confirmar.</p>
         <p class="preview" id="pe-msg" aria-live="polite"></p>
-        <button class="btn block" type="submit">Mandar confirmação</button>
-      </form></details>`,
+        <button class="btn primary block" type="submit">Mandar confirmação</button>
+      </form></section>`,
   }[tela];
-  const voltar = tela === "seguranca" || tela === "dados" ? (ctx.vindoDoPerfil ? "perfil" : "") : "";
+  const voltar = tela === "senha" || tela === "email" ? "seguranca" : tela === "seguranca" || tela === "dados" ? (ctx.vindoDoPerfil ? "perfil" : "") : "";
   root.innerHTML = `
     <div class="tela-aj">
       <header class="tela-topo">
-        <a class="voltar-link" href="#ajustes${voltar ? `/${voltar}` : ""}" id="aj-voltar">${SETA_V}${voltar ? "Meu perfil" : "Ajustes"}</a>
+        <a class="voltar-link" href="#ajustes${voltar ? `/${voltar}` : ""}" id="aj-voltar">${SETA_V}${voltar ? TELAS[voltar] : "Ajustes"}</a>
         <h1>${TELAS[tela]}</h1>
       </header>
       ${conteudo()}

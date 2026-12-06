@@ -397,7 +397,7 @@ export function renderHoje(root, ctx) {
         </details>
         <div class="sheet-acoes">
           ${c.falta + c.noPlano > 0.005 ? `<button class="btn primary block" type="button" data-dt="reservar">Reservar dinheiro</button>
-          <button class="btn block" type="button" data-dt="pagar-comp">Registrar pagamento</button>` : ""}
+          <button class="btn block" type="button" data-dt="pagar-comp">Paguei</button>` : ""}
           ${c.falta > 0.005 && c.integral && c.prazoNaSemana ? `<button class="btn block" type="button" data-dt="revisar">Revisar plano</button>` : ""}
           <button class="btn block" type="button" data-dt="fechar">Fechar</button>
         </div>
@@ -500,7 +500,7 @@ export function renderHoje(root, ctx) {
         ${field({ id: "cp-data", label: "Data", type: "date", value: hojeISO })}
         ${contasPg.length > 1 ? select({ id: "cp-banco", label: tipo === "reserva" ? "Está em" : "Saiu de", options: contasPg, value: bancoDoItem(state, c.ids[0]) }) : ""}
       </div>
-      <div class="folha-acoes"><button class="btn" type="button" id="cp-cancelar">Cancelar</button><button class="btn primary" type="submit">${tipo === "reserva" ? "Reservar" : "Registrar pagamento"}</button></div>
+      <div class="folha-acoes"><button class="btn" type="button" id="cp-cancelar">Cancelar</button><button class="btn primary" type="submit">${tipo === "reserva" ? "Reservar" : "Paguei"}</button></div>
     </form></div>`;
   }
 

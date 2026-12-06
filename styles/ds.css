@@ -395,3 +395,67 @@ div.dv-c-info { cursor: default; }
 .ob-prog .ct-uso i { background: var(--green); }
 .ob-prog b { font-size: var(--t-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .filtros { flex-wrap: wrap; } .filtro { max-width: 100%; white-space: normal; text-align: left; }
+
+/* =========================================================
+   PX-002 Fase 5 — Personalizar menu
+   ========================================================= */
+.mm-card { padding: var(--s3) var(--s4); }
+.mm-intro { margin: 0 0 var(--s2); font-size: var(--t-sm); color: var(--ink-2); }
+.mm-intro b { color: var(--ink); font-weight: 600; }
+.mm-lista, .mm-ordem { list-style: none; margin: 0; padding: 0; }
+.mm-linha { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.mm-lista > .mm-linha:first-child { border-top: 0; }
+.mm-linha .tgl { border: 0; padding: 0; min-height: 48px; }
+.mm-linha.off { opacity: .6; }
+.mm-h { margin: 0 0 4px; font-size: var(--t-md); }
+.mm-o { display: grid; grid-template-columns: 28px 32px minmax(0, 1fr); align-items: center; gap: var(--s2); min-height: 52px; border-top: 1px solid var(--line); background: var(--surface); }
+.mm-ordem > .mm-o:first-child { border-top: 0; }
+.mm-o .pl-alca { width: 28px; height: 44px; touch-action: pan-y; }
+.mm-o-nome { font-size: var(--t-sm); font-weight: 500; }
+/* Parcelamentos */
+.parc-lista { padding: var(--s1) var(--s4) var(--s3); }
+.parc-lista .sub { border: 0; margin: 0; padding: 0; }
+.row-barra { display: block; margin-top: 6px; max-width: 220px; }
+.row-barra i { background: var(--green); }
+.row-edit .value small { font-size: var(--t-xs); color: var(--ink-2); font-weight: 400; }
+/* Moedas e câmbio */
+.cx2-card { padding: var(--s3) var(--s4); }
+.cx2-principal { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s2); }
+.cx2-principal b { flex: 1; }
+.cx2-cod { min-width: 48px; height: 36px; padding: 0 8px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); font-size: var(--t-xs); font-weight: 700; color: var(--ink-2); letter-spacing: .03em; }
+.cx2-cod.forte { background: var(--green-soft); color: var(--green-ink); }
+.cx2-lista { list-style: none; margin: 0; padding: 0; }
+.cx2 + .cx2 { border-top: 1px solid var(--line); }
+.cx2-linha { width: 100%; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s2) 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cx2-linha:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; border-radius: 10px; }
+.cx2-taxa { font-size: var(--t-xs); font-weight: 600; text-align: right; }
+.cx2-det { padding: 0 0 var(--s3); display: grid; gap: var(--s2); }
+
+/* Formulários de A receber: uma coluna (sobrepõe a grade antiga de .rec-form) */
+.rcb .rec-form, #rec-novo { grid-template-columns: 1fr; }
+
+/* =========================================================
+   Desktop (≥ 1024 px): colunas onde ajudam; o resto segue numa coluna central
+   ========================================================= */
+@media (min-width: 1024px) {
+  .app[data-pagina="home"], .app[data-pagina="hoje"], .app[data-pagina^="hoje/"], .app[data-pagina="ajustes"], .app[data-pagina^="dividas"] {
+    max-width: 1040px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; grid-auto-flow: row dense; column-gap: var(--s5);
+  }
+  .app[data-pagina] > * { grid-column: 1 / -1; }
+  /* Home: dinheiro, ação e planejamento à esquerda; jornada à direita */
+  .app[data-pagina="home"] > .home-resumo, .app[data-pagina="home"] > .passo-card, .app[data-pagina="home"] > .plan-card { grid-column: 1; }
+  /* a última linha (1fr) absorve a altura da jornada: sem buracos entre os cartões da esquerda */
+  .app[data-pagina="home"] { grid-template-rows: auto auto auto auto 1fr; }
+  .app[data-pagina="home"] > .jornada-card { grid-column: 2; grid-row: 2 / span 4; }
+  /* Hoje: disponível e prioridade à esquerda; a lista e o resto à direita */
+  .app[data-pagina^="hoje"] > .entra-card, .app[data-pagina^="hoje"] > .prio-card { grid-column: 1; }
+  .app[data-pagina^="hoje"] > .sec-dobra, .app[data-pagina^="hoje"] > #fechar-aviso, .app[data-pagina^="hoje"] > #fechar-semana { grid-column: 1; }
+  .app[data-pagina^="hoje"] { grid-template-rows: auto repeat(7, auto) 1fr; }
+  .app[data-pagina^="hoje"] > .plano-card { grid-column: 2; grid-row: 2 / span 8; }
+  /* Ajustes: grupos do menu lado a lado */
+  .app[data-pagina="ajustes"] > .grupo-menu { grid-column: auto; }
+  /* Dívidas: plano em duas colunas (passo e prioridade | números e explicação) */
+  .app[data-pagina="dividas"] > .dv-passo, .app[data-pagina="dividas"] > .dv-prio { grid-column: 1; }
+  .app[data-pagina="dividas"] > .dv-numeros, .app[data-pagina="dividas"] > .dv-entender { grid-column: 2; }
+  .nav ul { max-width: 1040px; }
+}

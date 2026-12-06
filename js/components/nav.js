@@ -17,14 +17,15 @@ export const PRINCIPAIS = [
 
 const CONTAS = { id: "contas", label: "Contas", desc: "Bancos, gastos e contas a pagar", icon: svg('<path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>') };
 export const MENU = [
-  { id: "planejar", label: "Planejar uma compra", desc: "Quanto custa e como muda a semana", icon: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>') },
-  { id: "extra", label: "Dinheiro extra", desc: "Quanto entrou a mais na semana", icon: svg('<path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/>') },
+  { id: "planejar", label: "Planejar uma compra", desc: "Ver se cabe no meu plano", icon: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/>') },
   { id: "dividas", label: "Dívidas", desc: "Quanto falta e por onde começar", icon: svg('<path d="M4 18V9M10 18V5M16 18v-6M22 18H2"/>') },
-  { id: "dividir", label: "Dividir", desc: "Quem paga e quem recebe", icon: svg('<circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M14 15c3 0 6 1.5 6 4"/>') },
+  { id: "dividir", label: "Dividir", desc: "Acertos, contas divididas e a receber", icon: svg('<circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M14 15c3 0 6 1.5 6 4"/>') },
   { id: "ajustes", label: "Ajustes", desc: "Pagamento, objetivos e conta", icon: svg('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>') },
 ];
 
-export const PAGINAS = [...PRINCIPAIS, CONTAS, ...MENU].map((p) => p.id);
+// "extra" segue como rota (sem lugar no menu), para links antigos não quebrarem
+export const PAGINAS = [...PRINCIPAIS, CONTAS, ...MENU].map((p) => p.id).concat("extra");
+export const iconeModulo = (pagina) => (MENU.find((m) => m.id === pagina) || {}).icon || "";
 const porId = (id) => MENU.find((m) => m.id === id);
 
 // Menu da pessoa: base + módulos ligados (na ordem dela) + Ajustes

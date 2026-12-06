@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-05 — Product Experience 002, Fase 5 (branch `px-002-fase5`, só preview)
+- **Dinheiro extra** saiu do Mais, da personalização e do primeiro uso; entradas extras seguem em Hoje → Outra entrada; nada apagado (rota e lógica de renda variável preservadas).
+- **Personalizar menu:** interruptores com ícone e descrição; ordem por arraste (ou ↑/↓ no teclado).
+- **Parcelamentos:** total por mês, parcela N de M pela data, quando termina, barra.
+- **Moedas e câmbio:** lista com código, cotação, origem (Mercado · Pagamento · Manual) e data; cotação antiga sinalizada.
+- **Segurança:** menu; senha e e-mail em telas próprias; privacidade, dados e encerrar sessão.
+- **Textos:** Paguei no lugar de Registrar pagamento; Nova conta; Cadastrar meus ganhos.
+- **Desktop:** colunas em Home, Hoje, Ajustes e Dívidas.
+- Nova suíte `tests/ui/fase5.test.py`.
+
 ## 2026-12-05 — Product Experience 002, Fase 4 (branch `px-002-fase4`, só preview)
 - **Home:** "Olá"; Meu dinheiro (bancos, entradas recebidas com o previsto nomeado, já paguei) com ocultar valores; próxima ação "Organizar pagamentos"; Minha jornada com Minha meta, Próximo passo, marcos concluídos e outras metas em botões; Meu planejamento recolhido (nada excluído; "Prioridades" e "Próximas contas").
 - **Planejar uma compra:** tipos opcionais, nome, valor e moeda, atalhos de data; resposta em quatro estados (Cabe · Melhor esperar · Vamos proteger suas contas · Preciso de informações), cada um com uma ação; detalhes recolhidos; protegido ≠ coberto.
