@@ -5,6 +5,7 @@
 // função do banco que completa o perfil (wallet_completar_perfil).
 // Depois segue para o Começar (objetivos) com a carteira vazia.
 // =========================================================
+import { ir } from "../core/rotas.js";
 import { field, esc } from "../components/ui.js";
 import { telaAcesso, avisar } from "../components/acesso.js";
 import { limparUsuario, usuarioValido } from "../core/auth.js";
@@ -22,7 +23,7 @@ export function renderConta(root, ctx) {
   const dicas = [c.perfil ? "@: 3 a 30 letras, números, ponto ou _. É como as pessoas me acham para dividir contas." : "", c.senha ? `Senha com pelo menos ${SENHA_MIN} caracteres.` : ""].filter(Boolean);
   root.innerHTML = telaAcesso({
     titulo: "Configurar minha conta",
-    sub: c.email ? esc(c.email) : "Savia Wallet",
+    sub: c.email ? esc(c.email) : "",
     corpo: `
       ${c.emUso ? `<p class="banner warn">O @ do meu cadastro já é de outra pessoa. Escolho outro.</p>` : ""}
       <form class="card" id="conta" novalidate autocomplete="on">
@@ -66,7 +67,7 @@ export function renderConta(root, ctx) {
     ctx.ultimoUsuario = usuario;
     const s = await backend.sessao();
     ctx.conta = null;
-    location.hash = "home";
+    ir("home");
     await abrirCarteira(ctx, { ...s, usuario });
   });
   root.querySelector("#ct-sair").onclick = async () => { await sairDaConta(ctx); ctx.rerender(); };

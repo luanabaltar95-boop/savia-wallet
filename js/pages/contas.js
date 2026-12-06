@@ -36,7 +36,7 @@ export function renderContas(root, ctx) {
   const sub = ctx.sub || "bancos";
   const bancoId = sub.startsWith("banco:") ? sub.slice(6) : null;
   const area = bancoId ? "bancos" : AREAS.some((a) => a.id === sub) ? sub : "bancos";
-  const abas = `<nav class="areas" aria-label="Áreas de Minhas contas">${AREAS.map((a) => `<a href="#contas/${a.id}" class="area ${a.id === area ? "on" : ""}" ${a.id === area ? 'aria-current="page"' : ""}>${a.icon}<span>${a.label}</span></a>`).join("")}</nav>`;
+  const abas = `<nav class="areas" aria-label="Áreas de Minhas contas">${AREAS.map((a) => `<a href="/contas/${a.id}" class="area ${a.id === area ? "on" : ""}" ${a.id === area ? 'aria-current="page"' : ""}>${a.icon}<span>${a.label}</span></a>`).join("")}</nav>`;
   const corpo = bancoId ? detalheBanco(ctx, bancoId) : area === "gastos" ? areaGastos(ctx) : area === "pagar" ? areaPagar(ctx) : areaBancos(ctx);
   root.innerHTML = `
     <header class="page-head"><h1>Minhas contas</h1></header>
@@ -122,7 +122,7 @@ function folhaBanco(ctx) {
     </form>
     <ul class="menu-lista bk-acoes">
       ${varios ? menuLinha({ attrs: `data-bk-transf="${esc(b.id)}"`, icon: ICO.transferir, nome: "Transferir dinheiro" }) : ""}
-      ${menuLinha({ href: `#contas/banco:${b.id}`, attrs: "data-bk-ir", icon: ICO.gasto, nome: "Ver movimentações e dados", info: movs.length || "" })}
+      ${menuLinha({ href: `/contas/banco:${encodeURIComponent(b.id)}`, attrs: "data-bk-ir", icon: ICO.gasto, nome: "Ver movimentações e dados", info: movs.length || "" })}
       ${menuLinha({ attrs: "data-bk-imp", icon: ICO.importar, nome: "Importar extrato" })}
       ${menuLinha({ attrs: `data-bk-editar="${esc(b.id)}"`, icon: ICO.banco, nome: "Editar banco" })}
     </ul>
@@ -153,7 +153,7 @@ function folhaTransf(ctx) {
 function detalheBanco(ctx, id) {
   const { state } = ctx;
   const b = (state.bancos || []).find((x) => x.id === id);
-  if (!b) return `<p class="hint">Esse banco não está mais na carteira. <a href="#contas/bancos">Ver meus bancos</a></p>`;
+  if (!b) return `<p class="hint">Esse banco não está mais na carteira. <a href="/contas/bancos">Ver meus bancos</a></p>`;
   const ver = ctx.verConta || {};
   const saldo = saldoBanco(state, b);
   const bs = base(state, b);
@@ -168,7 +168,7 @@ function detalheBanco(ctx, id) {
       <button class="btn icon" type="button" data-copy="${esc(v)}" aria-label="Copiar ${label}">${ICO.copiar}</button></div>`;
   };
   return `
-    <a class="voltar" href="#contas/bancos">‹ Bancos</a>
+    <a class="voltar" href="/contas/bancos">‹ Bancos</a>
     <section class="card banco-det">
       <div class="card-head"><h2>${esc(b.banco)}</h2><span class="chip">${esc(TIPOS.find((t) => t.id === b.tipo)?.label || b.tipo)}</span></div>
       <div class="big num ${saldo < 0 ? "neg" : ""}">${saldo == null ? "—" : money(saldo, true)}</div>

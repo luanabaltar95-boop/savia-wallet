@@ -3,6 +3,7 @@
 // (com e-mail, para recuperar a senha) e "esqueci minha senha".
 // Fica logado (em cada aparelho) até tocar em "Sair".
 // =========================================================
+import { ir, caminhoDoModo } from "../core/rotas.js";
 import { field } from "../components/ui.js";
 import { MARCA } from "../config/marca.js";
 import { limparUsuario, usuarioValido } from "../core/auth.js";
@@ -41,7 +42,6 @@ export function renderLogin(root, ctx) {
     <section class="login">
       ${LOGO}
       <h1>${TITULO[modo]}</h1>
-      <p class="hint">${MARCA}</p>
       ${ehDemo() ? `<p class="banner calm demo-aviso">Ambiente de teste com dados fictícios. Entre como <b>@ana</b>, <b>@bruno</b>, <b>@carla</b>, <b>@dani</b>, <b>@eva</b> ou <b>@novo</b> · senha <b>${SENHA_DEMO}</b> · <button class="link" type="button" id="demo-restaurar">restaurar dados de teste</button></p>` : ""}
       ${ctx.avisoSaida ? `<p class="banner warn" id="aviso-saida">${esc(ctx.avisoSaida)}</p>` : ""}
       <form class="card" id="login" novalidate autocomplete="on">
@@ -54,7 +54,8 @@ export function renderLogin(root, ctx) {
       <button class="btn block" type="button" data-modo="${modo === "entrar" ? "criar" : "entrar"}">${modo === "entrar" ? "Criar usuário" : "Entrar"}</button>
     </section>`;
 
-  root.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => { ctx.loginModo = b.dataset.modo; ctx.rerender(); }));
+  // Cada tela de acesso tem o seu endereço (/login, /signup, /forgot-password)
+  root.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => { ctx.loginModo = b.dataset.modo; ir(caminhoDoModo(b.dataset.modo).slice(1)); }));
 
   const form = root.querySelector("#login");
   const rest = root.querySelector("#demo-restaurar");
@@ -88,7 +89,7 @@ export function renderLogin(root, ctx) {
       ctx.ultimoUsuario = s.usuario;
       try { localStorage.setItem("savia-wallet-ultimo", s.usuario); } catch { /* nada */ }
       ctx.loginModo = null;
-      location.hash = "home";
+      if (!location.pathname.match(/^\/(home|hoje|contas|dividir|dividas|planejar|objetivos|ajustes|perfil|extra)/)) ir("home", { substituir: true });
       await abrirCarteira(ctx, s);
     } catch (err) {
       btn.disabled = false;

@@ -80,8 +80,8 @@ TELAS = [("home", ""), ("home/caminho", ""), ("hoje", ""), ("hoje", "[data-abrir
 async def main():
     if not AXE_JS: print("Falta o axe-core: npm install axe-core@4"); sys.exit(2)
     axe = open(AXE_JS if AXE_JS.startswith("/") else os.path.join(RAIZ, AXE_JS)).read()
-    subprocess.call(["pkill", "-f", "http.server 8766"])
-    srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call(["pkill", "-f", "servidor.py 8766"])
+    srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "tests", "servidor.py"), "8766", RAIZ], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     await asyncio.sleep(1)
     try:
         async with async_playwright() as p:

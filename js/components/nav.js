@@ -49,10 +49,10 @@ export function renderNav(nav, page, aberto, state) {
   if (page.startsWith("extra-")) page = "extra";
   const menu = menuDe(state);
   const noMais = menu.some((m) => m.id === page);
-  const tab = (t) => `<li><a href="#${t.id}" ${t.id === page ? 'aria-current="page"' : ""}>${t.icon}<span>${t.label}</span></a></li>`;
+  const tab = (t) => `<li><a href="/${t.id}" ${t.id === page ? 'aria-current="page"' : ""}>${t.icon}<span>${t.label}</span></a></li>`;
   const folha = aberto === "mais"
     ? `<div class="menu-sheet" id="menu-mais" role="menu" aria-label="Páginas">
-        ${menu.map((m) => `<a role="menuitem" href="#${m.id}" class="menu-item ${m.id === page ? "on" : ""}">
+        ${menu.map((m) => `<a role="menuitem" href="/${m.id}" class="menu-item ${m.id === page ? "on" : ""}">
           <span class="menu-icon">${m.icon}</span><span><b>${m.label}</b><small>${m.desc}</small></span></a>`).join("")}
       </div>` : "";
   nav.innerHTML = `

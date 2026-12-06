@@ -95,7 +95,7 @@ export function renderLyft(root, ctx, fonte = { id: "lyft", nome: "Lyft" }) {
   ].sort((a, b) => b.data.localeCompare(a.data)).map((r) => r.html).join("");
 
   root.innerHTML = `
-    <a class="back" href="#extra">‹ Dinheiro extra</a>
+    <a class="back" href="/extra">‹ Dinheiro extra</a>
     ${weekNav(ctx.payday, esc(fonte.nome), `turnos ${shortDate(pagamentoAnterior(ctx.payday))} – ${shortDate(addDays(ctx.payday, -1))}`)}
 
     ${ctx.lyftUndo ? `<div class="banner calm">Registro apagado. <button class="link" id="undo">Desfazer</button></div>` : ""}

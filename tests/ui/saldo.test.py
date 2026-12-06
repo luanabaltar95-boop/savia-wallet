@@ -38,8 +38,8 @@ async def plano(pg):
         banco: t('.hj-banco .num'), atencao: t('.prio-card') }; }""")
 
 async def main():
-    subprocess.call(["pkill", "-f", "http.server 8766"])
-    srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=h.RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call(["pkill", "-f", "servidor.py 8766"])
+    srv = subprocess.Popen([sys.executable, os.path.join(h.RAIZ, "tests", "servidor.py"), "8766", h.RAIZ], cwd=h.RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     await asyncio.sleep(1)
     try:
         async with async_playwright() as p:

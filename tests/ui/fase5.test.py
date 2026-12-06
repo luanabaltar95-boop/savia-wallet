@@ -72,8 +72,8 @@ async def dados(pg):
     return await pg.evaluate("(() => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); return M.dados[M.sessao]; })()")
 
 async def main():
-    subprocess.call(["pkill", "-f", "http.server 8766"])
-    srv = subprocess.Popen([sys.executable, "-m", "http.server", "8766"], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call(["pkill", "-f", "servidor.py 8766"])
+    srv = subprocess.Popen([sys.executable, os.path.join(RAIZ, "tests", "servidor.py"), "8766", RAIZ], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     await asyncio.sleep(1)
     try:
         async with async_playwright() as p:
@@ -87,7 +87,7 @@ async def main():
             await pg.keyboard.press("Escape")
             await ir(pg, "ajustes/menu")
             check("Dinheiro extra" not in await pg.locator("main").inner_text(), "não aparece em Personalizar menu nem na ordem")
-            mods = await pg.evaluate("async () => (await import('./js/core/modulos.js')).MODULOS.map(m => m.id)")
+            mods = await pg.evaluate("async () => (await import('/js/core/modulos.js')).MODULOS.map(m => m.id)")
             check("extra" not in mods, "nem nas perguntas do primeiro uso (mesma lista de módulos)")
             await ir(pg, "hoje")
             check(await pg.locator("#av-abrir").count() == 1, "entradas extras continuam em Hoje → Outra entrada")
@@ -137,7 +137,7 @@ async def main():
             check(await pg.locator("#cb-base").count() == 1, "Mudar abre a troca da moeda principal")
             await ir(pg, "ajustes/seguranca")
             check(await pg.locator("main input[type=password]").count() == 0 and "Trocar senha" in await pg.locator("main").inner_text(), "Segurança é um menu (nenhum formulário sensível aberto)")
-            await pg.click("a[href='#ajustes/senha']"); await pg.wait_for_timeout(300)
+            await pg.click("a[href='/ajustes/senha']"); await pg.wait_for_timeout(300)
             check(await pg.locator("#form-perfil").count() == 1 and await pg.locator("#form-email").count() == 0 and "Segurança" in await pg.locator("#aj-voltar").inner_text(), "senha em tela própria, voltando para Segurança")
             await ir(pg, "ajustes/email")
             check(await pg.locator("#form-email").count() == 1 and await pg.locator("#form-perfil").count() == 0, "e-mail em tela própria")

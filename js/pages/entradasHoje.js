@@ -66,7 +66,7 @@ export function entradasSheet(ctx, iso) {
         <button type="button" data-ent-edit="${esc(e.id)}">Editar valor desta semana</button>
         ${e.mudou && !(e.tipo === "variavel" && e.confirmado) ? `<button type="button" data-ent-padrao="${esc(e.id)}">Voltar ao padrão</button>` : ""}
         ${e.tipo === "variavel" && e.confirmado ? `<button type="button" data-ent-desfaz="${esc(e.id)}">Desfazer confirmação</button>` : ""}
-        <a href="#ajustes" data-abrir-sec="ciclo">Configurar meu pagamento</a>
+        <a href="/ajustes" data-abrir-sec="ciclo">Configurar meu pagamento</a>
         <button type="button" class="neutro" data-sheet-fechar>Cancelar</button></div>`);
   }
   if (ctx.avMenu) {
