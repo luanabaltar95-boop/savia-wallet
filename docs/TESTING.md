@@ -5,6 +5,7 @@
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
 node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
 node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
+node tests/ciclo.test.mjs   # ciclo, no plano / atenção / próximos / anteriores (10)
 ```
 
 ## 2. App no navegador (modo demonstração)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06 — Hoje: planejamento positivo por ciclo (branch `hoje-ciclo`, só preview)
+- **Origem dos USD 4.309,74:** o "Falta cobrir" somava tudo que o plano não alcançava: contas do ciclo sem dinheiro, **todo o acumulado de semanas anteriores** (o motor carrega cada conta não coberta para a semana seguinte, em cascata), restos de pagamentos parciais, contas adiadas e a parte do Airbnb. "Próxima semana" (3.544,89) + Airbnb (764,85) = 4.309,74. O indicador saiu.
+- **Topo:** "Dinheiro previsto" do ciclo, barra Já pago · Planejado · Livre, mensagem honesta ("Seu dinheiro previsto já tem destino" / "X ainda sem destino" / "o comprometido passa X do previsto"), entradas recolhidas e o saldo real dos bancos discreto. Os seis cards saíram.
+- **Classificação** (`core/ciclo.js`): No plano · Precisa de atenção · Próximos ciclos · Pendências anteriores. Nada é marcado como pago, negociado ou adiado sozinho; datas originais e o estado de atrasada ficam como estão.
+- **Airbnb e afins:** aparecem em "Precisa de atenção" com No plano | Falta garantir (somam o total). Reserva parcial não vira pagamento. Se a minha ordem deixou a conta para depois, aparece o aviso (decisão: só avisar, não reordenar).
+- **Ciclo:** pagamento de sexta 11 → "Ciclo de 11 a 17 dez"; a conta que vence numa sexta passa a ser paga com o dinheiro daquela sexta. Vale a partir do ciclo aberto na primeira abertura com esta versão (`state.cicloContas.desde`); semanas anteriores e pagamentos registrados não mudam.
+- **Testes:** `ciclo.test.mjs` (10: regra do ciclo sem dia repetido/pulado, conta do dia 18, histórico, Airbnb, atrasadas fora do indicador, adiada, mais/menos renda, ordem manual, distribuição); suítes `hoje`, `pagamentos`, `redesign` e `saldo` atualizadas.
+
 ## 2026-12-06 — Atualizar saldo não é mais despesa; Hoje mostra o plano separado (branch `ajuste-saldo-simples`, só preview)
 - **Bug:** atualizar o saldo de um banco guardava a diferença (calculado − real) como "Taxas e ajustes" na semana aberta, e a Hoje descontava esse valor do disponível. Diferenças de semanas e datas antigas viravam despesa da semana atual (diagnóstico: `DIAGNOSTICO_TAXAS_AJUSTES.md`).
 - **Atualizar saldo** só grava o saldo e a data; a conferência fica em `state.conferencias`, como histórico. Nenhum gasto, taxa ou ajuste é criado. Aviso: "Saldo atualizado".

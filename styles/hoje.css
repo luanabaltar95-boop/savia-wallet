@@ -196,13 +196,21 @@
 .sec-dobra .pend { font-size: var(--t-md); font-weight: 600; color: var(--ink); }
 .entra-card > :last-child { margin-bottom: calc(-1 * var(--s2)); }
 
-/* Meu plano da semana: seis números com o nome de cada um */
+/* Dinheiro previsto do ciclo */
 .hj-sub { margin: 2px 0 var(--s3); font-size: var(--t-xs); color: var(--ink-2); }
-.hj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin: 0 0 var(--s2); }
-.hj-c { display: grid; gap: 1px; align-content: start; min-width: 0; padding: var(--s2); border-radius: var(--r-md); background: color-mix(in srgb, var(--surface) 72%, transparent); }
-.hj-c dt { font-size: var(--t-xs); color: var(--ink-2); }
-.hj-c dd { margin: 0; display: grid; gap: 1px; }
-.hj-c dd b { font-size: var(--t-sm); font-weight: 650; overflow-wrap: anywhere; }
-.hj-c small { font-size: 11.5px; color: var(--ink-2); line-height: 1.25; }
-.hj-c.falta dd b { color: var(--terra-ink); }
-@media (max-width: 380px) { .hj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.entra-card .bp { margin-top: var(--s2); }
+.hj-msg { margin: var(--s2) 0 0; font-size: var(--t-sm); color: var(--ink); }
+.hj-banco { display: flex; justify-content: space-between; gap: var(--s2); margin: var(--s2) 0 var(--s1); padding-top: var(--s2); border-top: 1px solid var(--line); font-size: var(--t-xs); color: var(--ink-2); }
+.hj-banco a { color: inherit; }
+/* Precisa de atenção */
+.at-itens { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
+.at-item { display: grid; gap: 4px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.at-item:first-child { border-top: 0; padding-top: 0; }
+.at-cab { display: grid; gap: 1px; }
+.at-nums { display: flex; gap: var(--s4); margin: 0; }
+.at-nums div { display: grid; }
+.at-nums dt { font-size: var(--t-xs); color: var(--ink-2); }
+.at-nums dd { margin: 0; font-weight: 650; }
+.at-nums .falta dd { color: var(--terra-ink); }
+.at-mais summary { cursor: pointer; font-size: var(--t-sm); color: var(--green-ink, var(--green)); margin-top: var(--s2); }
+.calc-card { padding-top: var(--s2); padding-bottom: var(--s2); }
