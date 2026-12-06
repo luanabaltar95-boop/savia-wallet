@@ -358,3 +358,11 @@ Nenhuma nova. HTML + ES modules, sem build.
 - UI: `redesign` e `pagamentos` sem falhas; `hoje` só com as 5 falhas de data que a `main` também tem.
 - Larguras 320, 375, 390, 430, 768, 1280 e texto ampliado (130%): sem rolagem horizontal nem elementos cortados em Home, Hoje, Ajustes e suas telas, Contas a pagar e Nova conta; sem erros no console.
 - Contraste dos tokens de texto conferido (≥ 4,5:1 no fundo e nos cards).
+
+## Brand Identity 001.1 — marca Savia e URLs limpas
+Complementa a PX-002, sem mudar a estrutura das telas.
+- **Marca:** logo institucional (com o slogan) no login, cadastro, convite e links de e-mail; logo horizontal (sem slogan) no topo da Home, primeiro uso, carregamento e página indisponível. Telas operacionais (Hoje, Contas, Dívidas…) continuam só com o título da página, para não gastar espaço.
+- **Cores:** fundo creme, verde-floresta na ação e na navegação ativa, texto verde escuro. Cores de alerta e de atraso não mudaram.
+- **Tipografia:** Nunito só na marca e nos títulos acolhedores; números e listas como antes.
+- **Endereços:** cada tela tem o seu (`/hoje`, `/contas/bancos`, `/ajustes/ganhos`). Dá para atualizar, voltar, compartilhar e abrir direto; a aba mostra "Pagamentos | Savia". Ver `ROUTING.md`.
+- **Corrigido de passagem:** o aviso "Ambiente de teste" do login (só no modo demonstração) quebrava em colunas no celular.

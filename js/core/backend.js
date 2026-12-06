@@ -22,7 +22,10 @@ const comCodigo = (error, padrao = "erro") => { const e = new Error(padrao); e.c
 const PKCE = ["pkce_code_verifier_not_found", "flow_state_not_found", "bad_code_verifier", "flow_state_expired"];
 const motivoLink = (error) => (error && (PKCE.includes(error.code) || error.name === "AuthPKCECodeVerifierMissingError") ? "outro_navegador"
   : error && (error.code === "otp_expired" || error.status === 403 || /expired|invalid/i.test(error.message || "")) ? "expirado" : "invalido");
-const voltarPara = () => location.origin + location.pathname;
+// Links de e-mail voltam para a raiz do site (como antes das URLs limpas), que é o endereço
+// permitido no Supabase (Redirect URLs) e na função entrar. Trocar para /auth/callback só depois
+// de incluir esse caminho nas URLs permitidas (docs/DOMAIN_MIGRATION.md).
+const voltarPara = () => location.origin + "/";
 
 // Login seguro: a Edge Function "entrar" resolve @ → e-mail no servidor e
 // devolve a sessão do Supabase Auth. O e-mail do @ nunca chega ao navegador.

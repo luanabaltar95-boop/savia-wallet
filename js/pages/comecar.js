@@ -6,8 +6,9 @@
 //            e nada que já está na carteira é perguntado de novo.
 // O resto (contas, cartões…) é cadastrado aos poucos em Ajustes.
 // =========================================================
+import { ir } from "../core/rotas.js";
 import { simbolo } from "../core/format.js";
-import { MARCA } from "../config/marca.js";
+import { LOGO_HORIZONTAL } from "../config/marca.js";
 import { MODULOS } from "../core/modulos.js";
 import { MOEDAS } from "../core/cambio.js";
 import { salvarParte } from "../core/config.js";
@@ -28,8 +29,7 @@ export const precisaComecar = (ctx) => {
 };
 
 const cabecalho = (titulo, sub) => `<header class="page-head home-head">
-  <div class="brand"><img class="brand-logo" src="icons/icon-192.png" alt="" width="44" height="44">
-    <div><p class="eyebrow">${MARCA}</p><h1>${titulo}</h1></div></div></header>${sub ? `<p class="onb-sub">${sub}</p>` : ""}`;
+  <div class="brand"><div>${LOGO_HORIZONTAL(30)}<h1>${titulo}</h1></div></div></header>${sub ? `<p class="onb-sub">${sub}</p>` : ""}`;
 
 export function renderComecar(root, ctx) {
   const d = ctx.comecar || (ctx.comecar = { passo: 1, tipos: [], principal: null, freq: "semanal", dia: "5", diaMes: 1, moeda: "USD", banco: "", salario: "", objetivos: {} });
@@ -165,7 +165,7 @@ function montar(ctx, d, { pedirPagamento, pedirBanco }) {
   })));
   ctx.comecar = null;
   ctx.persist();
-  location.hash = "#home";
+  ir("home");
   ctx.rerender();
 }
 

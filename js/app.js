@@ -1,5 +1,5 @@
 // =========================================================
-// APP — navegação por abas (hash) e ligação entre páginas e estado.
+// APP — navegação (URLs limpas: core/rotas.js) e ligação entre páginas e estado.
 // =========================================================
 // 1º: tira da URL os parâmetros dos links de e-mail (antes de tudo)
 import { retornoPendente, lerRetorno } from "./core/retornoLink.js";
@@ -31,6 +31,10 @@ import { renderLink } from "./pages/linkEmail.js";
 import { renderConta } from "./pages/conta.js";
 import { linkDe } from "./core/link.js";
 import { abrirCadastro, desenharCadastro } from "./pages/cadastros.js";
+import { rotaAtual, migrarHash, ir, tituloDe, rotaDe, rotaDoHash } from "./core/rotas.js";
+
+// Link antigo com # (#hoje, #ajustes/ciclo): vira /hoje, /ajustes/ganhos (os tokens de e-mail já saíram da URL)
+migrarHash();
 
 // Usuário logado (Supabase) e a carteira dele — preenchidos em iniciar()
 let ultimo = "";
@@ -54,16 +58,24 @@ if (AMBIENTE.nome !== "production" && AMBIENTE.nome !== "indisponivel") {
 }
 const nav = document.getElementById("nav");
 
-// Rota: "#pagina/sub" (ex.: #contas/pagar, #hoje/atrasadas). A sub fica em ctx.sub.
+// Rota: "/pagina/sub" (ex.: /contas/pagar, /hoje/atrasadas). A sub fica em ctx.sub.
+// Telas públicas (/login, /signup, /forgot-password…) ficam em ctx.publica.
 function current() {
-  const [h, sub] = location.hash.slice(1).split("/");
+  const { rota, publica } = rotaAtual();
+  ctx.publica = publica || null;
+  ctx.naoEncontrada = false;
+  const [h, sub] = rota.split("/");
   ctx.sub = sub || "";
+  if (!h) return "home";
   if (h === "compartilhado") return "dividir"; // nomes antigos
   if (h === "lyft") return "extra-lyft";
   if (h === "gastos") { ctx.sub = "gastos"; return "contas"; } // Gastos fica em Minhas contas
   if (/^extra-[a-z0-9-]+$/.test(h)) return h;
-  return PAGINAS.includes(h) ? h : "home";
+  if (PAGINAS.includes(h)) return h;
+  ctx.naoEncontrada = true;
+  return "home";
 }
+const MODOS_LOGIN = ["entrar", "criar", "esqueci"];
 
 function render(opts = {}) {
   // Folha de cadastro só existe com uma conta aberta: ao sair ou trocar de conta ela some
@@ -73,16 +85,22 @@ function render(opts = {}) {
   if (AMBIENTE.nome === "indisponivel" || ctx.indisponivel) return renderIndisponivel(main, nav);
   // Cadeado: carregando a conta → espera; sem usuário → criar; sem sessão → entrar
   // Links de e-mail e contas por configurar vêm antes de qualquer página
-  if (ctx.link) { nav.hidden = true; return renderLink(main, ctx); }
-  if (ctx.recuperar) { nav.hidden = true; return renderNovaSenha(main, ctx); }
-  if (ctx.conta) { nav.hidden = true; return renderConta(main, ctx); }
+  if (ctx.link) { nav.hidden = true; document.title = "Savia"; return renderLink(main, ctx); }
+  if (ctx.recuperar) { nav.hidden = true; document.title = tituloDe("nova-senha"); return renderNovaSenha(main, ctx); }
+  if (ctx.conta) { nav.hidden = true; document.title = "Savia"; return renderConta(main, ctx); }
+  let page = current();
   if (!ctx.usuario) {
     nav.hidden = true;
     if (ctx.sync === "loading") { main.innerHTML = `<p class="foot">Carregando…</p>`; return; }
+    // O endereço diz qual tela de acesso (/login, /signup, /forgot-password). Página protegida
+    // (/dividir…) mostra o login e fica no endereço: depois de entrar, abre a página pedida.
+    if (MODOS_LOGIN.includes(ctx.publica)) ctx.loginModo = ctx.publica;
+    document.title = tituloDe(ctx.loginModo || "entrar");
     return renderLogin(main, ctx);
   }
+  // Com sessão: telas de acesso e a raiz levam para /home
+  if (ctx.publica || location.pathname === "/") { ir("home", { substituir: true }); page = current(); }
   nav.hidden = false;
-  let page = current();
   // Página de um módulo desligado: volta para a Home
   if (!paginaLiberada(ctx.state, page.startsWith("extra-") ? "extra" : page)) page = "home";
   setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
@@ -99,6 +117,11 @@ function render(opts = {}) {
   renderNav(nav, page, ctx.menuAberto, ctx.state);
   // Página atual no <main> (o CSS usa para as colunas no desktop)
   main.dataset.pagina = `${page}${ctx.sub ? `/${ctx.sub}` : ""}`;
+  document.title = tituloDe(ctx.naoEncontrada ? "naoEncontrada" : main.dataset.pagina);
+  if (ctx.naoEncontrada) {
+    main.innerHTML = `<section class="card nao-encontrada"><h1>Página não encontrada</h1><p class="hint">Este endereço não existe no app.</p><a class="btn primary" href="/home">Ir para o início</a></section>`;
+    return;
+  }
 
   // Primeira vez: monto o app com poucas perguntas
   if (page === "home" && precisaComecar(ctx)) { nav.hidden = true; renderComecar(main, ctx); }
@@ -139,11 +162,35 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest("[data-abrir-sec]");
   if (a) ctx.openSec = a.dataset.abrirSec;
 }, true);
+// Trocou de página (link, voltar/avançar, ir()): redesenha do topo
+const navegou = () => { ctx.menuAberto = false; render(); window.scrollTo(0, 0); };
+window.addEventListener("popstate", navegou);
+window.addEventListener("savia:rota", navegou);
 window.addEventListener("hashchange", () => {
   // Link de e-mail colado nesta mesma aba (só o # mudou): recarrega para ser
   // capturado e limpo antes do roteamento, como numa abertura normal
   if (lerRetorno(location.href)) return location.reload();
-  ctx.menuAberto = false; render(); window.scrollTo(0, 0);
+  // #rota antiga digitada ou colada: vira o caminho novo
+  if (migrarHash()) navegou();
+});
+// Links internos (<a href="/hoje">): navegam sem recarregar. Nova aba, download e
+// teclas de modificação seguem o comportamento normal do navegador.
+document.addEventListener("click", (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest("a[href]");
+  if (!a || a.target || a.hasAttribute("download")) return;
+  const href = a.getAttribute("href");
+  let rota = null;
+  if (href.startsWith("#")) rota = rotaDoHash(href);
+  else if (href.startsWith("/") && !href.startsWith("//")) {
+    const u = new URL(href, location.origin);
+    if (/\.[a-z0-9]+$/i.test(u.pathname) || u.pathname.startsWith("/api/")) return; // arquivo ou API
+    const r = rotaDe(u.pathname);
+    rota = r.publica ? u.pathname : r.rota;
+  }
+  if (rota === null) return;
+  e.preventDefault();
+  ir(rota);
 });
 
 // "Mais" (páginas): abre/fecha sem redesenhar a página

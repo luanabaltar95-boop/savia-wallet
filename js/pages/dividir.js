@@ -60,7 +60,7 @@ export function renderDividir(root, ctx) {
       <div class="dv-t"><small>Você deve</small><b class="num ${devo.length ? "deve" : ""}">${money(soma(devo), true)}</b></div>
       <div class="dv-t"><small>Te devem</small><b class="num ${meDevem.length ? "recebe" : ""}">${money(soma(meDevem), true)}</b></div>
     </section>`;
-  const abas = `<nav class="segmentado" aria-label="Partes de Dividir">${ABAS.map((x) => `<a href="#dividir/${x.id === "acertos" ? "" : x.id}" class="${x.id === aba ? "on" : ""}" ${x.id === aba ? 'aria-current="page"' : ""}>${x.label}</a>`).join("")}</nav>`;
+  const abas = `<nav class="segmentado" aria-label="Partes de Dividir">${ABAS.map((x) => `<a href="/dividir/${x.id === "acertos" ? "" : x.id}" class="${x.id === aba ? "on" : ""}" ${x.id === aba ? 'aria-current="page"' : ""}>${x.label}</a>`).join("")}</nav>`;
 
   // ---- Acertos: uma linha por pessoa, ação certa para a direção ----
   const pessoaLinha = ({ card, saldo }) => {

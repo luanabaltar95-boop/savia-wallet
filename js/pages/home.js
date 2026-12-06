@@ -7,8 +7,9 @@
 // Depois, os outros objetivos numa lista curta.
 // Tudo vem do Goal Engine e do plano: a Home não calcula nada.
 // =========================================================
+import { ir } from "../core/rotas.js";
 import { syncNote } from "../core/sync.js";
-import { MARCA } from "../config/marca.js";
+import { LOGO_HORIZONTAL } from "../config/marca.js";
 import { money } from "../core/format.js";
 import { esc } from "../components/ui.js";
 import { ICO } from "../components/icones.js";
@@ -36,14 +37,13 @@ function semObjetivos(root, ctx) {
   const op = (t) => `<button type="button" class="opcao-ob" data-novo-ob="${t.id}"><span class="ob-ic" aria-hidden="true">${t.icone}</span><span><b>${esc(t.label)}</b><small>${esc(t.desc)}</small></span>${ICO.seta}</button>`;
   root.innerHTML = `
     <header class="page-head home-head">
-      <div class="brand"><img class="brand-logo" src="icons/icon-192.png" alt="" width="40" height="40">
-        <div><p class="eyebrow">${MARCA}</p><h1>O que eu quero primeiro?</h1></div></div>
-      <a class="btn icon" href="#ajustes" aria-label="Ajustes">${GEAR}</a>
+      <div class="brand"><div>${LOGO_HORIZONTAL(30)}<h1>O que eu quero primeiro?</h1></div></div>
+      <a class="btn icon" href="/ajustes" aria-label="Ajustes">${GEAR}</a>
     </header>
     <section class="card">
       <p class="hint">Escolho um objetivo. A carteira monta o caminho com os meus dados; depois posso ter outros.</p>
       <div class="opcoes-ob">${PRIMEIROS.map((id) => op(TIPOS.find((t) => t.id === id))).join("")}</div>
-      <a class="link-centro" href="#ajustes" data-novo-ob="">Ver todos os objetivos</a>
+      <a class="link-centro" href="/ajustes" data-novo-ob="">Ver todos os objetivos</a>
     </section>
     <section class="card jornada-card">${scene(0)}</section>
     ${syncNote(ctx)}`;
@@ -55,7 +55,7 @@ function bindNovoObjetivo(root, ctx) {
     e.preventDefault();
     ctx.openSec = "objetivo";
     if (b.dataset.novoOb) { ctx.obEdit = `novo:${b.dataset.novoOb}`; ctx.obNovo = false; } else ctx.obNovo = true;
-    location.hash = "ajustes/objetivo";
+    ir("ajustes/objetivo");
   }));
 }
 
@@ -96,7 +96,7 @@ function proximoPasso(ctx, a) {
 
 function passoHtml(p) {
   const btn = p.cadastro ? `<button class="btn primary block" type="button" data-cadastro="${p.cadastro}" id="passo-acao">${esc(p.botao)}</button>`
-    : p.sec ? `<a class="btn primary block" href="#ajustes" data-abrir-sec="${p.sec}" id="passo-acao">${esc(p.botao)}</a>`
+    : p.sec ? `<a class="btn primary block" href="/ajustes" data-abrir-sec="${p.sec}" id="passo-acao">${esc(p.botao)}</a>`
     : `<a class="btn primary block" href="${p.href}" id="passo-acao">${esc(p.botao)}</a>`;
   return `<section class="card passo-card ${p.pend ? "pendente" : ""}" aria-labelledby="passo-tit">
     <p class="eyebrow" id="passo-tit">${p.pend ? `<span class="pend">${esc(p.eyebrow)}</span>` : "Minha próxima ação"}</p>
@@ -186,8 +186,8 @@ export function renderHome(root, ctx) {
 
   root.innerHTML = `
     <header class="page-head home-head2">
-      <div><h1>Olá${nome ? `, ${esc(nome)}` : ""}</h1><p class="home-sub">Um passo de cada vez.</p></div>
-      <a class="btn icon" href="#ajustes" aria-label="Ajustes">${GEAR}</a>
+      <div>${LOGO_HORIZONTAL(28)}<h1>Olá${nome ? `, ${esc(nome)}` : ""}</h1><p class="home-sub">Um passo de cada vez.</p></div>
+      <a class="btn icon" href="/ajustes" aria-label="Ajustes">${GEAR}</a>
     </header>
 
     ${meuDinheiro(ctx, oc, oculto)}
@@ -206,17 +206,17 @@ export function renderHome(root, ctx) {
         <p><b class="num">${um.continuo ? `${feitas.length} de ${etapas.length}` : `${pct}%`}</b> <span>${um.continuo ? "em dia" : "do objetivo"}</span></p>
         <div class="track" role="progressbar" aria-label="Progresso de ${esc(um.titulo)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${pct}% do objetivo"><div class="fill" style="width:${pct}%"></div></div>
       </div>` : (um.faltando || []).length ? `<div class="jornada-prog falta">
-        <p class="hint">Para calcular o avanço, falta informar: ${um.faltando.map((f) => f.onde && f.onde.sec ? `<a href="#ajustes" data-abrir-sec="${esc(f.onde.sec)}">${esc(f.label)}</a>` : `<a href="${esc((f.onde && f.onde.href) || "#ajustes")}">${esc(f.label)}</a>`).join(", ")}.</p>
+        <p class="hint">Para calcular o avanço, falta informar: ${um.faltando.map((f) => f.onde && f.onde.sec ? `<a href="/ajustes" data-abrir-sec="${esc(f.onde.sec)}">${esc(f.label)}</a>` : `<a href="${esc((f.onde && f.onde.href) || "#ajustes")}">${esc(f.label)}</a>`).join(", ")}.</p>
       </div>` : ""}
       <div class="jornada-pe">
         ${prox ? `<p class="jp-prox"><span class="hint">Próximo passo</span><b>${esc(prox.titulo)}</b>${prox.quando ? `<span class="previsto">previsão ${quandoTexto(prox.quando)}</span>` : ""}</p>`
           : `<p><b>${etapas.length ? (um.continuo ? "Tudo em dia ✓" : "Objetivo alcançado 🎉") : "Sem etapas ainda"}</b></p>`}
         ${feitas.length ? `<p class="jp-feitos"><span class="ok-mark" aria-hidden="true">✓</span> ${plural(feitas.length, "marco concluído", "marcos concluídos")} · último: ${esc(feitas[feitas.length - 1].titulo)}</p>` : ""}
-        ${etapas.length ? `<a class="link-jornada" href="#home/caminho">Ver caminho completo ${ICO.seta}</a>` : ""}
+        ${etapas.length ? `<a class="link-jornada" href="/home/caminho">Ver caminho completo ${ICO.seta}</a>` : ""}
       </div>
       <div class="metas-outras">
         ${outros.length ? `<div class="metas-chips" role="group" aria-label="Ver outra meta">${outros.slice(0, 4).map((a) => `<button type="button" class="meta-chip" data-vista="${esc(a.id)}"><span aria-hidden="true">${a === av[0] ? ICO.estrela : a.icone}</span><span>${esc(a.titulo)}</span>${a.continuo ? "" : `<b class="num">${Math.round(a.progresso * 100)}%</b>`}</button>`).join("")}</div>` : ""}
-        <div class="metas-acoes"><a class="link" href="#ajustes" data-abrir-sec="objetivo">Organizar metas</a>${pausados ? `<span class="hint">${plural(pausados, "pausada", "pausadas")}</span>` : ""}<button class="link" type="button" data-novo-ob="">${ICO.mais} Nova meta</button></div>
+        <div class="metas-acoes"><a class="link" href="/ajustes" data-abrir-sec="objetivo">Organizar metas</a>${pausados ? `<span class="hint">${plural(pausados, "pausada", "pausadas")}</span>` : ""}<button class="link" type="button" data-novo-ob="">${ICO.mais} Nova meta</button></div>
       </div>
     </section>
 
@@ -239,7 +239,7 @@ function caminhoCompleto(root, ctx, av, um) {
   const c = todos ? caminho(av) : { etapas: um.etapas, atual: um.atual, progresso: um.progresso };
   const feitas = c.etapas.filter((e) => e.ok).length;
   root.innerHTML = `
-    <a class="voltar" href="#home">‹ Home</a>
+    <a class="voltar" href="/home">‹ Home</a>
     <header class="page-head"><p class="eyebrow">${todos ? "Todos os objetivos" : esc(um.titulo)}</p><h1>Caminho completo</h1></header>
     ${av.length > 1 ? `<div class="filtros" role="group" aria-label="Qual caminho"><button type="button" class="filtro ${!todos ? "on" : ""}" aria-pressed="${!todos}" data-cam="um">${esc(um.titulo)}</button><button type="button" class="filtro ${todos ? "on" : ""}" aria-pressed="${todos}" data-cam="todos">Todos os objetivos</button></div>` : ""}
     <section class="card jornada-card">${scene(c.progresso)}

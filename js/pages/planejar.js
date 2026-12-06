@@ -61,7 +61,7 @@ function resultadoHtml(ctx) {
   const nome = `<b>${esc(d.nome)}</b>`;
   if (r.estado === "faltaDado") return casca("info", ICO.alerta, "Ainda preciso de algumas informações",
     `Para dizer se ${nome} cabe, preciso saber quanto e quando você recebe.`,
-    `<a class="btn primary" href="#ajustes/ciclo">Cadastrar meus ganhos</a>`);
+    `<a class="btn primary" href="/ajustes/ganhos">Cadastrar meus ganhos</a>`);
   if (r.estado === "cabe") {
     const o = r.melhor, k = r.ops.indexOf(o);
     const vals = Object.values(o.parcelas);
@@ -73,7 +73,7 @@ function resultadoHtml(ctx) {
     const a = r.afetadas[0];
     return casca("proteger", SIMBOLOS.prioridade.svg, "Vamos proteger suas contas",
       `Até ${ate}, ${a.prioridade ? "a prioridade" : "a conta"} <b>${esc(a.nome)}</b> ainda não está coberta (falta ${money(a.falta, true)} na semana de ${shortDate(fromISO(a.semana))})${r.afetadas.length > 1 ? ` e mais ${r.afetadas.length - 1}` : ""}${a.jaAntes ? ", mesmo sem esta compra" : ""}. Antes de ${nome}, ela vem primeiro.`,
-      `<a class="btn primary" href="#hoje">Ver minhas contas</a><button class="btn" type="button" data-pl-outra>Escolher outra data</button>`);
+      `<a class="btn primary" href="/hoje">Ver minhas contas</a><button class="btn" type="button" data-pl-outra>Escolher outra data</button>`);
   }
   // esperar
   return casca("esperar", ICO.pagar, "Melhor esperar um pouco",

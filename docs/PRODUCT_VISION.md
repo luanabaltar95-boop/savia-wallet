@@ -1,4 +1,4 @@
-# Visão do produto — Savia Wallet
+# Visão do produto — Savia (antes "Savia Wallet")
 
 Um hub pessoal de finanças (e, depois, de documentos) que entende a situação de cada pessoa e diz o que fazer agora.
 

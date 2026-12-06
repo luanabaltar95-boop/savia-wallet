@@ -136,7 +136,7 @@ async def rodada_padrao(b, ana_id):
     pg = await pagina(b)
     await abrir_link(pg, lk)
     t = await texto(pg)
-    check("Convite para a Savia Wallet" in t and "bia@teste.local" in t, "convite abre a tela de aceitar (não o login) e mostra de quem é a conta")
+    check("Convite para a Savia" in t and "bia@teste.local" in t, "convite abre a tela de aceitar (não o login) e mostra de quem é a conta")
     await pg.screenshot(path="/tmp/shots/l1-convite.png")
     segredos = segredos_do_link(lk) + [await pg.evaluate("''")]
     await url_limpa(pg, "convite", segredos)
@@ -350,7 +350,7 @@ async def rodada_savia(b, ana_id):
     web.open(urllib.request.Request(lk.split("#")[0])).read()
     pg = await pagina(b); await abrir_link(pg, lk)
     await url_limpa(pg, "convite (Savia)", segredos_do_link(lk))
-    check("Convite para a Savia Wallet" in await texto(pg), "convite (modelo Savia) abre a tela de aceitar")
+    check("Convite para a Savia" in await texto(pg), "convite (modelo Savia) abre a tela de aceitar")
     await pg.reload(); await pg.wait_for_timeout(1500)
     check(await pg.locator("#lg-user").count() == 1, "recarregar a página não reaproveita o token (ele só fica na memória)")
     await abrir_link(pg, lk)

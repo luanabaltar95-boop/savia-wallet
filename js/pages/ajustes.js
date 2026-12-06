@@ -6,6 +6,7 @@
 // o topo de Ajustes tem atalhos para elas.
 // Nada muda até tocar em Salvar; aí a carteira inteira se recalcula.
 // =========================================================
+import { ir, caminhoDe } from "../core/rotas.js";
 import { syncNote, sairDaConta } from "../core/sync.js";
 import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/cambio.js";
 import { cambioHtml, bindCambio } from "./cambio.js";
@@ -215,12 +216,12 @@ function menuAjustes(ctx) {
   const { state } = ctx;
   const ciclo = parte(state, "ciclo");
   const n = (k) => parte(state, k).length;
-  const linha = (id, icon, nome, info) => menuLinha({ href: `#ajustes/${id}`, icon, nome, info });
+  const linha = (id, icon, nome, info) => menuLinha({ href: caminhoDe(`ajustes/${id}`), icon, nome, info });
   const grupo = (titulo, linhas) => (linhas.filter(Boolean).length ? `<section class="grupo-menu"><h2>${titulo}</h2><ul class="menu-lista">${linhas.filter(Boolean).join("")}</ul></section>` : "");
   const u = ctx.usuario || "";
   return `
     <header class="page-head"><h1>Ajustes</h1></header>
-    <a class="perfil-linha" href="#ajustes/perfil"><span class="avatar" aria-hidden="true">${esc((u[0] || "?").toUpperCase())}</span>
+    <a class="perfil-linha" href="/perfil"><span class="avatar" aria-hidden="true">${esc((u[0] || "?").toUpperCase())}</span>
       <span><b>@${esc(u)}</b><small>Meu perfil</small></span><span class="ml-seta" aria-hidden="true">${ICO.seta}</span></a>
     ${grupo("Meu dinheiro", [
       linha("ciclo", ICO.moedas, "Meus ganhos", resumoPagamento(ciclo)),
@@ -251,11 +252,11 @@ export function renderAjustes(root, ctx) {
   // Voltando de uma tela para o índice, o mesmo pedido não reabre a tela.
   const tela = ctx.sub && TELAS[ctx.sub] ? ctx.sub : null;
   const pedido = ctx.openSec === "perfil-seguranca" ? "seguranca" : ctx.openSec;
-  if (!tela && pedido && TELAS[pedido] && pedido !== ctx.telaAj) { location.replace(`#ajustes/${pedido}`); return; }
+  if (!tela && pedido && TELAS[pedido] && pedido !== ctx.telaAj) { ir(`ajustes/${pedido}`, { substituir: true }); return; }
   if (!tela) {
     ctx.openSec = null; ctx.telaAj = null;
     root.innerHTML = menuAjustes(ctx);
-    root.querySelector("#sair").onclick = async () => { await sairDaConta(ctx); location.hash = "home"; ctx.rerender(); };
+    root.querySelector("#sair").onclick = async () => { await sairDaConta(ctx); ir("login"); };
     return;
   }
   ctx.telaAj = tela;
@@ -315,14 +316,14 @@ export function renderAjustes(root, ctx) {
     conexoes: () => conexoesHtml(ctx),
     dados: () => dadosHtml(ctx),
     perfil: () => `<div class="perfil-linha estatico"><span class="avatar" aria-hidden="true">${esc(((ctx.usuario || "?")[0]).toUpperCase())}</span><span><b>@${esc(ctx.usuario || "")}</b><small>Meu @ na Savia</small></span></div>
-      <ul class="menu-lista">${menuLinha({ href: "#ajustes/seguranca", icon: ICO.cadeado, nome: "Segurança", info: "senha e e-mail" })}${menuLinha({ href: "#ajustes/dados", icon: ICO.dados, nome: "Meus dados", info: "" })}${ativo(state, "dividir") ? menuLinha({ href: "#ajustes/conexoes", icon: ICO.pessoa, nome: "Conexões", info: "" }) : ""}</ul>
+      <ul class="menu-lista">${menuLinha({ href: "/ajustes/seguranca", icon: ICO.cadeado, nome: "Segurança", info: "senha e e-mail" })}${menuLinha({ href: "/ajustes/dados", icon: ICO.dados, nome: "Meus dados", info: "" })}${ativo(state, "dividir") ? menuLinha({ href: "/ajustes/conexoes", icon: ICO.pessoa, nome: "Conexões", info: "" }) : ""}</ul>
       <button class="sair-link" type="button" id="sair">Sair</button>`,
     // Segurança: um menu; cada formulário sensível tem a sua tela (nunca dois abertos juntos)
     seguranca: () => `<ul class="menu-lista">
-        ${menuLinha({ href: "#ajustes/senha", icon: ICO.cadeado, nome: "Trocar senha" })}
-        ${menuLinha({ href: "#ajustes/email", icon: ICO.pessoa, nome: "Trocar e-mail" })}
-        ${ativo(state, "dividir") ? menuLinha({ href: "#ajustes/conexoes", icon: ICO.pessoa, nome: "Privacidade e conexões", info: "quem me encontra pelo @" }) : ""}
-        ${menuLinha({ href: "#ajustes/dados", icon: ICO.dados, nome: "Exportar ou importar meus dados" })}
+        ${menuLinha({ href: "/ajustes/senha", icon: ICO.cadeado, nome: "Trocar senha" })}
+        ${menuLinha({ href: "/ajustes/email", icon: ICO.pessoa, nome: "Trocar e-mail" })}
+        ${ativo(state, "dividir") ? menuLinha({ href: "/ajustes/conexoes", icon: ICO.pessoa, nome: "Privacidade e conexões", info: "quem me encontra pelo @" }) : ""}
+        ${menuLinha({ href: "/ajustes/dados", icon: ICO.dados, nome: "Exportar ou importar meus dados" })}
       </ul>
       <button class="sair-link" type="button" id="sair">Encerrar sessão</button>`,
     senha: () => `<section class="card">
@@ -352,13 +353,13 @@ export function renderAjustes(root, ctx) {
   root.innerHTML = `
     <div class="tela-aj">
       <header class="tela-topo">
-        <a class="voltar-link" href="#ajustes${voltar ? `/${voltar}` : ""}" id="aj-voltar">${SETA_V}${voltar ? TELAS[voltar] : "Ajustes"}</a>
+        <a class="voltar-link" href="/ajustes${voltar ? `/${voltar}` : ""}" id="aj-voltar">${SETA_V}${voltar ? TELAS[voltar] : "Ajustes"}</a>
         <h1>${TELAS[tela]}</h1>
       </header>
       ${conteudo()}
       ${syncNote(ctx)}
     </div>`;
-  root.querySelectorAll('a[href="#ajustes/seguranca"], a[href="#ajustes/dados"]').forEach((a) => a.addEventListener("click", () => { ctx.vindoDoPerfil = tela === "perfil"; }));
+  root.querySelectorAll('a[href="/ajustes/seguranca"], a[href="/ajustes/dados"]').forEach((a) => a.addEventListener("click", () => { ctx.vindoDoPerfil = tela === "perfil"; }));
 
   const salvar = () => { persist(); ctx.rerender(); };
 
@@ -483,7 +484,7 @@ export function renderAjustes(root, ctx) {
   bindGerenciadorContas(root, ctx);
   bindCartoes(root, ctx);
   const sair = root.querySelector("#sair");
-  if (sair) sair.onclick = async () => { await sairDaConta(ctx); location.hash = "home"; ctx.rerender(); };
+  if (sair) sair.onclick = async () => { await sairDaConta(ctx); ir("login"); };
 
   // Editando um item: só ele fica aberto; Cancelar fecha sem salvar
   root.querySelectorAll("details.row-edit").forEach((d) => d.addEventListener("toggle", () => {

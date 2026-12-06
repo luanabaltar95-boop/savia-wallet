@@ -272,7 +272,7 @@ export function renderHoje(root, ctx) {
               ${receb.valor ? linhaExtra("pessoa", `De ${receb.de.join(", ")}`, "A receber", receb.valor) : ""}
               ${ajuda ? linhaExtra("pessoa", "Ajuda", "Dividir", ajuda) : ""}
             </ul>` : `
-            ${!temEntradas(state) ? `<p class="hint"><a href="#ajustes" data-abrir-sec="ciclo">Cadastre seu salário</a> e não precisa digitar toda semana.</p>` : ""}
+            ${!temEntradas(state) ? `<p class="hint"><a href="/ajustes" data-abrir-sec="ciclo">Cadastre seu salário</a> e não precisa digitar toda semana.</p>` : ""}
             <div class="fields">
               ${field({ id: "salario", label: "Salário + extras", value: r.salario, prefix: simbolo(), placeholder: "0,00" })}
               ${lyft.turnos
@@ -288,7 +288,7 @@ export function renderHoje(root, ctx) {
               ${ajuda ? linhaExtra("pessoa", "Ajuda", "Dividir", ajuda) : ""}</ul>`}
           <div class="rc-acoes">
             <button class="txt-acao" type="button" id="av-abrir">${ICONE.mais}Outra entrada</button>
-            <a class="txt-acao" href="#ajustes" data-abrir-sec="ciclo" aria-label="Configurar meus ganhos">${ICONE.config}Meus ganhos</a>
+            <a class="txt-acao" href="/ajustes" data-abrir-sec="ciclo" aria-label="Configurar meus ganhos">${ICONE.config}Meus ganhos</a>
           </div>
         </div>
       </details>
@@ -534,8 +534,8 @@ export function renderHoje(root, ctx) {
   bindWeekNav(root, ctx);
   // Vindo da Home: abre direto na seção pedida
   const alvoSub = ctx.sub === "atrasadas" ? "tit-atrasadas" : ctx.sub === "semana" ? "tit-semana" : null;
-  if (alvoSub && !ctx.pagarItem && ctx.subFeito !== location.hash) {
-    ctx.subFeito = location.hash;
+  if (alvoSub && !ctx.pagarItem && ctx.subFeito !== location.pathname) {
+    ctx.subFeito = location.pathname;
     if (ctx.sub === "atrasadas") { const d = root.querySelector("#sec-atrasadas"); if (d) d.open = true; }
     const h = root.querySelector(`#${alvoSub}`) || root.querySelector("#tit-semana");
     if (h) requestAnimationFrame(() => { h.scrollIntoView({ block: "start" }); h.focus({ preventScroll: true }); });

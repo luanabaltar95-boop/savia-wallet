@@ -2,12 +2,13 @@
 // TELAS DE ACESSO — moldura comum de login, convite, nova senha
 // e links de e-mail (mesma identidade visual, mesmos componentes).
 // =========================================================
-import { MARCA } from "../config/marca.js";
+import { LOGO_INSTITUCIONAL } from "../config/marca.js";
 
-export const LOGO = `<img class="login-logo" src="icons/icon-192.png" alt="" width="72" height="72">`;
+// Logo institucional (com o slogan): login, cadastro, convite, nova senha e links de e-mail
+export const LOGO = LOGO_INSTITUCIONAL;
 
-export function telaAcesso({ titulo, sub = MARCA, corpo = "" }) {
-  return `<section class="login">${LOGO}<h1>${titulo}</h1><p class="hint">${sub}</p>${corpo}</section>`;
+export function telaAcesso({ titulo, sub = "", corpo = "" }) {
+  return `<section class="login">${LOGO}<h1>${titulo}</h1>${sub ? `<p class="hint">${sub}</p>` : ""}${corpo}</section>`;
 }
 
 // Mensagem dentro do formulário (#id): aviso ou ok

@@ -459,3 +459,13 @@ div.dv-c-info { cursor: default; }
   .app[data-pagina="dividas"] > .dv-numeros, .app[data-pagina="dividas"] > .dv-entender { grid-column: 2; }
   .nav ul { max-width: 1040px; }
 }
+
+/* ===== Marca Savia (Brand Identity 001.1) ===== */
+.marca-logo { display: block; height: 28px; width: auto; margin: 0 0 var(--s2); }
+.marca-inst { display: block; width: 148px; height: auto; margin: 0 auto var(--s3); }
+.indisp .marca-logo { height: 36px; margin: 0 auto var(--s4); }
+.carregando { display: grid; justify-items: center; align-content: center; gap: var(--s3); min-height: 60vh; }
+.carregando img { height: 40px; width: auto; }
+.home-head2 h1, .home-head h1, .login h1, .pub h1 { font-family: var(--f-brand); font-weight: 800; letter-spacing: -0.01em; }
+.home-head .brand > div { display: grid; }
+.banner.calm.demo-aviso { display: block; } /* texto corrido (antes flex quebrava em colunas) */

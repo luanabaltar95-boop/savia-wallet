@@ -52,7 +52,7 @@ export function renderDividas(root, ctx) {
         ${seed.outras.length ? `<div class="ec"><span class="ec-ico" aria-hidden="true">${ICO.alerta}</span><span class="ec-txt"><small>Outras dívidas</small><b class="num">${money(t.outras, true)}</b></span></div>` : ""}
       </div>
     </section>`;
-  const abas = `<nav class="segmentado" aria-label="Partes de Minhas dívidas">${ABAS.map((a) => `<a href="#dividas/${a.id === "plano" ? "" : a.id}" class="${a.id === aba ? "on" : ""}" ${a.id === aba ? 'aria-current="page"' : ""}>${a.label}</a>`).join("")}</nav>`;
+  const abas = `<nav class="segmentado" aria-label="Partes de Minhas dívidas">${ABAS.map((a) => `<a href="/dividas/${a.id === "plano" ? "" : a.id}" class="${a.id === aba ? "on" : ""}" ${a.id === aba ? 'aria-current="page"' : ""}>${a.label}</a>`).join("")}</nav>`;
   const corpo = aba === "cartoes" ? abaCartoes(ctx, sim) : aba === "outras" ? abaOutras(ctx) : abaPlano(ctx, t, sim);
 
   root.innerHTML = `
@@ -82,7 +82,7 @@ function abaPlano(ctx, t, sim) {
       <p class="eyebrow">Dívida prioritária</p>
       <div class="dv-prio-topo"><h2 id="dv-prio-tit">${esc(primeiro.nome)}</h2><b class="num">${money(primeiro.saldo, true)}</b></div>
       <p class="hint">${n(primeiro.apr) ? `${pct(primeiro.apr)} ao ano` : `<span class="pend">falta dado</span> juros`}${sim.quitacao[primeiro.id] ? ` · <span class="previsto">previsão de quitação ${monthYear(sim.quitacao[primeiro.id])}</span>` : ""}</p>
-      ${ord.igual ? "" : `<p class="dv-por-que">É o primeiro da ordem que escolhi antes${ord.maisCaro && ord.maisCaro.id !== primeiro.id ? `; quem mais cobra juros é ${esc(ord.maisCaro.nome)} (${pct(ord.maisCaro.apr)})` : ""}. <a href="#dividas" data-dv-entender>Entender</a></p>`}
+      ${ord.igual ? "" : `<p class="dv-por-que">É o primeiro da ordem que escolhi antes${ord.maisCaro && ord.maisCaro.id !== primeiro.id ? `; quem mais cobra juros é ${esc(ord.maisCaro.nome)} (${pct(ord.maisCaro.apr)})` : ""}. <a href="/dividas" data-dv-entender>Entender</a></p>`}
     </section>` : "";
 
   // Progresso real: quanto os cartões já caíram desde o início do plano (só quando há referência)
@@ -109,7 +109,7 @@ function abaPlano(ctx, t, sim) {
   return `${passo}${prio}${prog}${entender}
     <div class="atalhos-rapidos solto">
       ${seed.cartoes.length ? `<button type="button" class="atalho-r" data-cadastro="pagarCartao">${ICO.pagar}<span>Pagar cartão</span></button>` : ""}
-      <a class="atalho-r" href="#home">${ICO.objetivo}<span>Minha jornada</span></a>
+      <a class="atalho-r" href="/home">${ICO.objetivo}<span>Minha jornada</span></a>
     </div>`;
 }
 
@@ -142,13 +142,13 @@ function abaCartoes(ctx, sim) {
 function abaOutras(ctx) {
   const { seed } = ctx;
   if (!seed.outras.length) return `<section class="card vazio"><p>Nenhuma outra dívida cadastrada.</p></section>
-    <a class="btn block" href="#ajustes/dividas">${ICO.mais} Adicionar em Ajustes</a>`;
+    <a class="btn block" href="/ajustes/dividas">${ICO.mais} Adicionar em Ajustes</a>`;
   const linha = (o) => `<li><button type="button" class="fin-linha gs-linha" data-outra-menu="${esc(o.id)}" aria-haspopup="dialog">
       <span class="fin-ico" aria-hidden="true">${ICO.alerta}</span>
       <span class="fin-txt"><b>${esc(o.nome)}</b><small class="fin-sub">${[o.parcela ? `${money(o.parcela, true)}/mês` : "", o.saldo <= 0.005 ? "quitada ✓" : o.pago ? `${money(o.pago, true)} já pago` : ""].filter(Boolean).join(" · ") || "&nbsp;"}</small></span>
       <span class="fin-val num">${money(o.saldo, true)}</span></button></li>`;
   return `<section class="card gs-lista-card" aria-label="Outras dívidas"><ul class="fin-lista">${seed.outras.map(linha).join("")}</ul></section>
-    <a class="btn block" href="#ajustes/dividas">${ICO.mais} Adicionar ou editar em Ajustes</a>
+    <a class="btn block" href="/ajustes/dividas">${ICO.mais} Adicionar ou editar em Ajustes</a>
     ${folhaOutra(ctx)}`;
 }
 
@@ -168,7 +168,7 @@ function folhaOutra(ctx) {
       ${o.ate ? linha("Previsão de quitar", `<span class="previsto">${esc(o.ate)}</span>`) : ""}
     </dl>
     <p class="hint">Pagamentos de contas ligadas a esta dívida já descontam daqui (não contam duas vezes).</p>
-    <div class="folha-acoes"><button class="btn" type="button" data-ou-fechar>Fechar</button><a class="btn primary" href="#ajustes/dividas">Editar</a></div>
+    <div class="folha-acoes"><button class="btn" type="button" data-ou-fechar>Fechar</button><a class="btn primary" href="/ajustes/dividas">Editar</a></div>
   </div></div>`;
 }
 
