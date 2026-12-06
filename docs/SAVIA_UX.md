@@ -22,8 +22,8 @@ Entrega por fases, cada uma com preview em modo demonstração e aprovação da 
 |---|---|---|
 | 1 — Fundação visual | tokens, tipografia, cores, espaçamentos, componentes | ✅ publicada (PR #14) |
 | 2 — Uso diário | Ajustes em menu, gerenciador de contas, cadastro/edição rápidos, Hoje compacta | ✅ publicada (PR #14) |
-| 3 — Organização financeira | Dividir, Bancos, Cartões, Dívidas, Gastos (Parcelamentos fica para a Fase 5) | ✅ branch `px-002-fase3` (preview) |
-| 4 — Motivação | Home, Objetivos, Jornada, Planejar compras | pendente |
+| 3 — Organização financeira | Dividir, Bancos, Cartões, Dívidas, Gastos (Parcelamentos fica para a Fase 5) | ✅ publicada (PR #15) |
+| 4 — Motivação | Home, Objetivos, Jornada, Planejar compras | ✅ branch `px-002-fase4` (preview) |
 | 5 — Simplificação global | menu personalizável, retirar "Dinheiro extra" da navegação, linguagem | pendente |
 | 6 — Validação | regressão, visual, acessibilidade, persistência, isolamento | contínua |
 
@@ -147,6 +147,68 @@ A tela já mostra a divisão de forma visual (50/50) e está pronta para o contr
 - Nova suíte `tests/ui/fase3.test.py` (40 verificações): Bancos, Gastos, Dívidas (inclui 10.5 e a atualização rápida que não mexe no resto do cartão), Dividir e A receber, além de larguras de 320 a 1280 px.
 - As suítes `redesign`, `pagamentos` e o percurso `val.py` (31/31) passam. `hoje` tem só as 5 falhas de data que a `main` também tem. Testes de unidade: 110/110.
 - Com texto ampliado (130%), nada sai da tela. A faixa de categorias de Gastos rola para o lado de propósito.
+
+## O que mudou na Fase 4
+
+### Home
+- **Cabeçalho:** "Olá, <@>" e "Um passo de cada vez."
+- **Meu dinheiro:** três números compactos.
+  - Nos bancos: saldo registrado, ou "parte a conferir".
+  - Entradas: só o **recebido**; o previsto aparece com o nome de previsto.
+  - Já paguei: o que saiu de fato; agendado e reservado aparecem à parte.
+  - Nada previsto aparece como disponível.
+  - O **olho** oculta os valores; a escolha fica neste aparelho (`localStorage`) e o cálculo não muda.
+- **Próxima ação:** "N contas precisam de atenção" → **Organizar pagamentos**. As outras ações (banco, contas, ganhos, registrar pagamento) continuam como antes.
+- **Minha jornada:**
+  - **Minha meta** (★), o gatinho e o progresso;
+  - **Próximo passo** com previsão, o número de marcos concluídos e o último deles;
+  - "Ver caminho completo". As etapas não aparecem todas de uma vez.
+  - As outras metas ficam em botões pequenos (tocar mostra a meta, com "Voltar para minha meta"); há "Organizar metas" e "Nova meta".
+- **Meu planejamento:** começa recolhido, com um resumo ("Livre $X · objetivos $Y" ou "Faltam $X para as contas"). Ao abrir, aparecem as mesmas linhas de antes: nada foi excluído. Nomes novos: "Prioridades (não podem atrasar)" e "Próximas contas".
+- Saíram as frases "Objetivo principal", "Próximo marco", "Dinheiro deste período" e "Só este por enquanto".
+
+### Planejar uma compra
+- **Pergunta:** "O que você quer comprar?"
+  - Tipo opcional, com ícone: Viagem, Compras, Casa, Tecnologia, Presente, Outro.
+  - Nome, valor e moeda (outra moeda é convertida pelo câmbio da carteira; sem câmbio, a tela avisa e não chuta).
+  - Para quando: **Esta semana · Próximo mês · Escolher data · Sem pressa**.
+- **Botão:** "Ver se cabe no meu plano".
+- **Quatro respostas, cada uma com uma ação** (`core/pedidos.js` → `avaliarCompra`; nada é gravado antes de escolher):
+  - **Cabe no seu plano:** só quando a compra fica toda guardada até a data **e** nenhuma conta ou prioridade fica descoberta nessas semanas. Ação: Guardar para isso.
+  - **Melhor esperar um pouco:** não fecha até a data. Mostra a primeira data em que caberia, como **estimativa**, ou diz que não encontrou uma nos próximos ~6 meses. Ação: Planejar para essa data.
+  - **Vamos proteger suas contas:** nessas semanas há conta ou prioridade sem cobertura. Diz qual, quanto falta e em que semana, e avisa quando ela já estava descoberta mesmo sem a compra. Ação: Ver minhas contas.
+  - **Ainda preciso de algumas informações:** sem entradas cadastradas. Ação: Cadastrar meus ganhos.
+- **Sem pressa:** procura a primeira data em que cabe.
+- **Ver os detalhes:** quanto custa, as formas de guardar (como antes), as parcelas e o efeito na previsão de quitação dos cartões.
+- **Compras planejadas:** lista compacta; remover fica nos detalhes, com confirmação.
+- **Já no plano:** compromissos protegidos aparecem com o escudo e a frase "Prioridade: não pode atrasar". A tela explica que protegido não quer dizer coberto.
+
+**Correção encontrada ao testar.** O "não fecha" antigo (`impacto().naoFecha`) só avisava em casos raros. Uma compra de $60.000 em 4 semanas aparecia como possível, com a quitação atrasando 560 dias. Agora "fecha" (`fechaAte`) soma o que o plano realmente cobre da compra, e do que ela carrega de uma semana para outra, até a data. A regra de alocação não mudou: é só a leitura do plano.
+
+### Metas (Ajustes → Meus objetivos)
+- Cada meta virou um cartão com barra de progresso e "Próximo passo".
+- As etapas ficam em "ver o caminho completo".
+- Continuam iguais: principal, ordem, pausa, edição e reaproveitamento dos dados.
+
+### Métricas da Fase 4 (390 px, cenário fictício)
+
+| Tela | Antes | Depois |
+|---|---|---|
+| Home | 1,6 tela, 65 palavras, 4 valores | 1,6 tela, 92 palavras, 8 valores (o resumo de dinheiro pedido na especificação; o planejamento fica recolhido) |
+| Planejar (antes de simular) | 1 tela, formulário | 1,1 tela, com os tipos e os atalhos de data |
+| Resposta da simulação | tabela de opções para interpretar | um estado, uma frase e uma ação; tabela em "Ver os detalhes" |
+
+A Home ficou com um pouco mais de texto porque ganhou o resumo de dinheiro com a natureza de cada valor. Se pesar, o próximo ajuste seria encurtar as notas embaixo dos números.
+
+### Testes da Fase 4
+- Nova suíte `tests/ui/fase4.test.py` (31 verificações):
+  - Home: ordem dos blocos, linguagem, ocultar e mostrar valores (fica guardado), planejamento recolhido com os nomes novos, trocar de meta;
+  - Planejar: os quatro estados, guardar com o tipo, valor alto vira "esperar" sem data inventada, sem pressa, remover com confirmação;
+  - metas com progresso;
+  - larguras de 320 a 1280 px.
+- As suítes `redesign`, `pagamentos` e `fase3` passam, assim como o percurso `val.py` e os testes de unidade (110/110).
+- Texto ampliado (130%) sem cortes.
+- `tests/e2e/fundacao.test.py` (usa o banco local) foi atualizado para "Minha meta", mas não rodou neste ambiente.
 
 ## Funcionalidades preservadas
 Autenticação (login pela Edge Function `entrar`, login legado), Edge Functions, RLS, isolamento entre usuários, Supabase, dados existentes (nenhum campo novo obrigatório; `desde` em contas mensais é opcional e já existia na leitura), regras de alocação, compromissos agrupados, resto `~r`, cobrança no cartão, arrastar para reordenar, semana fechada, modo demonstração.

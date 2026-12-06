@@ -21,6 +21,7 @@ import { recursos } from "../goals/recursos.js";
 import { etapaHtml, quandoTexto, fonteTag } from "../components/objetivos.js";
 import { contasAtrasadas } from "../core/atrasos.js";
 import { buildWeek, allocate, rendaEfetiva } from "../core/plan.js";
+import { dinheiroDaSemana } from "../core/caixa.js";
 import { parte } from "../core/config.js";
 
 const GEAR = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`;
@@ -75,7 +76,7 @@ function resumo(a) {
 function proximoPasso(ctx, a) {
   const { seed, state } = ctx;
   const atr = contasAtrasadas(seed, state);
-  if (atr.itens.length) return { eyebrow: "Contas atrasadas", texto: `${plural(atr.itens.length, "conta venceu", "contas venceram")} e ainda não ${atr.itens.length === 1 ? "foi paga" : "foram pagas"} (${money(atr.total, true)}).`, botao: "Revisar contas atrasadas", href: "#hoje/atrasadas", pend: true };
+  if (atr.itens.length) return { eyebrow: "Precisa de atenção", texto: `${plural(atr.itens.length, "conta precisa", "contas precisam")} de atenção: ${atr.itens.length === 1 ? "venceu e ainda não foi paga" : "venceram e ainda não foram pagas"} (${money(atr.total, true)}).`, botao: "Organizar pagamentos", href: "#hoje/atrasadas", pend: true };
   const dividas = a && a.tipo === "dividas";
   if (dividas && !seed.cartoes.length && !seed.outras.length) return { texto: "Para montar o caminho, preciso dos seus cartões.", botao: "Adicionar meu primeiro cartão", cadastro: "cartao" };
   if (!(state.bancos || []).some((b) => b.banco)) return { texto: "Comece pelo banco onde o dinheiro cai.", botao: "Adicionar banco", cadastro: "banco" };
@@ -98,29 +99,58 @@ function passoHtml(p) {
     : p.sec ? `<a class="btn primary block" href="#ajustes" data-abrir-sec="${p.sec}" id="passo-acao">${esc(p.botao)}</a>`
     : `<a class="btn primary block" href="${p.href}" id="passo-acao">${esc(p.botao)}</a>`;
   return `<section class="card passo-card ${p.pend ? "pendente" : ""}" aria-labelledby="passo-tit">
-    <p class="eyebrow" id="passo-tit">${p.pend ? `<span class="pend">${esc(p.eyebrow)}</span>` : "Próximo passo"}</p>
+    <p class="eyebrow" id="passo-tit">${p.pend ? `<span class="pend">${esc(p.eyebrow)}</span>` : "Minha próxima ação"}</p>
     <p class="passo-txt">${esc(p.texto)}</p>
     ${btn}
   </section>`;
 }
 
-// Para onde vai o dinheiro deste período (mesmo plano da Hoje), recolhido
-function dinheiroSemana(seed, state) {
+// Meu planejamento: um resumo; ao tocar, os mesmos números de antes (nada some, só fica recolhido)
+function meuPlanejamento(ctx, oc) {
+  const { seed, state } = ctx;
   if (!((state.config || {}).entradas || []).length && !Object.keys(state.renda || {}).length) return "";
   const r = recursos(seed, state, semanaAberta(state));
-  const linha = (label, v, f, cls = "") => `<li class="${cls}"><span>${esc(label)}</span><b class="num">${money(v, true)}</b>${f ? fonteTag(f) : ""}</li>`;
-  return `<details class="card recursos-card"><summary class="card-head"><h2>Dinheiro deste período</h2></summary>
+  const linha = (label, v, f, cls = "") => `<li class="${cls}"><span>${esc(label)}</span><b class="num">${oc(money(v, true))}</b>${f ? fonteTag(f) : ""}</li>`;
+  const pedidos = r.baldes.find((b) => b.id === "pedidos");
+  const resumoTxt = r.faltaParaObrigacoes > 0 ? `Faltam ${oc(money(r.faltaParaObrigacoes, true))} para as contas`
+    : `Livre ${oc(money(r.livre, true))}${r.objetivosRecebem > 0 ? ` · objetivos ${oc(money(r.objetivosRecebem, true))}` : ""}`;
+  return `<details class="card recursos-card plan-card" ${ctx.planAberto ? "open" : ""}>
+    <summary class="card-head"><span class="plan-sum"><h2>Meu planejamento</h2><small class="${r.faltaParaObrigacoes > 0 ? "falta" : ""}">${resumoTxt}</small></span></summary>
     <ul class="recursos">
-      ${linha("Entra", r.entra, r.entraFonte, "forte")}
+      ${linha("Entradas", r.entra, r.entraFonte, "forte")}
       ${r.baldes.filter((b) => !["objetivos", "pedidos"].includes(b.id) && b.precisa > 0).map((b) => linha(`− ${b.label}`, b.precisa, "")).join("")}
       ${linha(r.faltaParaObrigacoes > 0 ? "Falta para as contas" : "= Sobra para objetivos", r.faltaParaObrigacoes || r.potencialObjetivos, "", "forte")}
       ${r.objetivos.map((o) => linha(`− ${o.nome}${o.recebe < o.pede - 0.005 ? ` (pede ${money(o.pede, true)})` : ""}`, o.recebe, "")).join("")}
-      ${r.baldes.find((b) => b.id === "pedidos").precisa > 0 ? linha("− Pedidos e ocasiões", r.baldes.find((b) => b.id === "pedidos").coberto, "") : ""}
+      ${pedidos && pedidos.precisa > 0 ? linha("− Compras planejadas", pedidos.coberto, "") : ""}
       ${linha("= Livre (vai para a dívida que mais custa)", r.livre, "projecao", "forte")}
-      ${linha("Já paguei neste período", r.jaPago, "", "sub")}
-      ${r.saldoFonte !== "pendente" ? linha("Nas minhas contas agora", r.saldo, r.saldoFonte, "sub") : ""}
-    </ul></details>`;
+    </ul>
+    <p class="hint">Previsão do período: muda conforme o que entra e o que é pago.</p></details>`;
 }
+
+// Resumo do dinheiro: só valores registrados; previsto aparece com o nome de previsto
+function meuDinheiro(ctx, oc, oculto) {
+  const { seed, state } = ctx;
+  const temEntradas = ((state.config || {}).entradas || []).length || Object.keys(state.renda || {}).length;
+  const r = recursos(seed, state, semanaAberta(state));
+  const din = temEntradas ? dinheiroDaSemana(seed, state, r.iso, rendaEfetiva(seed, state, r.iso).valor) : null;
+  const bancos = (state.bancos || []).filter((b) => b.banco);
+  const col = (rot, val, nota) => `<div class="hr-c"><small>${rot}</small><b class="num">${val}</b>${nota ? `<small class="hr-nota">${nota}</small>` : ""}</div>`;
+  return `<section class="card home-resumo" aria-labelledby="hr-tit">
+    <div class="hr-topo"><h2 id="hr-tit">Meu dinheiro</h2>
+      <button type="button" class="btn icon hr-olho" id="ocultar" aria-pressed="${oculto}" aria-label="${oculto ? "Mostrar valores" : "Ocultar valores"}">${oculto ? OLHO_FECHADO : OLHO}</button></div>
+    <div class="hr-cols">
+      ${col("Nos bancos", bancos.length && r.saldoFonte !== "pendente" ? oc(money(r.saldo, true)) : "—", !bancos.length ? "nenhum banco" : r.saldoFonte === "confirmado" ? "saldo registrado" : r.saldoFonte === "estimativa" ? "parte a conferir" : "a conferir")}
+      ${col("Entradas", din ? oc(money(din.recebido, true)) : "—", din ? (din.aReceber > 0.005 ? `recebido · ${oc(money(din.aReceber, true))} previsto` : "recebido no período") : "sem entradas")}
+      ${col("Já paguei", oc(money(din ? din.saiu : r.jaPago, true)), din && din.agendado + din.reservado > 0.005 ? `+ ${oc(money(din.agendado + din.reservado, true))} agendado ou reservado` : "neste período")}
+    </div>
+  </section>`;
+}
+
+const OLHO = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const OLHO_FECHADO = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
+// Preferência deste aparelho (privacidade ao abrir o app em público)
+const lerOculto = () => { try { return localStorage.getItem("savia-ocultar-valores") === "1"; } catch { return false; } };
+const gravarOculto = (v) => { try { localStorage.setItem("savia-ocultar-valores", v ? "1" : "0"); } catch {} };
 
 export function renderHome(root, ctx) {
   const { seed, state } = ctx;
@@ -149,56 +179,56 @@ export function renderHome(root, ctx) {
   if (feliz) ctx.gatoFeliz = null; // pula uma vez, na volta para a Home
   const outros = av.filter((a) => a !== um);
 
+  const oculto = lerOculto();
+  const oc = (txt) => (oculto ? `<span class="oculto" aria-label="valor oculto">•••••</span>` : txt);
+  const feitas = etapas.filter((e) => e.ok);
+  const nome = String(ctx.usuario || "").replace(/^@/, "");
+
   root.innerHTML = `
-    <header class="page-head home-head">
-      <div class="brand"><img class="brand-logo" src="icons/icon-192.png" alt="" width="40" height="40">
-        <div><p class="eyebrow">${MARCA}</p><h1>Meu caminho</h1></div></div>
+    <header class="page-head home-head2">
+      <div><h1>Olá${nome ? `, ${esc(nome)}` : ""}</h1><p class="home-sub">Um passo de cada vez.</p></div>
       <a class="btn icon" href="#ajustes" aria-label="Ajustes">${GEAR}</a>
     </header>
 
-    <section class="card objetivo-card" aria-labelledby="ob-tit">
-      <p class="eyebrow">${ehPrincipal ? `<span class="estrela" aria-hidden="true">${ICO.estrela}</span> Objetivo principal` : "Objetivo"}</p>
-      <h2 id="ob-tit" class="ob-titulo">${um.icone} ${esc(um.titulo)}</h2>
-      <p class="ob-resumo">${esc(resumo(um))}${um.previsao && um.atual && !um.continuo ? ` · <span class="previsto">previsão ${quandoTexto(um.previsao)}</span>` : ""}</p>
-      ${!ehPrincipal ? `<button class="link" type="button" data-vista="">Voltar ao principal</button>` : ""}
-    </section>
+    ${meuDinheiro(ctx, oc, oculto)}
 
     ${passoHtml(proximoPasso(ctx, um))}
 
     <section class="card jornada-card" aria-labelledby="jor-tit">
-      <h2 id="jor-tit" class="sr-only">Minha jornada</h2>
+      <div class="objetivo-card jor-topo">
+        <p class="eyebrow" id="jor-tit">Minha jornada</p>
+        <h2 class="ob-titulo">${ehPrincipal ? `<span class="estrela" aria-label="Minha meta">${ICO.estrela}</span>` : ""}${esc(um.titulo)}</h2>
+        <p class="ob-resumo">${ehPrincipal ? "Minha meta · " : ""}${esc(resumo(um))}</p>
+        ${!ehPrincipal ? `<button class="link" type="button" data-vista="">Voltar para minha meta</button>` : ""}
+      </div>
       ${scene(p, { feliz })}
       ${etapas.length ? `<div class="jornada-prog">
-        <p class="jp-nome">${esc(um.titulo)}</p>
-        <p><b class="num">${um.continuo ? `${etapas.filter((e) => e.ok).length} de ${etapas.length}` : `${pct}%`}</b> <span>${um.continuo ? "em dia" : "do objetivo"}</span></p>
+        <p><b class="num">${um.continuo ? `${feitas.length} de ${etapas.length}` : `${pct}%`}</b> <span>${um.continuo ? "em dia" : "do objetivo"}</span></p>
         <div class="track" role="progressbar" aria-label="Progresso de ${esc(um.titulo)}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${pct}% do objetivo"><div class="fill" style="width:${pct}%"></div></div>
       </div>` : (um.faltando || []).length ? `<div class="jornada-prog falta">
-        <p class="jp-nome">${esc(um.titulo)}</p>
         <p class="hint">Para calcular o avanço, falta informar: ${um.faltando.map((f) => f.onde && f.onde.sec ? `<a href="#ajustes" data-abrir-sec="${esc(f.onde.sec)}">${esc(f.label)}</a>` : `<a href="${esc((f.onde && f.onde.href) || "#ajustes")}">${esc(f.label)}</a>`).join(", ")}.</p>
       </div>` : ""}
       <div class="jornada-pe">
-        ${prox ? `<p><span class="hint">Próximo marco</span><b>${esc(prox.titulo)}</b>${prox.quando ? `<span class="previsto">previsão ${quandoTexto(prox.quando)}</span>` : `<span class="hint">sem previsão ainda</span>`}</p>`
+        ${prox ? `<p class="jp-prox"><span class="hint">Próximo passo</span><b>${esc(prox.titulo)}</b>${prox.quando ? `<span class="previsto">previsão ${quandoTexto(prox.quando)}</span>` : ""}</p>`
           : `<p><b>${etapas.length ? (um.continuo ? "Tudo em dia ✓" : "Objetivo alcançado 🎉") : "Sem etapas ainda"}</b></p>`}
+        ${feitas.length ? `<p class="jp-feitos"><span class="ok-mark" aria-hidden="true">✓</span> ${plural(feitas.length, "marco concluído", "marcos concluídos")} · último: ${esc(feitas[feitas.length - 1].titulo)}</p>` : ""}
         ${etapas.length ? `<a class="link-jornada" href="#home/caminho">Ver caminho completo ${ICO.seta}</a>` : ""}
+      </div>
+      <div class="metas-outras">
+        ${outros.length ? `<div class="metas-chips" role="group" aria-label="Ver outra meta">${outros.slice(0, 4).map((a) => `<button type="button" class="meta-chip" data-vista="${esc(a.id)}"><span aria-hidden="true">${a === av[0] ? ICO.estrela : a.icone}</span><span>${esc(a.titulo)}</span>${a.continuo ? "" : `<b class="num">${Math.round(a.progresso * 100)}%</b>`}</button>`).join("")}</div>` : ""}
+        <div class="metas-acoes"><a class="link" href="#ajustes" data-abrir-sec="objetivo">Organizar metas</a>${pausados ? `<span class="hint">${plural(pausados, "pausada", "pausadas")}</span>` : ""}<button class="link" type="button" data-novo-ob="">${ICO.mais} Nova meta</button></div>
       </div>
     </section>
 
-    <section class="card outros-ob" aria-labelledby="outros-tit">
-      <div class="card-head"><h2 id="outros-tit">${outros.length ? "Outros objetivos" : "Meus objetivos"}</h2><a class="link" href="#ajustes" data-abrir-sec="objetivo">Organizar</a></div>
-      ${outros.length ? `<ul class="lista-linhas">${outros.slice(0, 4).map((a) => `<li><button type="button" class="linha-item" data-vista="${esc(a.id)}">
-          <span class="li-ico" aria-hidden="true">${a === av[0] ? `<span class="estrela">${ICO.estrela}</span>` : a.icone}</span>
-          <span class="li-txt"><b>${esc(a.titulo)}${a === av[0] ? " · principal" : ""}</b><small>${esc(resumo(a))}</small></span>
-          <span class="li-val num">${a.continuo ? "" : `${Math.round(a.progresso * 100)}%`}</span><span class="li-seta">${ICO.seta}</span></button></li>`).join("")}</ul>`
-        : `<p class="hint">Só este por enquanto.</p>`}
-      ${pausados ? `<p class="hint">${plural(pausados, "objetivo pausado", "objetivos pausados")}</p>` : ""}
-      <button class="btn block" type="button" data-novo-ob="">${ICO.mais} Adicionar objetivo</button>
-    </section>
-
-    ${dinheiroSemana(seed, state)}
+    ${meuPlanejamento(ctx, oc)}
     ${syncNote(ctx)}
   `;
 
   montarCena(root, etapas);
+  const ol = root.querySelector("#ocultar");
+  if (ol) ol.onclick = () => { gravarOculto(!lerOculto()); ctx.rerender(); document.querySelector("#ocultar")?.focus(); };
+  const pl = root.querySelector(".plan-card");
+  if (pl) pl.addEventListener("toggle", () => { ctx.planAberto = pl.open; });
   root.querySelectorAll("[data-vista]").forEach((b) => (b.onclick = () => { ctx.homeVista = b.dataset.vista || null; ctx.rerender(); window.scrollTo(0, 0); }));
   root.querySelectorAll("[data-abrir-sec]").forEach((a) => (a.onclick = () => { ctx.openSec = a.dataset.abrirSec; }));
   bindNovoObjetivo(root, ctx);

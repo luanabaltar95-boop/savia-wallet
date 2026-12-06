@@ -106,7 +106,7 @@ async def main():
         await pg.click("#comecar button[type=submit]"); await pg.wait_for_timeout(2500)
         t = await texto(pg)
         topo = (await pg.locator(".objetivo-card").inner_text()) if await pg.locator(".objetivo-card").count() else ""
-        check("Objetivo principal" in topo and "Viagem" in topo, "Home: o principal (Viagem) aparece no topo com a estrela")
+        check("Minha meta" in topo and "Viagem" in topo, "Home: o principal (Viagem) aparece no topo com a estrela")
         await pg.screenshot(path=f"{SHOTS}/f3-home-principal-compra.png", full_page=True)
         await larguras(pg, "Home com objetivos")
         d = dados(U1); obs = d.get("config", {}).get("objetivos", [])
@@ -133,7 +133,7 @@ async def main():
         await ir(pg, "home")
         t = await texto(pg)
         topo = await pg.locator(".objetivo-card").inner_text()
-        check("Objetivo principal" in topo and "Reserva" in topo, "Home acompanha o novo principal")
+        check("Minha meta" in topo and "Reserva" in topo, "Home acompanha o novo principal")
         await pg.screenshot(path=f"{SHOTS}/f4-home-principal-reserva.png", full_page=True)
 
         print("\n== Progresso ligado aos dados (Organizar) ==")
