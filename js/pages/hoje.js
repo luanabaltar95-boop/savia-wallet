@@ -2,7 +2,9 @@ import { syncNote } from "../core/sync.js";
 // =========================================================
 // PÁGINA HOJE — em poucos segundos: quanto tenho agora, o que precisa
 // de atenção e o que fazer a seguir.
-//   1. Dinheiro da semana: Disponível agora (maior número) + a entrada com a
+//   1. Meu plano da semana: falta cobrir (ou sobra) + recebido, previsto, já pago, contas no plano,
+//      falta cobrir e saldo real nos bancos; diferença de conferência não entra. (antes: Disponível agora +
+//      a entrada com a
 //      data e o estado (prevista / recebida). "Ver entradas" abre a composição.
 //   2. Prioridade da semana (quando há decisão): compromisso com prazo ou
 //      cartão sem dinheiro → "Faltam USD X no plano" + Revisar plano.
@@ -25,6 +27,7 @@ import { card, field, select, linhaConta, segmented, esc, toast, barraPlano } fr
 import { ICO, icoCat } from "../components/icones.js";
 import { moedaBase } from "../core/cambio.js";
 import { contasCorrentes, contaPrincipal, bancoDoItem, dinheiroDaSemana } from "../core/caixa.js";
+import { recursos } from "../goals/recursos.js";
 import { temEntradas, usaEntradas, entradasDaSemana, totalEntradas, totalAvulsas } from "../core/entradas.js";
 import { entradasLinhas, bindEntradasHoje, avulsasHtml, entradasSheet, linhaExtra } from "./entradasHoje.js";
 import { ICONE } from "../components/icones.js";
@@ -219,26 +222,44 @@ export function renderHoje(root, ctx) {
   const ent = usaEntradas(state, iso) ? entradasLinhas(ctx, iso) : { html: "" };
   const lyftSolto = usaEntradas(state, iso) ? renda - entradasTotal(ctx, iso) - totalAvulsas(state, iso) - (Number(r.extras) || 0) - ajuda - receb.valor : 0;
   const comp = (rot, v, sinal = "", exp = "", cls = "") => `<div class="${cls}"><dt>${rot}${exp ? `<small>${exp}</small>` : ""}</dt><dd class="num">${sinal}${money(Math.abs(v), true)}</dd></div>`;
+  // O plano da semana usa o que entra (recebido + previsto) para organizar os pagamentos antes.
+  // Falta cobrir = contas desta semana que o plano não alcança (mesma regra de "Próxima semana" e da Prioridade).
+  const faltaCobrir = r2(ficaItens.reduce((a, i) => a + falta(i), 0));
+  const jaPago = r2(din.saiu + din.agendado + din.reservado);
+  const sobra = r2(din.previsto - jaPago - aPagarPlano);
+  // Saldo real dos bancos (conferido + movimentos registrados): mesmo número da Home e de Bancos
+  const rec = recursos(seed, state, semanaAberta(state));
+  const nosBancos = rec.saldo;
+  const temBanco = contasCorrentes(state).length > 0;
+  const bancosNota = !temBanco ? "nenhum banco" : rec.saldoFonte === "confirmado" ? "saldo real" : rec.saldoFonte === "estimativa" ? "parte a conferir" : "a conferir";
   const composicao = [
-    comp("Entra na semana", din.previsto, "", efetiva.previsao ? "previsão: o plano distribui este valor" : "o plano distribui este valor"),
-    din.aReceber > 0.005 ? comp("Ainda não recebido", din.aReceber, "− ", "não conta no disponível") : "",
-    comp("Já saiu", din.saiu, "− ", "pagamentos marcados, com juros"),
+    comp("Entra na semana", din.previsto, "", efetiva.previsao ? "previsão: recebido + previsto" : "recebido + previsto"),
+    comp("Já pago", din.saiu, "− ", "pagamentos marcados, com juros"),
     din.agendado > 0.005 ? comp("Agendado", din.agendado, "− ", "sai na data marcada") : "",
     din.reservado > 0.005 ? comp("Reservado", din.reservado, "− ", "separado para compromissos") : "",
-    Math.abs(din.ajuste) > 0.005 ? comp("Taxas e ajustes", din.ajuste, din.ajuste > 0 ? "− " : "+ ") : "",
-    comp("Resultado", din.disponivel, din.disponivel < 0 ? "− " : "", "é o disponível agora, lá em cima", "total"),
-    aPagarPlano > 0.005 ? comp("Ainda no plano desta semana", aPagarPlano, "", "contas a pagar com este dinheiro", "obs") : "",
+    comp("Contas no plano", aPagarPlano, "− ", "a pagar com este dinheiro"),
+    comp(sobra < -0.005 ? "Passa do que entra" : "Sobra no plano", sobra, sobra < -0.005 ? "− " : "", sobra < -0.005 ? "" : "vai para dívidas e objetivos", "total"),
+    faltaCobrir > 0.005 ? comp("Falta cobrir", faltaCobrir, "", "contas desta semana sem dinheiro no plano", "obs") : "",
+    din.aReceber > 0.005 ? comp("Ainda não recebido", din.aReceber, "", "já está no plano, mas ainda não caiu na conta", "obs") : "",
+    comp("Nos bancos agora", nosBancos, nosBancos < 0 ? "− " : "", "saldo real; não entra nesta conta", "obs"),
   ].join("");
   const nEntradas = (usaEntradas(state, iso) ? entradasDaSemana(seed, state, iso).length : 0) + (state.renda[iso] && (state.renda[iso].avulsas || []).length || 0);
   const RELOGIO = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`;
   const ENTRA = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>`;
-  const topo = `<section class="card entra-card" aria-label="Meu dinheiro desta semana">
-      <p class="entra-disp-lbl">Disponível agora</p>
-      <b class="entra-disp num ${din.disponivel < 0 ? "terra" : ""}" id="disp-agora">${din.disponivel < 0 ? "− " : ""}${money(Math.abs(din.disponivel), true)}</b>
-      <div class="entra-cols">
-        <div class="ec"><span class="ec-ico ok" aria-hidden="true">${ENTRA}</span><span class="ec-txt"><small>Recebido</small><b class="num">${money(din.recebido, true)}</b></span></div>
-        <div class="ec"><span class="ec-ico" aria-hidden="true">${RELOGIO}</span><span class="ec-txt"><small>${din.aReceber > 0.005 ? `Previsto · ${diaMes(payday)}` : "Previsto"}</small><b class="num">${din.aReceber > 0.005 ? money(din.aReceber, true) : "tudo recebido ✓"}</b></span></div>
-      </div>
+  const cel = (rot, val, nota = "", cls = "") => `<div class="hj-c ${cls}"><dt>${rot}</dt><dd><b class="num">${val}</b>${nota ? `<small>${nota}</small>` : ""}</dd></div>`;
+  const destaqueFalta = faltaCobrir > 0.005;
+  const topo = `<section class="card entra-card" aria-label="Meu plano desta semana">
+      <p class="entra-disp-lbl">${destaqueFalta ? "Falta cobrir" : "Sobra no plano"}</p>
+      <b class="entra-disp num ${destaqueFalta ? "terra" : ""}" id="plano-num">${money(destaqueFalta ? faltaCobrir : Math.max(0, sobra), true)}</b>
+      <p class="hj-sub">${destaqueFalta ? "contas desta semana que o dinheiro previsto ainda não cobre" : `depois das contas, com o que entra até ${diaMes(payday)}`}</p>
+      <dl class="hj-grid">
+        ${cel("Recebido", money(din.recebido, true), "já caiu", "ok")}
+        ${cel(`Previsto${din.aReceber > 0.005 ? ` · ${diaMes(payday)}` : ""}`, din.aReceber > 0.005 ? money(din.aReceber, true) : "tudo recebido ✓", din.aReceber > 0.005 ? "ainda não caiu" : "")}
+        ${cel("Já pago", money(jaPago, true), din.agendado + din.reservado > 0.005 ? "com agendado e reservado" : "nesta semana")}
+        ${cel("Contas no plano", money(aPagarPlano, true), "a pagar com o que entra")}
+        ${cel("Falta cobrir", money(faltaCobrir, true), faltaCobrir > 0.005 ? "sem dinheiro no plano" : "tudo coberto ✓", faltaCobrir > 0.005 ? "falta" : "")}
+        ${cel("Nos bancos", temBanco && rec.saldoFonte !== "pendente" ? `${nosBancos < 0 ? "− " : ""}${money(Math.abs(nosBancos), true)}` : "—", bancosNota)}
+      </dl>
       <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
         <summary>Entradas${nEntradas ? ` <span class="cont">${nEntradas}</span>` : ""}</summary>
         <div class="entra-corpo">

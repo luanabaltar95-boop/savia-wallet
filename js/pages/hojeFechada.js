@@ -31,7 +31,6 @@ export function renderFechada(root, ctx, { week, payday, iso, din, extraFeito, p
     extraFeito > 0.005 ? linha("A mais na dívida", extraFeito, "− ") : "",
     din.agendado > 0.005 ? linha("Agendado (sai depois)", din.agendado, "− ") : "",
     din.reservado > 0.005 ? linha("Reservado para compromissos", din.reservado, "− ") : "",
-    Math.abs(din.ajuste) > 0.005 ? linha(din.ajuste > 0 ? "Taxas e câmbio" : "Ajuste com o banco", din.ajuste, din.ajuste > 0 ? "− " : "+ ") : "",
     linha(titulo, res, res < -0.005 ? "− " : "", "total"),
   ].join("");
   const pagosLista = week.items.filter((i) => pagos[i.id]).map((i) => {

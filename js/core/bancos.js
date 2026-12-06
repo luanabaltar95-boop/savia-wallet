@@ -12,7 +12,7 @@ export const mascara = (n) => (n ? `•••• ${final4(n)}` : "—");
 
 // Saldo calculado sozinho (último conferido + o que entrou e saiu depois)
 export const saldoBanco = (state, b) => saldoAtual(state, b);
-// Atualizar saldo = conferir com o banco (a diferença vira taxas e câmbio)
+// Atualizar saldo: guarda o saldo real e a data (a diferença fica só no histórico, não vira despesa)
 export const salvarSaldo = (state, b, valor) => conferir(state, b, valor);
 
 // Cadastro do banco: só Banco é obrigatório; o resto é conferido quando preenchido.

@@ -2,10 +2,11 @@
 // CAIXA DA SEMANA — quanto tenho disponível em cada conta corrente.
 //   entra      salário (dividido entre as contas) + extras na conta principal
 //   já paguei  o que marquei como pago, saindo de cada conta (com juros)
-//   ajuste     diferença para o saldo real do banco (taxas, câmbio, tarifas)
+//   (ajustesSaldo antigos ficam guardados, mas NÃO entram mais no orçamento:
+//    diferença de conferência não é despesa — ver docs/DIAGNOSTICO_TAXAS_AJUSTES.md)
 //   state.renda[iso].porBanco  { [bancoId]: valor } parte do salário em outra conta
 //   state.pagos[iso][id].banco  de onde saiu o pagamento
-//   state.ajustesSaldo  [{ id, iso, banco, valor, data }]  valor > 0 = perdi
+//   state.ajustesSaldo  [{ id, iso, banco, valor, data }]  histórico antigo (só leitura)
 // =========================================================
 import { bancosDe, CONTA } from "./gastos.js";
 import { jurosDa, ehAgendado } from "./plan.js";
@@ -55,23 +56,12 @@ export function caixaDaSemana(state, iso, efetivaValor, extraFeito = 0) {
     linha[b].paguei += n(p.valor) + n(p.juros);
   });
   linha[pri].paguei += extraFeito;
-  (state.ajustesSaldo || []).filter((a) => a.iso === iso).forEach((a) => { const b = linha[a.banco] ? a.banco : pri; linha[b].ajuste += n(a.valor); });
   const lista = Object.values(linha).map((l) => ({ ...l, entra: r2(l.entra), paguei: r2(l.paguei), ajuste: r2(l.ajuste), disponivel: r2(l.entra - l.paguei - l.ajuste) }));
   const total = lista.reduce((a, l) => ({ entra: a.entra + l.entra, paguei: a.paguei + l.paguei, ajuste: a.ajuste + l.ajuste, disponivel: a.disponivel + l.disponivel }), { entra: 0, paguei: 0, ajuste: 0, disponivel: 0 });
   // Só mostra contas com movimento (a principal sempre)
   return { contas: lista.filter((l) => l.id === pri || l.entra || l.paguei || l.ajuste), total };
 }
 
-// Saldo real do banco: a diferença vira ajuste (taxas e câmbio) da semana
-export function ajustarSaldo(state, iso, banco, disponivelCalculado, real) {
-  const valor = r2(disponivelCalculado - real);
-  if (Math.abs(valor) < 0.005) return 0;
-  state.ajustesSaldo = [...(state.ajustesSaldo || []), { id: "aj-" + Date.now().toString(36), iso, banco, valor, data: new Date().toISOString().slice(0, 10) }];
-  return valor;
-}
-export function desfazerAjustes(state, iso, banco) {
-  state.ajustesSaldo = (state.ajustesSaldo || []).filter((a) => !(a.iso === iso && a.banco === banco));
-}
 
 // ---------------------------------------------------------
 // O DINHEIRO DA SEMANA EM CAMADAS (topo da Hoje e "Ver entradas")
@@ -83,8 +73,8 @@ export function desfazerAjustes(state, iso, banco) {
 //   agendado    pagamentos com data futura: comprometidos, ainda na conta
 //   reservado   dinheiro separado para um compromisso (ex.: reserva do Airbnb):
 //               não é pagamento, mas já não está livre
-//   ajuste      diferença para o banco (taxas, câmbio); > 0 = perdi
-//   disponivel  recebido − saiu − agendado − reservado − ajuste   ("Disponível agora")
+//   ajuste      sempre 0 (diferença de conferência não entra no orçamento; fica em state.conferencias)
+//   disponivel  recebido − saiu − agendado − reservado
 // Uma entrada futura só entra no disponível quando é recebida.
 // ---------------------------------------------------------
 export function aReceberDaSemana(seed, state, iso, agora = Date.now()) {
@@ -114,10 +104,11 @@ export function dinheiroDaSemana(seed, state, iso, efetivaValor, extraFeito = 0,
     else if (p.reserva) reservado += v;
     else saiu += v;
   });
-  const ajuste = r2((state.ajustesSaldo || []).filter((a) => a.iso === iso).reduce((a, x) => a + n(x.valor), 0));
   const recebido = r2(previsto - aReceber);
+  // Diferenças de conferência com o banco NÃO entram aqui: atualizar saldo não é despesa.
+  // Taxas reais são registradas como gasto ou pagamento e já aparecem no saldo do banco.
   return {
-    previsto, aReceber: r2(aReceber), recebido, saiu: r2(saiu), agendado: r2(agendado), reservado: r2(reservado), ajuste,
-    disponivel: r2(recebido - saiu - agendado - reservado - ajuste),
+    previsto, aReceber: r2(aReceber), recebido, saiu: r2(saiu), agendado: r2(agendado), reservado: r2(reservado), ajuste: 0,
+    disponivel: r2(recebido - saiu - agendado - reservado),
   };
 }

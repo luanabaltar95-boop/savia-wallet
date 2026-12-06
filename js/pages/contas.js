@@ -218,9 +218,9 @@ function bindContas(root, ctx, { area, bancoId }) {
     const raw = f.querySelector("input").value.replace(",", ".").trim();
     const v = Number(raw);
     if (raw === "" || !Number.isFinite(v)) { f.querySelector("#sd-erro").textContent = "Digite o saldo que o banco mostra."; f.querySelector("input").setAttribute("aria-invalid", "true"); return; }
-    const dif = salvarSaldo(state, (state.bancos || []).find((x) => x.id === f.dataset.saldo), v);
+    salvarSaldo(state, (state.bancos || []).find((x) => x.id === f.dataset.saldo), v);
     ctx.bancoMenu = null; persist(); ctx.rerender();
-    toast(Math.abs(dif) > 0.004 ? `Conferido · ${money(Math.abs(dif), true)} de ${dif > 0 ? "taxas e câmbio" : "a mais"}` : "Saldo conferido");
+    toast("Saldo atualizado");
   }));
   const abrirTransf = (de) => { ctx.bancoMenu = null; ctx.transfAberta = true; ctx.transfDe = de || null; ctx.rerender(); document.querySelector("#tf-saiu")?.focus(); };
   const ta = root.querySelector("#tf-abrir");

@@ -50,7 +50,7 @@ async def main():
                 await ir(pg, "hoje")
                 check("semana de" in (await pg.locator(".periodo-txt").inner_text()).lower() and "pagamento de" in (await pg.locator(".periodo-txt").inner_text()).lower(), "seletor diz de quais dias são as contas")
                 cd = await pg.locator(".entra-card").inner_text()
-                check("$160,00" in cd and "Disponível agora" in cd and "Previsto ·" in cd, "topo: disponível e a entrada prevista")
+                check("Disponível agora" not in cd and "Previsto ·" in cd and "Contas no plano" in cd and "Nos bancos" in cd, "topo: plano da semana com a entrada prevista")
                 pr = await pg.locator(".prio-card").inner_text() if await pg.locator(".prio-card").count() else ""
                 check("Mínimo do cartão" in pr and "Falta planejar" in pr and "No plano" in pr, "cartão sem dinheiro: prioridade com quanto falta planejar")
                 f0 = await pg.locator(".bp-legenda .prio-falta").inner_text()

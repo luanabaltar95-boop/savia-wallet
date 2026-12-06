@@ -4,7 +4,9 @@
 //           − pagamento a mais na dívida ± transferências + recebimentos
 // Tudo conta só o que aconteceu DEPOIS da última conferência.
 //   state.transferencias: [{ id, de, para, saiu, chegou, data, ts }]
-//   state.ajustesSaldo:   [{ id, iso, banco, valor, ts }]  diferença na conferência
+//   state.conferencias:   [{ id, banco, calculado, real, diferenca, ts, data }]  histórico das
+//                         atualizações de saldo (só registro: não é despesa nem entra no orçamento)
+//   state.ajustesSaldo:   registros antigos (até dez/2026), guardados e ignorados no orçamento
 // =========================================================
 import { CONTA } from "./gastos.js";
 import { parte } from "./config.js";
@@ -82,13 +84,13 @@ export function previstoNaConta(state, contaId, agora = Date.now()) {
     .flatMap((e) => e.partes.filter((x) => (x.conta || pri) === contaId && x.valor > 0.004).map((x) => ({ nome: e.nome, valor: x.valor, data: e.data, variavel: e.tipo === "variavel" })));
 }
 
-// Conferir com o banco: o saldo real vira a nova base; a diferença fica registrada
-export function conferir(state, b, real, iso) {
+// Atualizar saldo: o saldo real vira a nova base e a data fica registrada.
+// A diferença para o que a Savia calculava vai só para o histórico (state.conferencias):
+// não cria gasto, taxa nem ajuste no orçamento da semana. Taxa de verdade = gasto registrado.
+export function conferir(state, b, real) {
   const calc = saldoAtual(state, b);
   const agora = Date.now();
-  if (calc != null && Math.abs(calc - real) > 0.004) {
-    state.ajustesSaldo = [...(state.ajustesSaldo || []), { id: "aj-" + agora.toString(36), iso: iso || toISO(semanaAberta(state)), banco: b.id, valor: r2(calc - real), ts: agora, data: toISO(new Date()) }];
-  }
+  state.conferencias = [...(state.conferencias || []), { id: "cf-" + agora.toString(36), banco: b.id, calculado: calc, real: r2(real), diferenca: calc == null ? null : r2(calc - real), ts: agora, data: toISO(new Date()) }].slice(-200);
   if (b.id === CONTA && (state.saldoConta || !(state.bancos || []).some((x) => x.id === CONTA))) state.saldoConta = { banco: b.banco, valor: real, em: agora };
   if ((state.bancos || []).some((x) => x.id === b.id)) state.bancos = state.bancos.map((x) => (x.id === b.id ? { ...x, saldo: real, saldoEm: agora } : x));
   return calc == null ? 0 : r2(calc - real);

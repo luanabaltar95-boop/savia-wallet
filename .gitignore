@@ -5,3 +5,4 @@ node_modules
 
 # dados pessoais nunca vão para o GitHub
 *PRIVADO*
+__pycache__/
