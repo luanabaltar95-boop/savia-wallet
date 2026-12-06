@@ -4,6 +4,7 @@
 ```
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
 node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
+node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
 ```
 
 ## 2. App no navegador (modo demonstração)
@@ -91,6 +92,7 @@ Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da
 ```
 python3 tests/ui/redesign.test.py   # 29: ações e cadastros, Home/Hoje e atrasos, objetivos e dívidas, demais telas, 320–1280 px
 python3 tests/ui/fase3.test.py      # 40: Bancos, Gastos, Dívidas (10.5, atualização rápida do cartão), Dividir e A receber, 320–1280 px
+python3 tests/ui/saldo.test.py      # 17: atualizar saldo, Home/Hoje/Bancos iguais, entrada recalcula, ajuste antigo ignorado
 python3 tests/ui/fase4.test.py      # 31: Home (ordem, ocultar valores, planejamento), Planejar (4 estados), metas, 320–1280 px
 python3 tests/ui/fase5.test.py      # 28: Dinheiro extra fora do menu, Personalizar menu, Parcelamentos, câmbio, segurança, textos, desktop
 python3 tests/ui/acessibilidade.test.py  # 56: axe-core (WCAG 2.1 AA) em 27 telas e folhas, celular e desktop (npm install axe-core@4)

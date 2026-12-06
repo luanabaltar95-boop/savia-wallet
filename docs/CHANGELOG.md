@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 — Atualizar saldo não é mais despesa; Hoje mostra o plano separado (branch `ajuste-saldo-simples`, só preview)
+- **Bug:** atualizar o saldo de um banco guardava a diferença (calculado − real) como "Taxas e ajustes" na semana aberta, e a Hoje descontava esse valor do disponível. Diferenças de semanas e datas antigas viravam despesa da semana atual (diagnóstico: `DIAGNOSTICO_TAXAS_AJUSTES.md`).
+- **Atualizar saldo** só grava o saldo e a data; a conferência fica em `state.conferencias`, como histórico. Nenhum gasto, taxa ou ajuste é criado. Aviso: "Saldo atualizado".
+- **Registros antigos** (`ajustesSaldo`) ficam guardados, sem apagar, e deixam de entrar no orçamento (`core/caixa.js`, Hoje e Semana fechada).
+- **Taxa real** continua sendo um gasto registrado e sai do saldo do banco uma vez.
+- **Hoje:** o topo virou "Meu plano da semana": Recebido, Previsto, Já pago, Contas no plano, Falta cobrir e Nos bancos (mesmo saldo da Home e de Bancos). Destaque: Falta cobrir, ou Sobra no plano. "Como a Savia calculou" mostra o caminho e o saldo do banco como informação, fora da conta.
+- Sem migração, sem página nova, sem mudança nos dados de ninguém.
+- **Testes:** `saldoConferencia.test.mjs` (6) e `ui/saldo.test.py` (17) novos; `hoje`, `pagamentos` e `redesign` atualizados para o topo novo.
+
 ## 2026-12-05 — Cadastro de conta: "Como pago → Cartão" (e Automático) não voltava mais para Manual
 - **Bug:** ao tocar em Cartão, o formulário redesenhava antes de existir um cartão escolhido. A forma era deduzida só dos dados salvos (`cobraEm`/`debito`), voltava para Manual e a escolha do cartão nunca aparecia. Acontecia o mesmo com Automático.
 - **Correção:** a escolha feita na hora (`forma`) vale mais que os dados antigos (`pages/cadastros.js`, `formaDe`). Ao editar uma conta salva, a forma continua vindo do `cobraEm`/`debito`. O campo `forma` não é gravado.

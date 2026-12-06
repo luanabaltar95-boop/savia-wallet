@@ -70,19 +70,20 @@ async def main():
             # $215 = Mercado 110 + Transporte 35 + Cartão Azul 70: orçamento todo comprometido
             c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
             topo = await txt(pg, ".entra-card")
-            check("Disponível agora" in topo and "$215,00" in topo and "Previsto ·" in topo and "Recebido" in topo, "topo: disponível, recebido e previsto (com a data)")
+            check(all(r in topo for r in ["Recebido", "Previsto ·", "Já pago", "Contas no plano", "Falta cobrir", "Nos bancos"]) and "Disponível agora" not in topo and "Taxas e" not in topo, "topo: recebido, previsto (com a data), já pago, contas no plano, falta cobrir e bancos")
+            check(("Sobra no plano" in topo) != ("Falta cobrir\n" in topo[:40]), "um número em destaque: sobra no plano ou falta cobrir")
             main = await txt(pg, "main")
-            check(main.index("Disponível agora") < main.index("Contas desta semana") < main.index("Atrasadas") < main.index("Próxima semana") < main.index("Fechar semana"), "ordem: entrada, contas, atrasadas, próxima, fechar")
+            check(main.index("Contas no plano") < main.index("Contas desta semana") < main.index("Atrasadas") < main.index("Próxima semana") < main.index("Fechar semana"), "ordem: entrada, contas, atrasadas, próxima, fechar")
             check(await pg.locator("#sec-semana").count() == 1 and main.count("Contas desta semana") == 1, "uma única lista principal")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Atrasadas e Próxima semana começam fechadas")
             check(await pg.locator(".entra-det").first.get_attribute("open") is None and await pg.locator(".entra-det.calc").get_attribute("open") is None, "entradas e cálculo fechados")
             card_txt = await txt(pg, ".entra-card")
-            check(await pg.locator("#disp-agora").is_visible() and card_txt.count("Disponível agora") == 1, "Disponível agora visível com o cartão fechado, uma vez só")
-            y0 = (await pg.locator("#disp-agora").bounding_box())["y"]
+            check(await pg.locator("#plano-num").is_visible(), "número do plano visível com o cartão fechado")
+            y0 = (await pg.locator("#plano-num").bounding_box())["y"]
             await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
             det = await txt(pg, ".entra-det:not(.calc)"); calc = await txt(pg, ".entra-det.calc")
-            check("Outra entrada" in det and "Meus ganhos" in det and "Entra na semana" in calc and "Já saiu" in calc and "Ainda não recebido" in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
-            check((await pg.locator("#disp-agora").bounding_box())["y"] == y0 and (await txt(pg, ".entra-card")).count("Disponível agora") == 1, "Disponível agora no mesmo lugar com o cartão aberto")
+            check("Outra entrada" in det and "Meus ganhos" in det and "Entra na semana" in calc and "Já pago" in calc and "Contas no plano" in calc and "Ainda não recebido" in calc and "Nos bancos agora" in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
+            check((await pg.locator("#plano-num").bounding_box())["y"] == y0, "número do plano no mesmo lugar com o cartão aberto")
             check("Com $" not in main and not await pg.locator(".aviso-falta").count(), "sem o bloco 'Com $X eu pago' e sem aviso quando cabe")
 
             print("\n== 2. Incluir atrasada com o orçamento todo comprometido ==")
