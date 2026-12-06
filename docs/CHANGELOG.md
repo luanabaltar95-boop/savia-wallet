@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-05 — Cadastro de conta: "Como pago → Cartão" (e Automático) não voltava mais para Manual
+- **Bug:** ao tocar em Cartão, o formulário redesenhava antes de existir um cartão escolhido. A forma era deduzida só dos dados salvos (`cobraEm`/`debito`), voltava para Manual e a escolha do cartão nunca aparecia. Acontecia o mesmo com Automático.
+- **Correção:** a escolha feita na hora (`forma`) vale mais que os dados antigos (`pages/cadastros.js`, `formaDe`). Ao editar uma conta salva, a forma continua vindo do `cobraEm`/`debito`. O campo `forma` não é gravado.
+- **Teste:** `tests/ui/fase5.test.py` agora toca em Cartão e Automático e confere que a conta salva fica cobrada no cartão escolhido (31/31).
+
+## 2026-12-05 — Hoje: o seletor volta a mostrar a semana em que estou
+- Desde a UX Hoje v2 o seletor dizia "Contas de 12 a 18 dez" (os dias em que vencem as contas pagas com o pagamento de 11/12), parecendo que a semana atual era a próxima.
+- Agora mostra **"Semana de 5 a 11 dez"** e, embaixo, **"pagamento de 11 dez"**, a mesma convenção do resto do app (a semana termina no dia do pagamento; ver o commit c647ee5). Cada conta da lista continua mostrando a própria data de vencimento.
+- Só o texto do seletor mudou: a semana aberta, as contas da lista, as entradas e os cálculos são os mesmos.
+- Testes `hoje` (o cenário lê a semana pelo novo texto) e `pagamentos` atualizados.
+
 ## 2026-12-05 — Product Experience 002, Fase 6: validação (branch `px-002-fase6`, só preview)
 - **Validação completa:**
   - unidade 110/110, `entrar` 16/16;

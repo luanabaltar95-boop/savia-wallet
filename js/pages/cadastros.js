@@ -112,7 +112,9 @@ function corpoGasto(ctx, c) {
 // abrem sozinhas quando a conta já usa alguma (nada fica escondido ligado).
 const REC = [{ id: "unica", label: "Única" }, { id: "semanal", label: "Semanal" }, { id: "mensal", label: "Mensal" }, { id: "outra", label: "Outra" }];
 const recDe = (d) => (!d.repete ? "unica" : d.freq === "semanal" ? "semanal" : d.freq === "mensal" ? "mensal" : "outra");
-const formaDe = (d) => (d.cobraEm ? "cartao" : d.debito ? "auto" : "manual");
+// A escolha feita agora (d.forma) vale mais que os dados antigos: ao tocar em "Cartão"
+// ou "Automático" o cartão/banco ainda não foi escolhido, e sem isso a opção voltava para Manual
+const formaDe = (d) => d.forma || (d.cobraEm ? "cartao" : d.debito ? "auto" : "manual");
 const diaDe = (iso) => (iso ? Number(iso.slice(8, 10)) : "");
 // Próxima data com esse dia do mês (dia 31 em mês curto = último dia)
 function proximaComDia(dia, hoje = new Date()) {

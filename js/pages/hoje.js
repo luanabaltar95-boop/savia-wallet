@@ -30,7 +30,7 @@ import { entradasLinhas, bindEntradasHoje, avulsasHtml, entradasSheet, linhaExtr
 import { ICONE } from "../components/icones.js";
 import { ativo } from "../core/modulos.js";
 import { emOutraMoeda, aprender, fmtMoeda } from "../core/cambio.js";
-import { weekNav, bindWeekNav } from "../components/weekNav.js";
+import { weekNav, bindWeekNav, inicioSemana } from "../components/weekNav.js";
 import { ativarArrastar } from "../components/arrastar.js";
 import { compromissosDaSemana, proporPlano, registrarCompromisso } from "../core/compromissos.js";
 import { renderFechada } from "./hojeFechada.js";
@@ -75,9 +75,12 @@ export function renderHoje(root, ctx) {
   const proxima = masc ? `o próximo ${PER}` : `a próxima ${PER}`;
   const dias = weekDays(payday);
   const fimContas = dias[dias.length - 1];
-  const rotulo = `Contas de ${intervalo(dias[0], fimContas)}`;
+  // Seletor: a semana em que estou (termina no dia do pagamento), como no resto do app.
+  // As contas da lista vencem depois do pagamento (cada uma mostra a sua data).
+  const rotulo = `Semana de ${intervalo(inicioSemana(payday), payday)}`;
+  const subRotulo = `pagamento de ${diaMes(payday)}`;
 
-  if ((state.fechadas || {})[iso]) return renderFechada(root, ctx, { week, payday, iso, din, extraFeito, pagos, cover, PER, rotulo });
+  if ((state.fechadas || {})[iso]) return renderFechada(root, ctx, { week, payday, iso, din, extraFeito, pagos, cover, PER, rotulo, subRotulo });
 
   const falta = (i) => restante(state, iso, i, cover[i.id]);
   const porId = new Map(week.items.map((i) => [i.id, i]));
@@ -326,7 +329,7 @@ export function renderHoje(root, ctx) {
     fica.length ? `<ul class="resumo-lista">${fica.map(linhaFica).join("")}</ul>` : `<p class="hint">Tudo o que está no plano cabe no que entra.</p>`, "fica-card");
 
   root.innerHTML = `
-    ${weekNav(payday, "Pagamentos", "", "", rotulo)}
+    ${weekNav(payday, "Pagamentos", subRotulo, "", rotulo)}
     ${topo}
     ${prioHtml}
     ${listaHtml}
