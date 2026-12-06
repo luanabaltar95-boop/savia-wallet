@@ -20,8 +20,6 @@ def check(c, n):
     print(("OK    " if c else "FALHA ") + n); ok += bool(c); falhas += (not c)
 
 num = lambda s: float(re.sub(r"[^\d,\-]", "", s.replace("− ", "-")).replace(",", ".") or "nan")
-async def celula(pg, rot):
-    return await pg.evaluate("""(r) => { const c = [...document.querySelectorAll('.hj-c')].find(x => x.querySelector('dt').textContent.trim().startsWith(r)); return c ? c.querySelector('dd b').textContent : null; }""", rot)
 # Mexo no dado da demonstração como o app faria ao salvar (mock + sem cache local)
 async def mexer(pg, js):
     await pg.evaluate("""(js) => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock'));
@@ -34,7 +32,10 @@ async def mexer(pg, js):
 
 async def plano(pg):
     await h.ir(pg, "hoje")
-    return {r: await celula(pg, r) for r in ["Recebido", "Previsto", "Já pago", "Contas no plano", "Falta cobrir", "Nos bancos"]} | {"destaque": await pg.locator("#plano-num").inner_text()}
+    return await pg.evaluate("""() => { const t = (s) => (document.querySelector(s) || {}).textContent || null;
+      const leg = Object.fromEntries([...document.querySelectorAll('.entra-card .bp-legenda li')].map(li => [li.className, li.querySelector('b').textContent]));
+      return { previsto: t('#plano-num'), msg: t('#plano-msg'), jaPago: leg.pago || null, planejado: leg.plano || null, livre: leg.livre || null,
+        banco: t('.hj-banco .num'), atencao: t('.prio-card') }; }""")
 
 async def main():
     subprocess.call(["pkill", "-f", "servidor.py 8766"])
@@ -57,15 +58,15 @@ async def main():
             check(st1["conf"] >= 1, "guardou a conferência no histórico")
             depois = await plano(pg)
             t = await pg.locator("main").inner_text()
-            check("Taxas e" not in t and "Ajuste com o banco" not in t and "Disponível agora" not in t, "Hoje sem 'Taxas e ajustes' e sem 'Disponível agora'")
-            check(all(depois[k] == antes[k] for k in ["Recebido", "Previsto", "Já pago", "Contas no plano", "Falta cobrir", "destaque"]), "plano da semana igual antes e depois de atualizar o saldo")
+            check("Taxas e" not in t and "Ajuste com o banco" not in t and "Disponível agora" not in t and "Falta cobrir" not in t, "Hoje sem 'Taxas e ajustes', 'Disponível agora' e 'Falta cobrir'")
+            check(all(depois[k] == antes[k] for k in ["previsto", "msg", "jaPago", "planejado", "livre", "atencao"]), "plano do ciclo igual antes e depois de atualizar o saldo")
             await pg.click(".entra-det.calc > summary"); calc = await pg.locator(".entra-det.calc").inner_text()
             check("Nos bancos agora" in calc and "não entra nesta conta" in calc, "'Como a Savia calculou' mostra o saldo do banco como informação, fora da conta")
 
             print("\n== 2. Mesmo saldo em Home, Hoje e Bancos ==")
             await h.ir(pg, "home"); hm = await pg.evaluate("""() => { const c = [...document.querySelectorAll('*')].find(x => x.children.length && x.firstElementChild && x.firstElementChild.textContent.trim() === 'Nos bancos'); return c ? c.textContent : ''; }""")
             await h.ir(pg, "contas/bancos"); bk = await pg.locator("main").inner_text()
-            v = depois["Nos bancos"]
+            v = (depois["banco"] or "").split(" · ")[0]
             check(v and v in hm, f"Home mostra o mesmo saldo da Hoje ({v})")
             check(v and v.replace("− ", "-").lstrip("-") in bk.replace("−", "-"), "Bancos mostra o mesmo total")
 
@@ -73,9 +74,9 @@ async def main():
             await mexer(pg, "const e = (s.config.entradas||[]).find(e => e.valor); e.valor = Number(e.valor) + 100;")
             novo = await plano(pg)
             await pg.click(".entra-det.calc > summary"); calc2 = await pg.locator(".entra-det.calc").inner_text()
-            entra = lambda c: num(re.search(r"Entra na semana.*?\n.*?\n?(\$[\d.,]+)", c, re.S).group(1))
-            check(abs(entra(calc2) - entra(calc) - 100) < 0.01, f"Entra na semana sobe 100 ({entra(calc)} → {entra(calc2)})")
-            check(novo["Nos bancos"] == depois["Nos bancos"], "saldo do banco não muda por causa de entrada prevista")
+            check(abs(num(novo["previsto"]) - num(depois["previsto"]) - 100) < 0.01, f"Dinheiro previsto sobe 100 ({depois['previsto']} → {novo['previsto']})")
+            check(novo["planejado"] != depois["planejado"] or novo["livre"] != depois["livre"] or novo["atencao"] != depois["atencao"], "o plano se reorganiza com o dinheiro a mais")
+            check(novo["banco"] == depois["banco"], "saldo do banco não muda por causa de entrada prevista")
 
             print("\n== 4. Diferença antiga guardada não desconta ==")
             await mexer(pg, "s.ajustesSaldo = [...(s.ajustesSaldo||[]), { id: 'aj-velho', iso: '2026-12-11', banco: (s.bancos||[])[0].id, valor: 1180.41, data: '2026-12-05' }];")

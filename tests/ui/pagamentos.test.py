@@ -34,7 +34,8 @@ async def entrar(c, u, preparar=None):
 async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(500)
 mock = lambda pg: pg.evaluate(f"localStorage.getItem('{MOCK}')")
 
-PREP = "()=>{const d=JSON.parse(localStorage.getItem('savia-wallet-mock')); (d.dados.ana.config.entradas||[]).forEach(e=>{ if(e.valor) e.valor=160; }); localStorage.setItem('savia-wallet-mock',JSON.stringify(d));}"
+# Cartão Verde vence 2 dias depois do próximo pagamento (dentro do ciclo, qualquer que seja o dia do teste)
+PREP = "()=>{const d=JSON.parse(localStorage.getItem('savia-wallet-mock')); (d.dados.ana.config.entradas||[]).forEach(e=>{ if(e.valor) e.valor=160; }); const h=new Date(); const f=new Date(h); f.setDate(h.getDate()+((5-h.getDay()+7)%7)); f.setDate(f.getDate()+2); (d.dados.ana.config.cartoes||[]).forEach(c=>{ if(c.nome==='Cartão Verde') c.dia=f.getDate(); }); localStorage.setItem('savia-wallet-mock',JSON.stringify(d));}"
 MEU = "JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>/^savia-wallet:u:[^:]+$/.test(k))))"
 
 async def main():
@@ -48,19 +49,21 @@ async def main():
                 print(f"\n== {w}px ==")
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", PREP)
                 await ir(pg, "hoje")
-                check("semana de" in (await pg.locator(".periodo-txt").inner_text()).lower() and "pagamento de" in (await pg.locator(".periodo-txt").inner_text()).lower(), "seletor diz de quais dias são as contas")
+                check(("semana de" in (await pg.locator(".periodo-txt").inner_text()).lower() or "ciclo de" in (await pg.locator(".periodo-txt").inner_text()).lower()) and "pagamento de" in (await pg.locator(".periodo-txt").inner_text()).lower(), "seletor diz de quais dias são as contas")
                 cd = await pg.locator(".entra-card").inner_text()
-                check("Disponível agora" not in cd and "Previsto ·" in cd and "Contas no plano" in cd and "Nos bancos" in cd, "topo: plano da semana com a entrada prevista")
+                check("Disponível agora" not in cd and "Dinheiro previsto" in cd and "a receber" in cd and "Planejado" in cd and "Falta cobrir" not in cd, "topo: dinheiro previsto e a distribuição")
                 pr = await pg.locator(".prio-card").inner_text() if await pg.locator(".prio-card").count() else ""
-                check("Mínimo do cartão" in pr and "Falta planejar" in pr and "No plano" in pr, "cartão sem dinheiro: prioridade com quanto falta planejar")
-                f0 = await pg.locator(".bp-legenda .prio-falta").inner_text()
+                check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "Falta garantir" in pr and "No plano" in pr, "cartão sem dinheiro: precisa de atenção, com quanto falta garantir")
+                FALTA = ".prio-card .at-nums .falta dd"
+                f0 = await pg.locator(FALTA).first.inner_text()
                 await pg.click("#revisar-abrir"); await pg.wait_for_timeout(300)
                 rv = await pg.locator("#rev-sheet").inner_text()
                 check("passa para a próxima" in rv and await pg.locator("#rev-sheet input[name=liberar]").count() >= 2, "Revisar plano: lista de prioridade para decidir")
+                if await pg.locator("#rev-sheet details.rv-escolha").get_attribute("open") is None: await pg.click("#rev-sheet details.rv-escolha > summary")
                 await pg.locator("#rev-sheet label:has-text('Mercado')").click()
                 check("Dá para cobrir" in await pg.locator("#rv-msg").inner_text(), "mostra quando o dinheiro liberado basta")
                 await pg.click("#rv-escolha"); await pg.wait_for_timeout(400)
-                check(not await pg.locator(".prio-card").count() or not await pg.locator(".bp-legenda .prio-falta").count() or (await pg.locator(".bp-legenda .prio-falta").inner_text()) != f0, "aplicar cobre (ou reduz) o que faltava do cartão")
+                check(not await pg.locator(".prio-card").count() or not await pg.locator(FALTA).count() or (await pg.locator(FALTA).first.inner_text()) != f0, "aplicar cobre (ou reduz) o que faltava do cartão")
                 await pg.click("#organizar"); await pg.wait_for_timeout(200)
                 check(await pg.locator("#ordem-sugerida").count() == 1, "Organizar tem 'Restaurar ordem sugerida'")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
@@ -68,7 +71,7 @@ async def main():
                 await pg.click("#organizar"); await pg.wait_for_timeout(200)
                 await pg.click("#revisar-abrir"); await pg.click("#rv-atrasar"); await pg.wait_for_timeout(300)
                 if await pg.locator(".fica-card").get_attribute("open") is None: await pg.click(".fica-card > summary")
-                check("passei para a próxima" in await pg.locator(".fica-card").inner_text() and not await pg.locator(".prio-card").count(), "deixar o cartão atrasar: vai para a próxima, com a escolha visível")
+                check("passei para a próxima" in await pg.locator(".fica-card").inner_text() and not await pg.locator(".prio-card li", has_text="Cartão Verde").count(), "deixar o cartão atrasar: vai para a próxima, com a escolha visível")
                 await pg.click("#organizar"); await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300); await pg.click("#organizar")
                 await pg.locator("#sec-semana .ct-lista > .ct-linha .ct-abrir").last.click(); await pg.wait_for_timeout(200)
                 await pg.click("[data-dt=topo]"); await pg.wait_for_timeout(300)
@@ -76,13 +79,13 @@ async def main():
                 await pg.click("#organizar"); await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300); await pg.click("#organizar")
                 await ir(pg, "hoje"); await pg.click(".atalho-r[data-cadastro=pagarCartao]")
                 check(await pg.locator("#folha-titulo").inner_text() == "Pagar cartão", "Adicionar → Pagar cartão")
-                cartao_prio = pr.split("\n")[2].split(" · ")[0].strip() if pr else "Cartão"
+                cartao_prio = "Cartão Verde"
                 await pg.locator(f"#cadastro label:has-text('{cartao_prio}')").first.click()
                 await pg.fill("#cadastro #valor", "120"); await pg.wait_for_timeout(200)
                 check("Fica agendado" in await pg.locator("#cadastro").inner_text(), "data futura (próximo pagamento): fica agendado")
                 await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
                 t = await pg.locator("#sec-semana").inner_text()
-                check("Agendada" in t and "agendada para" in t and not await pg.locator(".prio-card").count(), "agendado aparece na lista, cobre o mínimo e já conta como comprometido")
+                check("Agendada" in t and "agendada para" in t and not await pg.locator(".prio-card li", has_text="Cartão Verde").count(), "agendado aparece na lista, cobre o mínimo e já conta como comprometido")
                 await ir(pg, "ajustes/cartoes"); await pg.locator("[data-cartao-menu]").first.click(); await pg.wait_for_timeout(300)
                 check("Pagamento automático" in await pg.locator("#ct-sheet").inner_text(), "Ajustes → Cartões: a folha do cartão mostra o pagamento automático")
                 await pg.click("[data-ct-editar]"); await pg.wait_for_timeout(300)

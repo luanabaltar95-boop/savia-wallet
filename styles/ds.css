@@ -65,12 +65,14 @@
 .bp-seg.pago { background: var(--green); }
 .bp-seg.reservado { background: var(--lilac); }
 .bp-seg.plano { background: color-mix(in srgb, var(--green) 55%, #fff); }
+.bp-seg.livre { background: color-mix(in srgb, var(--green) 18%, #fff); }
 .bp-legenda { display: flex; flex-wrap: wrap; gap: 4px var(--s3); margin: 6px 0 0; padding: 0; list-style: none; font-size: var(--t-xs); color: var(--ink-2); }
 .bp-legenda li { display: inline-flex; align-items: center; gap: 5px; }
 .bp-legenda i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .bp-legenda .pago i { background: var(--green); }
 .bp-legenda .reservado i { background: var(--lilac); }
 .bp-legenda .plano i { background: color-mix(in srgb, var(--green) 55%, #fff); }
+.bp-legenda .livre i { background: color-mix(in srgb, var(--green) 18%, #fff); border: 1px solid color-mix(in srgb, var(--green) 40%, #fff); }
 .bp-legenda .falta i { background: var(--amber-soft); border: 1px solid var(--amber); }
 .bp-legenda b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 

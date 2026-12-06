@@ -70,7 +70,7 @@ export function pagamentoHtml(ctx) {
        <ul class="cat-list datas">${[...(d.datas || [])].sort().map((x) => `<li><span>${shortDate(fromISO(x))}</span><button class="link" type="button" data-pg-rmdata="${x}">remover</button></li>`).join("") || `<li class="hint">Nenhuma data ainda.</li>`}</ul>`;
   // Prévia dos próximos pagamentos com o rascunho
   const atual = getCiclo();
-  setCiclo(cicloDe(d));
+  setCiclo({ ...cicloDe(d), contasDesde: atual.contasDesde });
   let p = nextPayday();
   const prox = Array.from({ length: 4 }, () => { const x = p; p = pagamentoSeguinte(p); return shortDate(x); });
   setCiclo(atual);

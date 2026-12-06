@@ -17,7 +17,7 @@ import { iniciar, mudou } from "./core/sync.js";
 import { getSeed } from "./core/config.js";
 import { setSimbolo } from "./core/format.js";
 import { prepararSimbolos, atualizarMercado } from "./core/cambio.js";
-import { setCiclo, semanaAberta } from "./core/calendar.js";
+import { setCiclo, semanaAberta, toISO } from "./core/calendar.js";
 import { dataTexto } from "./components/ui.js";
 import { renderAjustes } from "./pages/ajustes.js";
 import { renderHome } from "./pages/home.js";
@@ -106,10 +106,18 @@ function render(opts = {}) {
   setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
   ctx.seed = getSeed(ctx.state);
   atualizarMercado(ctx);
-  // Ciclo de pagamento: se mudou, volta para o próximo pagamento
-  const assinatura = JSON.stringify(ctx.seed.ciclo);
-  if (assinatura !== ctx.cicloAtual) {
+  // Contas no dia do pagamento (ciclo "11 a 17"): vale a partir do ciclo aberto quando a
+  // carteira abre pela primeira vez com esta versão; semanas anteriores continuam como eram.
+  if (ctx.userId && ctx.pronta === ctx.userId && !(ctx.state.cicloContas && ctx.state.cicloContas.desde)) {
     setCiclo(ctx.seed.ciclo);
+    ctx.state.cicloContas = { desde: toISO(semanaAberta(ctx.state)) };
+    ctx.persist();
+  }
+  const cicloCompleto = { ...(ctx.seed.ciclo || {}), contasDesde: (ctx.state.cicloContas || {}).desde || null };
+  // Ciclo de pagamento: se mudou, volta para o próximo pagamento
+  const assinatura = JSON.stringify(cicloCompleto);
+  if (assinatura !== ctx.cicloAtual) {
+    setCiclo(cicloCompleto);
     if (ctx.cicloAtual) ctx.payday = semanaAberta(ctx.state);
     ctx.cicloAtual = assinatura;
   }

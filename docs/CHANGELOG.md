@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-06 — Brand Identity 001.1: Savia, logo flor e URLs limpas (branch `brand-identity-001`, só preview)
+## 2026-12-06 — Brand Identity 001.1: Savia, logo flor e URLs limpas (publicado)
 - **Marca:** "Savia Wallet" → **Savia** em todas as telas, título da aba, manifest (Savia/Savia), metadados e Open Graph. Logo flor (recortes da arte aprovada em `assets/brand/`): institucional com slogan no login, cadastro e links de e-mail; horizontal sem slogan na Home, primeiro uso, carregamento, indisponível e 404. A estrela antiga saiu da identidade (estrelas funcionais continuam).
 - **Paleta e tipografia** nos tokens: fundo creme, verde-floresta nas ações e na navegação ativa, texto verde escuro, Nunito só na marca. Cores de alerta preservadas. Contraste conferido (axe 0 violações).
 - **URLs limpas** (`core/rotas.js`, History API): `/hoje`, `/contas/bancos`, `/ajustes/ganhos`, `/perfil`, `/login`, `/signup`, `/forgot-password`… Atualizar, voltar/avançar, abrir direto, títulos ("Pagamentos | Savia"), rota protegida que volta depois do login, 404 da Savia. `/#rota` antiga vira `/rota` no navegador; fragmentos de autenticação continuam no fluxo de login. Reescritas explícitas no `vercel.json` (destino `/`: com `cleanUrls`, `/index.html` redireciona e quebrava as rotas diretas); caminhos absolutos no `index.html`.
@@ -8,6 +8,14 @@
 - **Não mudou:** chaves de armazenamento (`savia-wallet:*`), tabelas, RLS, regras financeiras, dados. Templates de e-mail do Supabase ainda com o nome antigo (aguardando autorização).
 - **Corrigido de passagem:** aviso do ambiente de teste no login quebrava em colunas no celular.
 - **Testes:** `rotas.test.mjs` (6) e `ui/rotas.test.py` (44) novos; `tests/servidor.py` reproduz as reescritas da Vercel; e2e de login, links, sincronização e dados locais passando.
+
+## 2026-12-06 — Hoje: planejamento positivo por ciclo (publicado)
+- **Origem dos USD 4.309,74:** o "Falta cobrir" somava tudo que o plano não alcançava: contas do ciclo sem dinheiro, **todo o acumulado de semanas anteriores** (o motor carrega cada conta não coberta para a semana seguinte, em cascata), restos de pagamentos parciais, contas adiadas e a parte do Airbnb. "Próxima semana" (3.544,89) + Airbnb (764,85) = 4.309,74. O indicador saiu.
+- **Topo:** "Dinheiro previsto" do ciclo, barra Já pago · Planejado · Livre, mensagem honesta ("Seu dinheiro previsto já tem destino" / "X ainda sem destino" / "o comprometido passa X do previsto"), entradas recolhidas e o saldo real dos bancos discreto. Os seis cards saíram.
+- **Classificação** (`core/ciclo.js`): No plano · Precisa de atenção · Próximos ciclos · Pendências anteriores. Nada é marcado como pago, negociado ou adiado sozinho; datas originais e o estado de atrasada ficam como estão.
+- **Airbnb e afins:** aparecem em "Precisa de atenção" com No plano | Falta garantir (somam o total). Reserva parcial não vira pagamento. Se a minha ordem deixou a conta para depois, aparece o aviso (decisão: só avisar, não reordenar).
+- **Ciclo:** pagamento de sexta 11 → "Ciclo de 11 a 17 dez"; a conta que vence numa sexta passa a ser paga com o dinheiro daquela sexta. Vale a partir do ciclo aberto na primeira abertura com esta versão (`state.cicloContas.desde`); semanas anteriores e pagamentos registrados não mudam.
+- **Testes:** `ciclo.test.mjs` (10: regra do ciclo sem dia repetido/pulado, conta do dia 18, histórico, Airbnb, atrasadas fora do indicador, adiada, mais/menos renda, ordem manual, distribuição); suítes `hoje`, `pagamentos`, `redesign` e `saldo` atualizadas.
 
 ## 2026-12-06 — Atualizar saldo não é mais despesa; Hoje mostra o plano separado (branch `ajuste-saldo-simples`, só preview)
 - **Bug:** atualizar o saldo de um banco guardava a diferença (calculado − real) como "Taxas e ajustes" na semana aberta, e a Hoje descontava esse valor do disponível. Diferenças de semanas e datas antigas viravam despesa da semana atual (diagnóstico: `DIAGNOSTICO_TAXAS_AJUSTES.md`).

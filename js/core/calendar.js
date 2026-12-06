@@ -5,7 +5,9 @@
 //   duasVezes (2 dias do mês, ex.: 15 e último) · mensal · manual
 //   Mensal/duas vezes: dia fixo, Nº dia útil ou último dia útil;
 //   dia fixo no fim de semana pode adiantar para a sexta antes.
-// Cada pagamento cobre o período do dia seguinte até o próximo pagamento.
+// Contas de cada pagamento: do dia seguinte até o próximo pagamento (regra antiga) ou,
+// a partir de ciclo.contasDesde, do próprio dia do pagamento até a véspera do próximo
+// (ex.: pagamento sexta 11 → contas de 11 a 17). Semanas antes dessa data não mudam.
 // =========================================================
 export function toISO(d) {
   const p = (n) => String(n).padStart(2, "0");
@@ -145,9 +147,24 @@ export function nextPayday(today = new Date()) {
   return proximoPagamento(today);
 }
 
-// Dias cobertos pelo pagamento: do dia seguinte até o próximo pagamento
+// Regra nova ("contas no dia do pagamento") vale para este pagamento?
+export const contasNoDia = (payday) => !!ciclo.contasDesde && toISO(payday) >= ciclo.contasDesde;
+// Contas de um pagamento: de quando a quando vencem as contas pagas com ele.
+//   Regra antiga: do dia seguinte até o próximo pagamento (inclusive).
+//   Regra nova: do dia do pagamento até a véspera do próximo. No primeiro ciclo da regra nova
+//   o dia do pagamento já estava na lista anterior, então começa no dia seguinte (sem conta dupla).
+export function contasDoCiclo(payday) {
+  const prox = pagamentoSeguinte(payday);
+  if (!contasNoDia(payday)) return { ini: addDays(payday, 1), fim: prox };
+  return { ini: contasNoDia(pagamentoAnterior(payday)) ? dia0(payday) : addDays(payday, 1), fim: addDays(prox, -1) };
+}
+
+// Dias cujas contas são pagas com este pagamento
 export function weekDays(payday) {
-  return Array.from({ length: periodo(payday).dias }, (_, i) => addDays(payday, i + 1));
+  const { ini, fim } = contasDoCiclo(payday);
+  const out = [];
+  for (let d = ini; d <= fim; d = addDays(d, 1)) out.push(d);
+  return out;
 }
 
 // Data em que uma conta mensal de "dia" cai dentro da semana (ou null)
