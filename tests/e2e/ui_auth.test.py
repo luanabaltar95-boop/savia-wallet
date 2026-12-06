@@ -55,17 +55,16 @@ async def main():
         await entrar(pg, "@ana", "senhaTeste123")
         check(await pg.locator("#lg-user").count() == 0, "entra com @ pela interface")
         check(not any("wallet_email" in u or "rpc/wallet_usuario_livre" in u for u in rede), "o navegador não consulta @→e-mail")
-        await pg.goto(URL + "#ajustes"); await pg.wait_for_timeout(1500)
-        if await pg.locator("details[data-sec=conexoes] > summary").count():
-            await pg.click("details[data-sec=conexoes] > summary"); await pg.wait_for_timeout(1200)
+        await pg.goto(URL + "#ajustes/conexoes"); await pg.wait_for_timeout(1500)  # PX-002: Conexões é uma tela de Ajustes
+        if await pg.locator("#cx-encontravel").count():
             cb = pg.locator("#cx-encontravel")
             check(await cb.count() == 1, "opção de privacidade do @ em Conexões")
             await cb.uncheck(); await pg.wait_for_timeout(1200)
-            await pg.locator("details[data-sec=conexoes]").screenshot(path="/tmp/shots/a3-privacidade.png")
+            await pg.locator("main").screenshot(path="/tmp/shots/a3-privacidade.png")
             v = subprocess.check_output(["psql", "-qAtd", "savia_e2e", "-c", "select encontravel from wallet_perfis where usuario='ana'"], text=True).strip()
             check(v == "f", "desmarcar salva no banco")
         else:
-            check(False, "seção Conexões não apareceu (módulo dividir desligado?)")
+            check(False, "tela Conexões não apareceu (módulo dividir desligado?)")
         check(not erros, f"sem erros na página {erros[:2]}")
         await pg.close()
         # e-mail + recuperar + cadastro

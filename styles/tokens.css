@@ -15,10 +15,10 @@
   /* Texto: principal 11,4:1 no fundo; secundário 4,6:1 (o #68796C da referência dava 4,1) */
   --ink: #28352c;
   --ink-2: #5b6c5f;
-  --ink-3: #7d8b80;
+  --ink-3: #5f6e63;  /* PX-002 F6: texto com contraste ≥ 4,5:1 também no fundo e em surface-2 */
 
   /* Estabilidade / progresso / ação principal */
-  --green: #347d60;
+  --green: #30775b;  /* PX-002 F6: 4,7:1 no fundo (antes 4,4:1) */
   --green-soft: #e3eee5;
   /* Planejamento */
   --lilac: #6c5fae;

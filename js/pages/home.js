@@ -197,7 +197,7 @@ export function renderHome(root, ctx) {
     <section class="card jornada-card" aria-labelledby="jor-tit">
       <div class="objetivo-card jor-topo">
         <p class="eyebrow" id="jor-tit">Minha jornada</p>
-        <h2 class="ob-titulo">${ehPrincipal ? `<span class="estrela" aria-label="Minha meta">${ICO.estrela}</span>` : ""}${esc(um.titulo)}</h2>
+        <h2 class="ob-titulo">${ehPrincipal ? `<span class="estrela" role="img" aria-label="Minha meta">${ICO.estrela}</span>` : ""}${esc(um.titulo)}</h2>
         <p class="ob-resumo">${ehPrincipal ? "Minha meta · " : ""}${esc(resumo(um))}</p>
         ${!ehPrincipal ? `<button class="link" type="button" data-vista="">Voltar para minha meta</button>` : ""}
       </div>

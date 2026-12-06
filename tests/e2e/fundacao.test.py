@@ -58,8 +58,9 @@ async def texto(pg): return await pg.locator("main").inner_text()
 async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(700)
 
 async def abrir_sec(pg, sec):
-    await pg.evaluate(f"(()=>{{const d=document.querySelector('details[data-sec={sec}]'); if(d && !d.open) d.querySelector('summary').click();}})()")
-    await pg.wait_for_timeout(300)
+    # PX-002: Ajustes é um menu; cada seção é uma tela (#ajustes/<sec>)
+    await pg.evaluate(f"location.hash = 'ajustes/{sec}'")
+    await pg.wait_for_timeout(500)
 
 async def larguras(pg, nome):
     for w in (320, 375, 390, 430):
@@ -146,10 +147,13 @@ async def main():
         pct_antes = [l for l in antes.split("\n") if "cuidados em dia" in l]
         # Ajustes → Contas a pagar → "Adicionar em <categoria>" abre a folha "Adicionar conta a pagar"
         await ir(pg, "ajustes"); await abrir_sec(pg, "contas")
+        # PX-002: categorias recolhíveis no gerenciador compartilhado; abro a primeira
+        await pg.evaluate("(()=>{const d=document.querySelector('details[data-gc-cat]'); if(d && !d.open) d.querySelector('summary').click();})()"); await pg.wait_for_timeout(300)
         await pg.locator("[data-cadastro=pagar][data-cat]").first.click(); await pg.wait_for_timeout(500)
         check(await pg.locator("#cadastro").is_visible(), "Adicionar em <categoria>: o formulário aparece")
-        await pg.fill("#cadastro #nome", "Aluguel teste"); await pg.fill("#cadastro #valor", "800"); await pg.fill("#cadastro #vence", "2026-12-20")
-        await pg.click("label:has(input[name=repete][value=sim])"); await pg.wait_for_timeout(200)
+        await pg.fill("#cadastro #nome", "Aluguel teste"); await pg.fill("#cadastro #valor", "800")
+        await pg.click("label:has(input[name=rec][value=mensal])"); await pg.wait_for_timeout(300)  # PX-002: Repete = Única · Semanal · Mensal · Outra
+        await pg.select_option("#cadastro select[name=diaMes]", "20")
         await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(2000)
         await ir(pg, "home")
         depois = await pg.locator("main").inner_text()
@@ -192,7 +196,7 @@ async def main():
         check("O que você deseja alcançar?" not in t and await pg3.locator("#nav").is_visible(), "carteira que já tem dados não passa de novo pelo onboarding")
         await ir(pg3, "ajustes"); await abrir_sec(pg3, "objetivo")
         await pg3.click("[data-ob-novo]"); await pg3.wait_for_timeout(300)
-        await pg3.click("details[data-sec=objetivo] [data-ob-tipo=reserva]"); await pg3.wait_for_timeout(400)
+        await pg3.click("[data-ob-tipo=reserva]"); await pg3.wait_for_timeout(400)
         novo = pg3.locator("form[data-ob-form^='novo']")
         ids = await novo.evaluate("f=>[...f.querySelectorAll('input,select')].map(i=>i.id)")
         check(not any(("salario" in i or "banco" in i or "freq" in i) for i in ids), f"novo objetivo não pergunta de novo salário nem banco ({ids})")

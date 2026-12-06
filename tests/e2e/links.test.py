@@ -291,8 +291,8 @@ async def rodada_padrao(b, ana_id):
     # 6) Troca de senha em Ajustes: senha atual + reautenticação
     pg = await pagina(b); await pg.goto(URL); await pg.wait_for_timeout(1500)
     await pg.fill("#lg-user", "@ana"); await pg.fill("#lg-pass", SENHA_NOVA); await pg.click("#login button[type=submit]"); await pg.wait_for_timeout(2500)
-    await pg.goto(URL + "#ajustes"); await pg.wait_for_timeout(1500)
-    await pg.click("details[data-sec=perfil] > summary"); await pg.wait_for_timeout(300)
+    await pg.goto(URL + "#ajustes/senha"); await pg.wait_for_timeout(1500)
+    await pg.wait_for_timeout(300)  # PX-002: senha e e-mail têm telas próprias
     await pg.fill("#pf-atual", "errada-errada-123"); await pg.fill("#pf-nova", SENHA_ANA); await pg.fill("#pf-nova2", SENHA_ANA)
     await pg.click("#form-perfil button[type=submit]"); await pg.wait_for_timeout(1500)
     check("não confere" in await pg.locator("#pf-msg").inner_text(), "Ajustes: senha atual errada é recusada pelo Supabase")
@@ -301,15 +301,15 @@ async def rodada_padrao(b, ana_id):
     await pg.fill("#pf-atual", SENHA_NOVA); await pg.fill("#pf-nova", SENHA_ANA); await pg.fill("#pf-nova2", SENHA_ANA)
     await pg.click("#form-perfil button[type=submit]"); await pg.wait_for_timeout(2500)
     check(await pg.locator("#pf-codigo").count() == 1, "sessão antiga: pede o código de reautenticação mandado por e-mail")
-    await pg.locator("details[data-sec=perfil]").screenshot(path="/tmp/shots/l10-reautenticar.png")
+    await pg.locator("main").screenshot(path="/tmp/shots/l10-reautenticar.png")
     await pg.fill("#pf-codigo", codigo_para("ana@teste.local"))
     await pg.click("#form-perfil button[type=submit]"); await pg.wait_for_timeout(2500)
     st, _ = http("POST", f"{AUTH}/token?grant_type=password", {"email": "ana@teste.local", "password": SENHA_ANA})
     check(st == 200, "senha trocada com senha atual + código")
 
     # 7) Troca de e-mail (segura: confirma nos dois endereços)
-    await pg.goto(URL + "#ajustes"); await pg.wait_for_timeout(1500)
-    await pg.click("details[data-sec=perfil] > summary"); await pg.wait_for_timeout(300)
+    await pg.goto(URL + "#ajustes/email"); await pg.wait_for_timeout(1500)
+    await pg.wait_for_timeout(300)  # PX-002: senha e e-mail têm telas próprias
     await pg.fill("#pf-email", "ana.nova@teste.local"); await pg.click("#form-email button[type=submit]"); await pg.wait_for_timeout(2500)
     check("Mandei a confirmação" in await pg.locator("#pe-msg").inner_text(), "pedido de troca de e-mail enviado")
     l_antigo, l_novo = link_para("ana@teste.local"), link_para("ana.nova@teste.local")

@@ -9,8 +9,8 @@ Atualizado na Product Experience 002 (Fase 1). Paleta mais clara e neutra; texto
 | `--bg` | `#F3F2ED` | fundo do app |
 | `--surface` / `--surface-2` | `#FFFFFF` / `#EEF0EA` | cards / campos, chips, atalhos |
 | `--line` | `#E2E5DD` | divisores e bordas |
-| `--ink` / `--ink-2` / `--ink-3` | `#28352C` / `#5B6C5F` / `#7D8B80` | texto principal / secundário / só decorativo |
-| `--green` / `--green-soft` / `--green-ink` | `#347D60` / `#E3EEE5` / `#22573F` | ação principal, disponível, positivo |
+| `--ink` / `--ink-2` / `--ink-3` | `#28352C` / `#5B6C5F` / `#5F6E63` | texto principal / secundário / apoio (≥ 4,5:1 desde a Fase 6) |
+| `--green` / `--green-soft` / `--green-ink` | `#30775B` / `#E3EEE5` / `#22573F` | ação principal, disponível, positivo |
 | `--lilac` (+ `-soft`, `-ink`) | `#6C5FAE` | reservado, agendado, jornada, foco |
 | `--amber` (+ `-soft`, `-ink #7A5420`) | `#A67838` | prioridade, pendência (texto sempre em `--amber-ink`) |
 | `--terra` (+ `-soft`, `-ink`) | `#A8533A` | atraso, saída, falta |
