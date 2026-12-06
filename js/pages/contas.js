@@ -17,7 +17,7 @@ import { parte } from "../core/config.js";
 import { pagoDe } from "../core/plan.js";
 import { emOutraMoeda, fmtMoeda } from "../core/cambio.js";
 import { listarContasPagar, FREQ_PAGAR } from "../core/contasPagar.js";
-import { field, select, esc, toast } from "../components/ui.js";
+import { field, select, esc, toast, menuLinha } from "../components/ui.js";
 import { ICO, icoCat } from "../components/icones.js";
 import { gastosListaHtml, bindGastos } from "./gastos.js";
 import { importarHtml, bindImportar } from "./importar.js";
@@ -47,43 +47,107 @@ export function renderContas(root, ctx) {
 }
 
 // ---------- Bancos ----------
+// Cores de identificação (não são logos: não inventamos marcas). Mesma cor na barra e na inicial.
+const CORES_BANCO = ["var(--green)", "var(--lilac)", "var(--amber)", "var(--terra)", "var(--ink-2)"];
+// Iniciais (até 2 palavras): identificação neutra, sem inventar logos
+const inicial = (nome) => esc(String(nome || "?").trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0)).join("").toUpperCase() || "?");
+
+// Barra de distribuição: só quando todos os saldos são conhecidos e nenhum é negativo.
+// Caso contrário, explica por que não desenha uma proporção (não inventa nem zera nada).
+export function distribuicaoBancos(itens) {
+  if (itens.length < 2) return { barra: false, motivo: "" };
+  if (itens.some((x) => x.saldo == null)) return { barra: false, motivo: "Há saldo a conferir; a distribuição aparece quando todos estiverem conferidos." };
+  if (itens.some((x) => x.saldo < 0)) return { barra: false, motivo: "Há conta com saldo negativo; uma proporção simples não mostraria isso direito." };
+  const tot = itens.reduce((a, x) => a + x.saldo, 0);
+  if (!(tot > 0)) return { barra: false, motivo: "" };
+  return { barra: true, partes: itens.map((x) => ({ ...x, pct: (x.saldo / tot) * 100 })) };
+}
+
 function areaBancos(ctx) {
   const { state } = ctx;
   const bancos = state.bancos || [];
-  const total = bancos.reduce((a, b) => a + (saldoBanco(state, b) || 0), 0);
-  const linha = (b) => {
-    const s = saldoBanco(state, b);
+  const itens = bancos.map((b, i) => ({ id: b.id, nome: b.banco, saldo: saldoBanco(state, b), cor: CORES_BANCO[i % CORES_BANCO.length] }));
+  const conhecidos = itens.filter((x) => x.saldo != null);
+  const total = conhecidos.reduce((a, x) => a + x.saldo, 0);
+  const falta = itens.length - conhecidos.length;
+  const dist = distribuicaoBancos(itens);
+  const linha = (b, i) => {
+    const s = itens[i].saldo;
     const bs = base(state, b);
-    return `<li><a class="linha-item" href="#contas/banco:${esc(b.id)}">
-      <span class="li-ico">${ICO.banco}</span>
-      <span class="li-txt"><b>${esc(b.banco)}</b><small>${esc(TIPOS.find((t) => t.id === b.tipo)?.label || "")}${bs && bs.em ? ` · conferido ${quando(bs.em)}` : " · saldo a conferir"}</small></span>
-      <span class="li-val num ${s < 0 ? "neg" : ""}">${s == null ? "—" : money(s, true)}</span>
-      <span class="li-seta">${ICO.seta}</span></a></li>`;
+    return `<li><button type="button" class="bk-linha" data-banco-menu="${esc(b.id)}" aria-haspopup="dialog">
+      <span class="bk-ava" style="--c:${itens[i].cor}" aria-hidden="true">${inicial(b.banco)}</span>
+      <span class="bk-txt"><b>${esc(b.banco)}</b><small>${esc(TIPOS.find((t) => t.id === b.tipo)?.label || "Conta")} · ${bs && bs.em ? `conferido ${quando(bs.em)}` : "saldo a conferir"}</small></span>
+      <span class="bk-val num ${s < 0 ? "neg" : ""}">${s == null ? "—" : `${s < 0 ? "− " : ""}${money(Math.abs(s), true)}`}</span></button></li>`;
   };
+  const resumo = `<section class="card bk-resumo" aria-labelledby="bk-tot-lbl">
+      <p class="bk-tot-lbl" id="bk-tot-lbl">Total nos bancos</p>
+      <b class="bk-tot num ${total < 0 ? "neg" : ""}">${total < 0 ? "− " : ""}${money(Math.abs(total), true)}</b>
+      <p class="bk-sub">${bancos.length} ${bancos.length === 1 ? "conta" : "contas"}${falta ? ` · ${falta} a conferir (fora do total)` : ""}</p>
+      ${dist.barra ? `<div class="bk-dist" role="img" aria-label="Distribuição: ${dist.partes.map((x) => `${esc(x.nome)} ${Math.round(x.pct)}%`).join(", ")}">${dist.partes.map((x) => `<span style="width:${x.pct.toFixed(2)}%;--c:${x.cor}"></span>`).join("")}</div>
+        <ul class="bk-legenda" aria-hidden="true">${dist.partes.map((x) => `<li><i style="--c:${x.cor}"></i>${esc(x.nome)} <b>${Math.round(x.pct)}%</b></li>`).join("")}</ul>`
+        : dist.motivo ? `<p class="bk-nota">${dist.motivo}</p>` : ""}
+    </section>`;
+  const atalhos = `<div class="atalhos-rapidos solto">
+      <button type="button" class="atalho-r" data-cadastro="banco" id="add-banco">${ICO.mais}<span>Banco</span></button>
+      ${bancos.length > 1 ? `<button type="button" class="atalho-r" id="tf-abrir">${ICO.transferir}<span>Transferir</span></button>` : ""}
+      ${bancos.length ? `<button type="button" class="atalho-r" id="imp-abrir">${ICO.importar}<span>Extrato</span></button>` : ""}
+    </div>`;
+  return `
+    ${bancos.length ? resumo : `<section class="card vazio"><p>Cadastro o banco onde o dinheiro cai e sai. O app calcula o saldo sozinho.</p></section>`}
+    ${atalhos}
+    ${bancos.length ? `<section class="card bk-lista-card" aria-labelledby="bk-inst"><h2 class="sr-only" id="bk-inst">Minhas instituições</h2><ul class="bk-lista">${bancos.map(linha).join("")}</ul></section>` : ""}
+    ${ctx.imp ? importarHtml(ctx) : ""}
+    ${folhaBanco(ctx)}${folhaTransf(ctx)}`;
+}
+
+// Folha de um banco: saldo, última conferência e ações que já existem
+function folhaBanco(ctx) {
+  const { state } = ctx;
+  const b = ctx.bancoMenu && (state.bancos || []).find((x) => x.id === ctx.bancoMenu);
+  if (!b) return "";
+  const s = saldoBanco(state, b), bs = base(state, b);
+  const movs = bs ? movimentos(state, b.id, bs.em) : [];
+  const varios = (state.bancos || []).length > 1;
+  return `<div class="sheet-backdrop"><div class="sheet" id="bk-sheet" role="dialog" aria-modal="true" aria-labelledby="bk-tit">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="bk-sheet-topo"><span class="bk-ava" style="--c:${CORES_BANCO[(state.bancos || []).indexOf(b) % CORES_BANCO.length]}" aria-hidden="true">${inicial(b.banco)}</span>
+      <div><h2 id="bk-tit">${esc(b.banco)}</h2><small>${esc(TIPOS.find((t) => t.id === b.tipo)?.label || "Conta")}</small></div>
+      <button type="button" class="btn icon" data-bk-fechar aria-label="Fechar">✕</button></div>
+    <p class="bk-sheet-saldo"><span>Saldo</span><b class="num ${s < 0 ? "neg" : ""}">${s == null ? "a conferir" : `${s < 0 ? "− " : ""}${money(Math.abs(s), true)}`}</b></p>
+    <p class="hint">${bs && bs.em ? `Última conferência: ${quando(bs.em)}${movs.length ? ` · ${movs.length} movimento${movs.length > 1 ? "s" : ""} depois` : ""}` : "Ainda não conferido."}</p>
+    <form class="saldo-form" data-saldo="${esc(b.id)}" novalidate>
+      ${field({ id: `sd-${b.id}`, label: "Atualizar saldo (quanto o banco mostra agora)", type: "text", attrs: 'inputmode="decimal"', value: "", placeholder: "0,00", prefix: "" })}
+      <p class="erro-campo" id="sd-erro" role="alert"></p>
+      <button class="btn primary block" type="submit">Atualizar saldo</button>
+    </form>
+    <ul class="menu-lista bk-acoes">
+      ${varios ? menuLinha({ attrs: `data-bk-transf="${esc(b.id)}"`, icon: ICO.transferir, nome: "Transferir dinheiro" }) : ""}
+      ${menuLinha({ href: `#contas/banco:${b.id}`, attrs: "data-bk-ir", icon: ICO.gasto, nome: "Ver movimentações e dados", info: movs.length || "" })}
+      ${menuLinha({ attrs: "data-bk-imp", icon: ICO.importar, nome: "Importar extrato" })}
+      ${menuLinha({ attrs: `data-bk-editar="${esc(b.id)}"`, icon: ICO.banco, nome: "Editar banco" })}
+    </ul>
+  </div></div>`;
+}
+
+function folhaTransf(ctx) {
+  const bancos = ctx.state.bancos || [];
+  if (!(bancos.length > 1 && ctx.transfAberta)) return "";
   const opcoes = bancos.map((b) => ({ id: b.id, label: b.banco }));
-  const transf = bancos.length > 1 && ctx.transfAberta ? `<form class="card" id="form-transf" novalidate>
-      <div class="card-head"><h2>Transferir entre contas</h2></div>
+  const de = bancos.some((b) => b.id === ctx.transfDe) ? ctx.transfDe : bancos[0].id;
+  const para = bancos.find((b) => b.id !== de).id;
+  return `<div class="sheet-backdrop"><form class="sheet" id="form-transf" role="dialog" aria-modal="true" aria-labelledby="tf-tit" novalidate>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <h2 id="tf-tit">Transferir entre contas</h2>
       <div class="fields stack">
-        ${select({ id: "tf-de", label: "De", options: opcoes, value: bancos[0].id })}
-        ${select({ id: "tf-para", label: "Para", options: opcoes, value: bancos[1].id })}
+        ${select({ id: "tf-de", label: "De", options: opcoes, value: de })}
+        ${select({ id: "tf-para", label: "Para", options: opcoes, value: para })}
         ${field({ id: "tf-saiu", name: "saiu", label: "Saiu", type: "text", attrs: 'inputmode="decimal"', placeholder: "0,00" })}
         ${field({ id: "tf-chegou", name: "chegou", label: "Chegou (se for diferente: taxa ou câmbio)", type: "text", attrs: 'inputmode="decimal"', placeholder: "igual" })}
         ${field({ id: "tf-data", name: "data", label: "Quando", type: "date", value: toISO(new Date()) })}
       </div>
       <p class="erro-campo" id="tf-erro" role="alert"></p>
       <div class="folha-acoes"><button class="btn" type="button" id="tf-cancel">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
-    </form>` : "";
-  return `
-    ${bancos.length ? `<section class="card resumo-total"><span class="rs-lbl">Total nos bancos</span><b class="num ${total < 0 ? "neg" : ""}">${money(total, true)}</b></section>
-      <ul class="lista-linhas card">${bancos.map(linha).join("")}</ul>`
-      : `<section class="card vazio"><p>Cadastro o banco onde o dinheiro cai e sai. O app calcula o saldo sozinho.</p></section>`}
-    <button class="btn primary block" type="button" data-cadastro="banco" id="add-banco">${ICO.mais} Adicionar banco</button>
-    ${bancos.length ? `<div class="acoes-sec">
-      ${bancos.length > 1 && !ctx.transfAberta ? `<button class="btn" type="button" id="tf-abrir">${ICO.transferir} Transferir</button>` : ""}
-      ${!ctx.imp ? `<button class="btn" type="button" id="imp-abrir">${ICO.importar} Importar extrato</button>` : ""}
-    </div>` : ""}
-    ${transf}
-    ${ctx.imp ? importarHtml(ctx) : ""}`;
+    </form></div>`;
 }
 
 function detalheBanco(ctx, id) {
@@ -128,8 +192,7 @@ function detalheBanco(ctx, id) {
 
 // ---------- Gastos ----------
 function areaGastos(ctx) {
-  return `<button class="btn primary block" type="button" data-cadastro="gasto" id="add-gasto">${ICO.mais} Registrar gasto</button>
-    ${gastosListaHtml(ctx)}`;
+  return gastosListaHtml(ctx);
 }
 
 // ---------- Contas a pagar: o mesmo gerenciador de Ajustes → Contas a pagar ----------
@@ -156,13 +219,34 @@ function bindContas(root, ctx, { area, bancoId }) {
     const v = Number(raw);
     if (raw === "" || !Number.isFinite(v)) { f.querySelector("#sd-erro").textContent = "Digite o saldo que o banco mostra."; f.querySelector("input").setAttribute("aria-invalid", "true"); return; }
     const dif = salvarSaldo(state, (state.bancos || []).find((x) => x.id === f.dataset.saldo), v);
-    persist(); ctx.rerender();
+    ctx.bancoMenu = null; persist(); ctx.rerender();
     toast(Math.abs(dif) > 0.004 ? `Conferido · ${money(Math.abs(dif), true)} de ${dif > 0 ? "taxas e câmbio" : "a mais"}` : "Saldo conferido");
   }));
+  const abrirTransf = (de) => { ctx.bancoMenu = null; ctx.transfAberta = true; ctx.transfDe = de || null; ctx.rerender(); document.querySelector("#tf-saiu")?.focus(); };
   const ta = root.querySelector("#tf-abrir");
-  if (ta) ta.onclick = () => { ctx.transfAberta = true; ctx.rerender(); root.querySelector("#tf-saiu")?.focus(); };
+  if (ta) ta.onclick = () => abrirTransf();
+  const fecharTransf = () => { ctx.transfAberta = false; ctx.rerender(); document.querySelector("#tf-abrir")?.focus(); };
   const tc = root.querySelector("#tf-cancel");
-  if (tc) tc.onclick = () => { ctx.transfAberta = false; ctx.rerender(); };
+  if (tc) tc.onclick = fecharTransf;
+  const tfs = root.querySelector("#form-transf");
+  if (tfs) {
+    tfs.closest(".sheet-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("sheet-backdrop")) fecharTransf(); });
+    tfs.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharTransf(); });
+  }
+  // Folha do banco
+  root.querySelectorAll("[data-banco-menu]").forEach((b) => (b.onclick = () => { ctx.bancoMenu = b.dataset.bancoMenu; ctx.rerender(); document.querySelector("#bk-sheet [data-bk-fechar]")?.focus(); }));
+  const bk = root.querySelector("#bk-sheet");
+  if (bk) {
+    const id = ctx.bancoMenu;
+    const fechar = () => { ctx.bancoMenu = null; ctx.rerender(); document.querySelector(`[data-banco-menu="${CSS.escape(id)}"]`)?.focus(); };
+    bk.closest(".sheet-backdrop").addEventListener("click", (e) => { if (e.target.classList.contains("sheet-backdrop")) fechar(); });
+    bk.addEventListener("keydown", (e) => { if (e.key === "Escape") fechar(); });
+    bk.querySelector("[data-bk-fechar]").onclick = fechar;
+    bk.querySelectorAll("[data-bk-transf]").forEach((x) => (x.onclick = () => abrirTransf(x.dataset.bkTransf)));
+    bk.querySelector("[data-bk-ir]").addEventListener("click", () => { ctx.bancoMenu = null; });
+    bk.querySelector("[data-bk-imp]").onclick = () => { ctx.bancoMenu = null; ctx.imp = { conta: id }; ctx.rerender(); document.querySelector("#imp-arq")?.focus(); };
+    bk.querySelector("[data-bk-editar]").onclick = () => { ctx.bancoMenu = null; ctx.rerender(); abrirCadastro(ctx, "banco", { onde: id }); };
+  }
   const tf = root.querySelector("#form-transf");
   if (tf) tf.addEventListener("submit", (e) => {
     e.preventDefault();

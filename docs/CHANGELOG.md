@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-05 — Product Experience 002, Fase 3 (branch `px-002-fase3`, só preview)
+- **Bancos:** total, quantidade e distribuição (sem proporção quando há saldo negativo ou a conferir); atalhos Banco · Transferir · Extrato; folha do banco com saldo, última conferência, Atualizar saldo, Transferir, Movimentações, Importar extrato e Editar.
+- **Gastos:** resumo do período, categorias que filtram, busca, lista por dia; apagar só nos detalhes, com confirmação.
+- **Dívidas:** Falta quitar; abas Meu plano · Cartões · Outras dívidas; próximo passo, prioridade, progresso, previsão e juros; "Entender meu plano".
+- **Cartões:** componente único em Dívidas e Ajustes; Devo agora ≠ Fatura informada; quitados separados; atualização rápida de fatura, mínimo e vencimento.
+- **10.5:** a tela não diz mais "juros mais altos primeiro" quando a ordem guardada é outra; compara as duas ordens e só troca com confirmação.
+- **Dividir:** Você deve | Te devem; abas Acertos · Contas · A receber; uma linha por pessoa com Recebi/Paguei; contas agrupadas por pessoa com um único controle Dividido/Paguei sozinha; nova conta em folha curta mostrando a divisão; A receber separado e fora do disponível.
+- Divisão por porcentagem: proposta técnica em `SAVIA_UX.md`, não implementada (mexe na regra compartilhada).
+- Nova suíte `tests/ui/fase3.test.py`.
+
 ## 2026-12-05 — Product Experience 002, Fases 1 e 2 (branch `product-experience-002`, só preview)
 - **Design system:** paleta mais clara e neutra, texto com contraste conferido (tokens `*-ink`), escala tipográfica (`--t-xs … --t-h1`), raios menores, quase sem sombra. Novo `styles/ds.css` com toggle, linha de menu, símbolos, barra do plano, busca, abas compactas e linha financeira.
 - **Ajustes vira menu** (Meu dinheiro · Minha jornada · Meu aplicativo, perfil e Sair). Cada item abre sua tela com "‹ Ajustes". Perfil e Segurança são telas próprias. A página inicial passa de 108 campos no DOM para 0.

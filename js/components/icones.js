@@ -32,6 +32,7 @@ export const ICO = {
   moedas: s2('<circle cx="9" cy="9" r="5"/><path d="M15.5 9.2A5 5 0 1 1 9.2 15.5"/>'),
   sair: s2('<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/>'),
   cadeado: s2('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  lupa: s2('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', 17),
   dados: s2('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>'),
 };
 export const ICO_CAT = {

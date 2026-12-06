@@ -40,6 +40,11 @@ Estilos em `styles/ds.css` (carregado depois dos demais) e `styles/hoje.css`; HT
 | `.atalhos-rapidos` / `.atalho-r` | `hoje.css` | ações rápidas com ícone e texto curto |
 | `.prio-card` | `hoje.css` | prioridade: nome, prazo, tipo, total, barra, Revisar plano |
 | `.entra-cols` / `.entra-det` | `hoje.css` | Recebido · Previsto; Entradas e "Como a Savia calculou" recolhidos |
+| `.bk-resumo` / `.bk-dist` / `.bk-linha` / `.bk-ava` | `ds.css` | resumo com total, distribuição honesta (só sem saldo negativo ou desconhecido), linha de instituição com iniciais (sem logos inventados) |
+| Cartões | `components/cartoes.js`, `.ct-card`, `.ct-uso` | lista com barra de limite, folha com detalhes e atualização rápida; usada em Dívidas e Ajustes |
+| `.gs-cats` / `.gs-cat` | `ds.css` | categorias com valor que também filtram (faixa que rola para o lado) |
+| `.dv-topo2` / `.dv-p` / `.dv-estado` | `ds.css` | Você deve · Te devem; pessoa com ação na direção certa; estado único de conta dividida |
+| Folhas de detalhe | `.sheet` + `.bk-sheet-topo` | ✕, fundo e Esc fecham; o foco volta para quem abriu; ações destrutivas pedem um segundo toque |
 
 ## Padrões
 - **Navegação:** 4 abas — Home · Hoje · Contas · Mais. Ajustes é um menu; cada item abre sua tela (`#ajustes/<tela>`).
