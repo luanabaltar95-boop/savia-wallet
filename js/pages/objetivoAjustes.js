@@ -40,9 +40,10 @@ function linha(ctx, a, i, total) {
         <small>${esc([g.status === "pausado" ? "pausado" : "", det].filter(Boolean).join(" · "))}</small></div>
       <button class="rc-menu" type="button" data-ob-menu="${g.id}" aria-label="Opções de ${esc(a.titulo)}">${ICONE.pontos}</button>
     </div>
-    ${g.status === "ativo" && a.atual ? `<p class="ob-agora">Agora: <b>${esc(a.atual.titulo)}</b>${a.atual.quando ? ` · previsão ${quandoTexto(a.atual.quando)}` : ""}</p>` : ""}
+    ${!a.emBreve && !a.continuo && a.etapas.length ? `<div class="ob-prog"><span class="ct-uso" role="img" aria-label="${pct(a)} do objetivo"><i style="width:${pct(a)}"></i></span><b>${pct(a)}</b></div>` : ""}
+    ${g.status === "ativo" && a.atual ? `<p class="ob-agora">Próximo passo: <b>${esc(a.atual.titulo)}</b>${a.atual.quando ? ` · previsão ${quandoTexto(a.atual.quando)}` : ""}</p>` : ""}
     ${a.faltando.length ? `<div class="ob-falta">${a.faltando.map((f) => f.onde.sec ? `<a href="#ajustes" class="chip-link" data-ob-ir="${f.onde.sec}">+ ${esc(f.label)}</a>` : `<a class="chip-link" href="${f.onde.href}">+ ${esc(f.label)}</a>`).join("")}</div>` : ""}
-    ${a.etapas.length && !manual ? `<button class="link" type="button" data-ob-ver="${g.id}">${ctx.obVer === g.id ? "esconder etapas" : `ver as ${a.etapas.length} etapas`}</button>` : ""}
+    ${a.etapas.length && !manual ? `<button class="link" type="button" data-ob-ver="${g.id}">${ctx.obVer === g.id ? "esconder o caminho" : "ver o caminho completo"}</button>` : ""}
     ${etapas}
     ${menu ? `<div class="sheet-acoes ob-acoes">
       ${a.emBreve ? "" : `<button type="button" data-ob-editar="${g.id}">Editar</button>`}

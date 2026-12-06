@@ -311,3 +311,87 @@ div.dv-c-info { cursor: default; }
 .rcb-det { padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--surface-2); }
 .rec-form { display: grid; gap: var(--s2); margin-top: var(--s2); }
 .rcb .ct-uso, .dv-num .ct-uso { grid-area: auto; }
+
+/* =========================================================
+   PX-002 Fase 4 — Home
+   ========================================================= */
+.home-head2 { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
+.home-head2 h1 { margin: 0; }
+.home-sub { margin: 2px 0 0; color: var(--ink-2); font-size: var(--t-sm); }
+.home-resumo { padding: var(--s3) var(--s4) var(--s4); }
+.hr-topo { display: flex; align-items: center; justify-content: space-between; }
+.hr-topo h2 { margin: 0; font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); }
+.hr-olho { width: 40px; height: 40px; }
+.hr-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
+.hr-c { display: grid; gap: 1px; align-content: start; min-width: 0; }
+.hr-c + .hr-c { border-left: 1px solid var(--line); padding-left: var(--s2); }
+.hr-c > small:first-child { font-size: var(--t-xs); color: var(--ink-2); }
+.hr-c b { font-size: var(--t-md); font-weight: 650; overflow-wrap: anywhere; }
+.hr-nota { font-size: 11.5px; color: var(--ink-2); line-height: 1.3; }
+.oculto { letter-spacing: .1em; color: var(--ink-2); }
+.jor-topo { padding: var(--s4) var(--s4) var(--s2); background: none; border: 0; box-shadow: none; margin: 0; }
+.jor-topo .eyebrow { margin: 0; font-size: var(--t-xs); font-weight: 600; color: var(--lilac-ink); }
+.jor-topo .ob-titulo { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; font-size: var(--t-lg); }
+.jor-topo .estrela svg { width: 18px; height: 18px; }
+.jor-topo .ob-resumo { margin: 2px 0 0; font-size: var(--t-sm); color: var(--ink-2); }
+.jp-prox { display: grid; gap: 1px; }
+.jp-feitos { margin: var(--s2) 0 0; font-size: var(--t-xs); color: var(--ink-2); }
+.ok-mark { color: var(--green); font-weight: 700; }
+.metas-outras { padding: 0 var(--s4) var(--s4); display: grid; gap: var(--s2); }
+.metas-chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
+.metas-chips::-webkit-scrollbar { display: none; }
+.meta-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.meta-chip svg { width: 16px; height: 16px; color: var(--amber); }
+.meta-chip b { color: var(--ink-2); font-weight: 600; }
+.meta-chip:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
+.metas-acoes { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; font-size: var(--t-sm); }
+.metas-acoes .link { display: inline-flex; align-items: center; gap: 4px; }
+.metas-acoes svg { width: 16px; height: 16px; }
+.plan-sum { display: grid; gap: 2px; }
+.plan-sum h2 { margin: 0; }
+.plan-sum small { font-size: var(--t-xs); color: var(--ink-2); font-weight: 500; }
+.plan-sum small.falta { color: var(--terra-ink); }
+@media (max-width: 360px) { .hr-cols { grid-template-columns: 1fr 1fr; } .hr-c:nth-child(3) { grid-column: 1 / -1; border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: var(--s2); } }
+.jornada-pe p.jp-feitos { display: block; }
+
+/* Planejar uma compra */
+.pl-q { margin: 0 0 var(--s3); font-size: var(--t-lg); }
+.pl-cats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin-bottom: var(--s3); }
+.pl-cat input { position: absolute; opacity: 0; pointer-events: none; }
+.pl-cat span { display: grid; justify-items: center; gap: 4px; min-height: 60px; padding: var(--s2) 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: var(--t-xs); color: var(--ink); cursor: pointer; text-align: center; }
+.pl-cat span svg { color: var(--green); }
+.pl-cat input:checked + span { border-color: var(--green); background: var(--green-soft); font-weight: 600; }
+.pl-cat input:focus-visible + span { outline: 3px solid var(--lilac); outline-offset: 2px; }
+.pl-quando { border: 0; padding: 0; margin: var(--s3) 0 0; }
+.pl-quando legend { font-size: var(--t-sm); color: var(--ink-2); margin-bottom: 6px; }
+#pl-data-campo { margin-top: var(--s2); }
+.pl-res { border-left: 4px solid var(--line); }
+.pl-res.ok { border-left-color: var(--green); }
+.pl-res.esperar { border-left-color: var(--lilac); }
+.pl-res.proteger { border-left-color: var(--amber); }
+.pl-res.info { border-left-color: var(--ink-3); }
+.pl-res-topo { display: flex; align-items: center; gap: var(--s3); }
+.pl-res-topo h2 { margin: 0; font-size: var(--t-lg); }
+.pl-res-ico { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); flex: 0 0 auto; }
+.pl-res.ok .pl-res-ico { background: var(--green-soft); color: var(--green-ink); }
+.pl-res.proteger .pl-res-ico { background: var(--amber-soft); color: var(--amber-ink); }
+.pl-res.esperar .pl-res-ico { background: var(--lilac-soft); color: var(--lilac-ink); }
+.pl-res-ico svg { width: 20px; height: 20px; }
+.pl-res-txt { margin: var(--s3) 0; font-size: var(--t-sm); line-height: 1.5; }
+.pl-res-acoes { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.pl-res-acoes .btn { flex: 1 1 140px; }
+.pl-det { margin-top: var(--s3); }
+.pl-ops { list-style: none; margin: 0; padding: 0; }
+.pl-op { display: grid; gap: 2px; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.pl-op .hint { margin: 0; }
+.pl-op .btn { justify-self: start; margin-top: 4px; }
+.fin-linha.estatica { cursor: default; }
+.pl-escudo { color: var(--amber-ink); }
+.escolhas.pl-q4 .esc-opts { grid-template-columns: 1fr 1fr; border-radius: var(--r-md); }
+.escolhas.pl-q4 .esc-opt span { border-radius: 10px; }
+/* Metas (Ajustes): cartão de progresso compacto */
+.ob-prog { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) 0 0; }
+.ob-prog .ct-uso { flex: 1; grid-area: auto; height: 6px; background: var(--line); }
+.ob-prog .ct-uso i { background: var(--green); }
+.ob-prog b { font-size: var(--t-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.filtros { flex-wrap: wrap; } .filtro { max-width: 100%; white-space: normal; text-align: left; }

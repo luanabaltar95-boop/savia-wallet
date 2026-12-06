@@ -4,7 +4,7 @@
 // quanto atrasa a quitação dos cartões e se fecha até a data.
 // =========================================================
 import { toISO, fromISO, addDays, nextPayday, pagamentoSeguinte } from "./calendar.js";
-import { serieAtaque, projetar } from "./plan.js";
+import { serieAtaque, projetar, buildWeek, allocate, rendaEfetiva } from "./plan.js";
 import { simularCartoes } from "./debts.js";
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -59,3 +59,75 @@ export function novoPedido({ nome, valor, data }, op) {
 
 export const parcelasTexto = (p, fmt) =>
   Object.entries(p.parcelas).map(([s, v]) => `${fmt.date(fromISO(s))}: ${fmt.money(v)}`).join(" · ");
+
+// ---------------------------------------------------------
+// "Cabe no meu plano?" — junta o que já existe (opções, impacto e o plano
+// de cada semana) numa resposta só. Não muda nenhuma regra do plano: o
+// pedido entra com a mesma prioridade de sempre e nada é gravado aqui.
+//   cabe       uma opção fecha até a data e as contas e prioridades seguem cobertas
+//   esperar    não fecha até a data; dataSugerida = primeira data que fecha (se houver)
+//   proteger   há contas ou prioridades sem cobertura nessas semanas (fechando ou não)
+//   faltaDado  sem entradas cadastradas não há como responder
+// ---------------------------------------------------------
+const GRUPOS_OBRIGACAO = ["contas", "minimos", "investimento"];
+
+// Contas e prioridades que ficam sem cobertura até a data, com o pedido no plano
+export function descobertasAte(seed, state, dataISO) {
+  const out = [];
+  for (const iso of sextasAte(dataISO)) {
+    const w = buildWeek(seed, state, fromISO(iso));
+    const { cover } = allocate(w, rendaEfetiva(seed, state, w.iso).valor);
+    w.items.filter((i) => (GRUPOS_OBRIGACAO.includes(i.grupo) || (i.grupo === "pedidos" && (i.protegido || i.naoAtrasa))) && i.valor - (cover[i.id] || 0) > 0.005)
+      .forEach((i) => { if (!out.some((x) => x.nome === i.nome)) out.push({ nome: i.nome, semana: iso, falta: r2(i.valor - (cover[i.id] || 0)), prioridade: !!(i.naoAtrasa || i.protegido) }); });
+  }
+  return out;
+}
+
+// O pedido fica todo guardado até a data? Soma o que o plano cobre dele (e das
+// sobras que ele carrega) semana a semana, até a data. É a resposta de "fecha".
+export function fechaAte(seed, state, pedido) {
+  const st = { ...state, pedidos: [...(state.pedidos || []), pedido] };
+  let coberto = 0;
+  for (const iso of sextasAte(pedido.data)) {
+    const w = buildWeek(seed, st, fromISO(iso));
+    const { cover } = allocate(w, rendaEfetiva(seed, st, w.iso).valor);
+    w.items.filter((i) => i.id === pedido.id || String(i.id).startsWith(`${pedido.id}@`)).forEach((i) => { coberto += cover[i.id] || 0; });
+  }
+  return coberto >= pedido.valor - 0.01;
+}
+
+export function avaliarCompra(seed, state, { nome, valor, data }) {
+  const temEntradas = ((state.config || {}).entradas || []).length || Object.keys(state.renda || {}).length;
+  if (!temEntradas) return { estado: "faltaDado", falta: "entradas" };
+  const ops = opcoes(valor, data).map((o) => {
+    const p = novoPedido({ nome, valor, data }, o);
+    const im = impacto(seed, state, p);
+    return { ...o, im: { ...im, naoFecha: im.naoFecha || !fechaAte(seed, state, p) } };
+  });
+  const boa = ops.find((o) => !o.im.naoFecha);
+  const pedido = novoPedido({ nome, valor, data }, boa || ops[0]);
+  // Contas ou prioridades sem cobertura até a data (com o pedido no plano): aí não "cabe"
+  const sem = descobertasAte(seed, state, data);
+  const desc = descobertasAte(seed, { ...state, pedidos: [...(state.pedidos || []), pedido] }, data).filter((x) => x.nome !== nome)
+    .map((x) => ({ ...x, jaAntes: sem.some((y) => y.nome === x.nome) }));
+  if (boa && !desc.length) return { estado: "cabe", ops, melhor: boa };
+  if (boa) return { estado: "proteger", ops, melhor: boa, afetadas: desc, dataSugerida: null };
+  // Primeira data (de 2 em 2 semanas, até ~6 meses) em que dividir igual fecha
+  let dataSugerida = null;
+  for (let k = 1; k <= 13 && !dataSugerida; k++) {
+    const d = toISO(addDays(fromISO(data), 14 * k));
+    const o = opcoes(valor, d)[0];
+    if (fechaAte(seed, state, novoPedido({ nome, valor, data: d }, o))) dataSugerida = d;
+  }
+  return { estado: desc.length ? "proteger" : "esperar", ops, afetadas: desc, dataSugerida };
+}
+
+// "Sem pressa": a primeira data (até ~6 meses) em que cabe
+export function primeiraDataQueCabe(seed, state, { nome, valor }) {
+  for (let k = 1; k <= 13; k++) {
+    const d = toISO(addDays(nextPayday(), 14 * k - 7));
+    const o = opcoes(valor, d)[0];
+    if (fechaAte(seed, state, novoPedido({ nome, valor, data: d }, o))) return d;
+  }
+  return null;
+}

@@ -21,12 +21,12 @@
 export const CATEGORIAS = {
   comprometidos: "Já comprometido (pago, agendado ou débito automático)",
   essenciais: "Despesas essenciais",
-  inadiaveis: "Não podem atrasar (cartões e contas marcadas)",
+  inadiaveis: "Prioridades (não podem atrasar)",
   atrasados: "Contas atrasadas",
   obrigacoes: "Contas do período",
   minimos: "Pagamentos mínimos",
   compromissos: "Futuras com data",
-  reservas: "Reservas para contas que vêm",
+  reservas: "Próximas contas",
   objetivos: "Para os objetivos",
   pedidos: "Pedidos e ocasiões",
 };

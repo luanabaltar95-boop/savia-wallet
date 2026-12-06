@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 — Product Experience 002, Fase 4 (branch `px-002-fase4`, só preview)
+- **Home:** "Olá"; Meu dinheiro (bancos, entradas recebidas com o previsto nomeado, já paguei) com ocultar valores; próxima ação "Organizar pagamentos"; Minha jornada com Minha meta, Próximo passo, marcos concluídos e outras metas em botões; Meu planejamento recolhido (nada excluído; "Prioridades" e "Próximas contas").
+- **Planejar uma compra:** tipos opcionais, nome, valor e moeda, atalhos de data; resposta em quatro estados (Cabe · Melhor esperar · Vamos proteger suas contas · Preciso de informações), cada um com uma ação; detalhes recolhidos; protegido ≠ coberto.
+- **Correção:** "cabe/fecha" agora soma o que o plano realmente cobre da compra até a data (antes uma compra impossível podia aparecer como opção).
+- **Metas:** cartões com barra de progresso e próximo passo.
+- Nova suíte `tests/ui/fase4.test.py`.
+
 ## 2026-12-05 — Product Experience 002, Fase 3 (branch `px-002-fase3`, só preview)
 - **Bancos:** total, quantidade e distribuição (sem proporção quando há saldo negativo ou a conferir); atalhos Banco · Transferir · Extrato; folha do banco com saldo, última conferência, Atualizar saldo, Transferir, Movimentações, Importar extrato e Editar.
 - **Gastos:** resumo do período, categorias que filtram, busca, lista por dia; apagar só nos detalhes, com confirmação.

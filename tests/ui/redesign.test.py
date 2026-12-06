@@ -87,7 +87,7 @@ async def main():
             # Mesmo cenário com uma conta que passou da semana anterior sem pagar
             c = await contexto(b)
             pg = await entrar(c, "ana", "()=>{const d=JSON.parse(localStorage.getItem('savia-wallet-mock')); const iso=(x)=>x.toISOString().slice(0,10); const t=new Date(); t.setDate(t.getDate()-21); d.dados.ana.config.inicio=iso(t); localStorage.setItem('savia-wallet-mock',JSON.stringify(d));}")
-            m = re.search(r"(\d+) contas? venc", await pg.locator(".passo-card").inner_text())
+            m = re.search(r"(\d+) contas? precisa", await pg.locator(".passo-card").inner_text())
             await ir(pg, "hoje/atrasadas")
             h = re.match(r"(\d+)", await pg.locator("#sec-atrasadas summary .total").inner_text())
             check(m and h and m.group(1) == h.group(1), f"atrasos: Home e Hoje com a mesma contagem ({m and m.group(1)} e {h and h.group(1)})")
@@ -115,9 +115,9 @@ async def main():
             check("USD " in await pg.locator("main").inner_text(), "duas moedas: valores com código (USD)")
             await ir(pg, "dividir"); t = await pg.locator("main").inner_text()
             check(t.index("Você deve") < t.index("Te devem") < t.index("Acertos") and "A receber" in t, "Dividir: você deve | te devem e as abas Acertos, Contas, A receber")
-            await ir(pg, "planejar"); await pg.fill("#nome", "Presente"); await pg.fill("#valor", "300"); await pg.click("#pedido button[type=submit]"); await pg.wait_for_timeout(600)
-            t = await pg.locator("main").inner_text()
-            check("Quanto custa" in t and "Como muda sua semana" in t, "Planejar uma compra: quanto custa e como muda a semana")
+            await ir(pg, "planejar"); await pg.fill("#nome", "Presente"); await pg.fill("#valor", "300"); await pg.click("#pedido button[type=submit]"); await pg.wait_for_timeout(2500)
+            t = await pg.locator(".pl-res").inner_text() if await pg.locator(".pl-res").count() else ""
+            check(any(x in t for x in ["Cabe no seu plano", "Melhor esperar um pouco", "Vamos proteger suas contas", "Ainda preciso de algumas informações"]) and "Ver os detalhes" in t, "Planejar uma compra: resposta em um dos quatro estados, com os detalhes à mão")
             await ir(pg, "ajustes")
             grupos = [g.capitalize() for g in await pg.locator(".grupo-menu h2").all_text_contents()]
             check(await pg.locator(".sec-head .passo").count() == 0 and grupos == ["Meu dinheiro", "Minha jornada", "Meu aplicativo"] and await pg.locator("main input, main select, main textarea").count() == 0, f"Ajustes é um menu (sem campos), em grupos {grupos}")
