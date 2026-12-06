@@ -53,8 +53,8 @@ async def main():
                 cd = await pg.locator(".entra-card").inner_text()
                 check("Disponível agora" not in cd and "Dinheiro previsto" in cd and "a receber" in cd and "Planejado" in cd and "Falta cobrir" not in cd, "topo: dinheiro previsto e a distribuição")
                 pr = await pg.locator(".prio-card").inner_text() if await pg.locator(".prio-card").count() else ""
-                check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "Falta garantir" in pr and "No plano" in pr, "cartão sem dinheiro: precisa de atenção, com quanto falta garantir")
-                FALTA = ".prio-card .at-nums .falta dd"
+                check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "falta garantir" in pr and await pg.locator(".prio-card details").count() == 0, "cartão sem dinheiro: precisa de atenção, com quanto falta garantir, tudo visível (sem 'Mais N')")
+                FALTA = ".prio-card .at-falta b"
                 f0 = await pg.locator(FALTA).first.inner_text()
                 await pg.click("#revisar-abrir"); await pg.wait_for_timeout(300)
                 rv = await pg.locator("#rev-sheet").inner_text()
