@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-07 — Bank Connect 001: proposta da integração bancária (branch `bank-connect-001`, só documento)
+- `docs/BANK_CONNECT.md`: arquitetura com a Plaid (só leitura: Link, Transactions, Balance, Liabilities), tabelas `bank_*`, segurança, conciliação pela pessoa, configurações, testes, custos (Trial: 10 Items) e etapas B0–B7. Nada implementado, nenhum banco conectado.
+
 ## 2026-12-06 — Brand Identity 001.1: Savia, logo flor e URLs limpas (publicado)
 - **Marca:** "Savia Wallet" → **Savia** em todas as telas, título da aba, manifest (Savia/Savia), metadados e Open Graph. Logo flor (recortes da arte aprovada em `assets/brand/`): institucional com slogan no login, cadastro e links de e-mail; horizontal sem slogan na Home, primeiro uso, carregamento, indisponível e 404. A estrela antiga saiu da identidade (estrelas funcionais continuam).
 - **Paleta e tipografia** nos tokens: fundo creme, verde-floresta nas ações e na navegação ativa, texto verde escuro, Nunito só na marca. Cores de alerta preservadas. Contraste conferido (axe 0 violações).
