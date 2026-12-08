@@ -1,6 +1,6 @@
 # Savia Bank Connect 001 — integração bancária (EUA, Plaid)
 
-> **Status (07/12/2026):** arquitetura **aprovada**. **B1 concluída** (núcleo sem rede, `js/integracao/`, 40 testes). Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
+> **Status (07/12/2026):** arquitetura **aprovada**. **B1 aprovada** (núcleo sem rede, `js/integracao/`, 40 testes). **B2 concluída — aguardando revisão** (migração 0013 + 70 testes de segurança no banco + 27 pela API; pacote seguro da 0012 ensaiado, 28/28). Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
 > Informações da Plaid conferidas na documentação oficial em 07/12/2026. Condições comerciais e cobertura mudam: conferir de novo no Dashboard antes de cada etapa.
 
 ## 0. Resumo
@@ -10,7 +10,7 @@
 - **Regra central:** o servidor **nunca escreve na carteira** (`wallet_carteiras.dados`). O app mostra o que veio do banco e a pessoa confirma; só então a carteira muda, pelo mesmo caminho que já existe (importação de extrato e "Atualizar saldo"). Assim não há despesa automática, nem dupla contagem, nem previsão apagada.
 - **Automação progressiva** (seção 5A): 1) dados do banco sincronizados sozinhos; 2) movimentos recorrentes conciliados por **regras autorizadas pela pessoa** (ex.: salário de US$ 1.100 no Citi toda sexta); 3) desconhecido ou ambíguo pede confirmação. Opcional, reversível, auditável e sem duplicar.
 - **Saldos** (seção 5B): o saldo do banco aparece sozinho, separado do calculado; diferença nunca vira despesa.
-- **Antes de qualquer banco real:** migração 0012 aplicada (**hoje: não aplicada**, ver 1A), testes de segurança e de integridade passando, Sandbox validado, aprovação da dona.
+- **Antes de qualquer banco real:** migração 0012 aplicada em produção (**hoje: não aplicada**; pacote pronto, ver 1A), testes de segurança e de integridade passando, Sandbox validado, aprovação da dona.
 
 ---
 
@@ -39,16 +39,31 @@
 3. `id` estável em gastos/transferências criados por conciliação (para desfazer e para não duplicar).
 4. Suite de integridade (seção 9) passando na carteira de teste.
 
-### 1A. Migração 0012 — status verificado em 07/12/2026
-Verificação só de leitura no painel do Supabase (Database → Functions e Triggers do projeto `savia-wallet`): **não existe** a função `wallet_salvar_carteira` nem o gatilho `wallet_carteira_versao`. Conclusão: **a 0012 não está aplicada**. O app publicado funciona assim mesmo (grava sem versão), mas **sem a proteção contra sobrescrita entre aparelhos**, que é obrigatória antes de dados bancários reais.
+### 1A. Migração 0012 — status e execução segura (atualizado na B2)
+**Status em produção (verificado só leitura, 07/12/2026): NÃO aplicada.** O app publicado funciona (grava sem versão), mas **sem a proteção contra sobrescrita entre aparelhos**. Enquanto ela faltar, **a conexão com bancos reais continua bloqueada** (B6).
 
-Como aplicar (pela dona, no SQL Editor do Supabase; detalhes em `RELEASE_002.md`, Fase S):
-1. Backup/export das tabelas `wallet_*`; anotar contagens.
-2. Rodar `supabase/verificacao/0012_antes.sql` → todas as linhas `ok = true`.
-3. Rodar `supabase/migrations/0012_sincronizacao.sql` (numa transação: aplica inteira ou nada).
-4. Rodar `supabase/verificacao/0012_depois.sql` → 12 linhas `ok = true`; contagens iguais.
-5. Teste com conta de teste: duas abas, um gasto em cada → os dois ficam.
-Rollback: `supabase/rollback/0012_reverter.sql` (remove função, gatilho e coluna; dados ficam). Não mexe em permissões. Pode ser aplicada antes ou depois de qualquer deploy.
+**Revisão de compatibilidade**
+- O app publicado em gosavia.com **já tem** o caminho com versão (`backend.js`: `wallet_salvar_carteira` + `semVersao`; `core/mesclar.js` junta alterações em conflito). Hoje ele cai no modo sem versão porque a função não existe; assim que a 0012 entra, passa a usar a versão sozinho.
+- **Não é preciso publicar frontend junto.** A ordem pode ser: aplicar a 0012 a qualquer hora; nada no app muda de código.
+- App antigo em cache (grava direto na tabela) continua funcionando: o gatilho sobe a versão, e o app novo detecta o conflito em vez de sobrescrever (ensaiado).
+- Sem troca de permissões; a 0011 continua fora; login legado intacto (conferido na verificação).
+
+**Ensaio local** (`tests/rls/ensaio_0012.sh`, banco igual à produção: 0001–0010, sem 0011): cópia → antes → 0012 → depois → app antigo e novo juntos → dois aparelhos em conflito → reversão → app sem versão → reaplicação → restauração. **28/28 OK.**
+
+**Instruções exatas** (a dona, no SQL Editor do Supabase do projeto `savia-wallet`; primeiro no projeto de teste, se quiser repetir o ensaio lá):
+1. Abrir **SQL Editor → New query**. Colar e rodar `supabase/backup/0012_copia_antes.sql`.
+   Esperado na última tabela: `carteiras` = `copiadas`, `iguais = true`, `copia_exposta = false`. (A cópia fica dentro do banco, num schema sem acesso pela API; nada é baixado nem vai para o Git.)
+2. Nova query: `supabase/verificacao/0012_antes.sql` → **6 linhas `ok = true`**. Se alguma for `false`, parar e me mandar só a coluna `item` das linhas falsas.
+3. Nova query: `supabase/migrations/0012_sincronizacao.sql` → "Success. No rows returned". (É uma transação: entra inteira ou nada.)
+4. Nova query: `supabase/verificacao/0012_depois.sql` → **12 linhas `ok = true`**; a contagem de carteiras igual à do passo 1.
+5. No app (conta de teste, não a carteira principal): abrir em duas abas, lançar um gasto em cada, recarregar → os dois ficam.
+6. Após alguns dias estável e com sua aprovação: `supabase/backup/0012_apagar_copia.sql` (não guardar cópia de dados pessoais sem necessidade).
+
+**Se algo der errado**
+- Falha no passo 3: nada foi aplicado (transação). Pode repetir depois de entender o erro.
+- Depois de aplicada, se o app se comportar mal: `supabase/rollback/0012_reverter.sql` (remove função, gatilho e coluna; **carteiras ficam**; o app volta sozinho ao modo sem versão — ensaiado).
+- Só se o **conteúdo** das carteiras tiver sido danificado, e com decisão sua: `supabase/backup/0012_restaurar.sql` (volta os dados da cópia; desfaz o que mudou depois da cópia).
+- Nenhum caminho de volta mexe em permissões nem reabre políticas antigas.
 
 ---
 
@@ -120,10 +135,24 @@ App lê bank_contas/bank_transacoes (RLS: só as minhas, sem token)
 
 ---
 
-## 5. Armazenamento (migração 0013, aditiva e reexecutável)
+## 5. Armazenamento (migração 0013 — feita na B2)
+Detalhes, diagrama, políticas e testes na **seção 13**. Resumo:
 
-| Tabela | Conteúdo | Quem acessa |
+| Tabela | Conteúdo | Navegador |
 |---|---|---|
+| `public.bank_conexoes` | uma por login na instituição (Item): status, consentimento (data, escopos, validade), revogação, desconexão, última sync, código de erro | **ler as minhas** |
+| `public.bank_contas` | contas externas; dinheiro × dívida separados; saldos `null` = desconhecido; vínculo com banco/cartão da carteira | ler as minhas |
+| `public.bank_transacoes` | só campos necessários; `unique (conexao_id, id_externo)`; pendente → confirmada; removida com motivo; `revisar` | ler as minhas |
+| `public.bank_passivos` | fatura, mínimo, vencimento, APRs do cartão (campos nulos se a instituição não informa) | ler as minhas |
+| `public.bank_regras` | regras de automação autorizadas (nível 2), com versão | ler as minhas |
+| `public.bank_conciliacoes` | histórico de conciliação (pessoa ou regra+versão), desfazer marca, não apaga | ler as minhas |
+| `public.bank_eventos` | histórico de alterações e automações, sem valores nem tokens | ler os meus |
+| `bank_privado.segredos` | token **cifrado** (AES-256-GCM) + IV + versão da chave + cursor | **nenhum acesso** |
+| `bank_privado.webhooks` | hash do corpo (único) para ignorar repetidos | **nenhum acesso** |
+
+O navegador **só lê**. Decisões da pessoa passam por 6 funções que conferem `auth.uid()`; gravação de dados do banco só pelas funções do servidor (`bank_privado.*`, executáveis apenas por `service_role`, usadas pelas Edge Functions na B3).
+
+---|---|---|
 | `bank_conexoes` | por Item: provedor, instituição, status (`ativa`, `atualizando`, `reconectar`, `indisponivel`, `revogada`, `desconectada`), última sincronização, erro (código, sem dados pessoais), validade do consentimento | navegador: **ler as minhas**. Escrita: só funções |
 | `bank_segredos` | `access_token` **cifrado** (AES-256-GCM, chave só nos secrets da função) + cursor do sync | **ninguém pelo navegador**: RLS ligada, sem política, `revoke all` de `anon`/`authenticated` |
 | `bank_contas` | contas externas normalizadas + **vínculo** com banco/cartão da carteira (`vinculo_tipo`, `vinculo_id`, `vinculo_confirmado`) | ler as minhas; o vínculo é confirmado pela pessoa (função) |
@@ -247,8 +276,8 @@ Princípio: **o banco informa, a pessoa decide.** Nada é marcado como pago só 
 | Etapa | Entrega | Dado real? | Aprovação |
 |---|---|---|---|
 | **B0** | este documento | não | revisar |
-| **B1** ✅ | núcleo sem rede (`js/integracao/`): modelo normalizado, provedor Plaid (só conversão), catálogo de provedores, sincronização idempotente, saldos, conciliação, regras (nível 2), auditoria, operações; 40 testes | não | **feita — aguardando revisão** |
-| **B2** | migração 0013 + testes RLS (local e `savia-dev`) | não | dona aplica no teste |
+| **B1** ✅ | núcleo sem rede (`js/integracao/`): modelo normalizado, provedor Plaid (só conversão), catálogo de provedores, sincronização idempotente, saldos, conciliação, regras (nível 2), auditoria, operações; 40 testes | não | **aprovada** |
+| **B2** ✅ | migração 0013 + 70 testes no banco + 27 pela API (dois usuários fictícios) + pacote seguro da 0012 (ensaio 28/28) | não | **feita — aguardando revisão**; dona aplica no teste |
 | **B3** | funções `banco` e `banco-webhook` com Plaid **Sandbox**; testes de funções e webhook | Sandbox | preview |
 | **B4** | Bancos: Conectar banco, vincular, estados, última atualização, desconectar; Sandbox no preview | Sandbox | preview |
 | **B5** | Conferir movimentos + Hoje (entradas confirmadas, pagamentos, transferências, cartões) | Sandbox | preview |
@@ -272,11 +301,80 @@ Princípio: **o banco informa, a pessoa decide.** Nada é marcado como pago só 
 **Testes:** `node tests/integracao.test.mjs` → **40/40**. Unidade total do projeto: **173/173**. Nenhum arquivo do app, das telas ou do banco de dados foi alterado.
 
 **Riscos e dependências para seguir**
-- **0012 não aplicada** → bloqueia dados reais (B6). Pode ser aplicada a qualquer momento pela dona.
+- **0012 não aplicada** → bloqueia dados reais (B6). Pacote seguro pronto na B2 (seção 1A).
 - Na B5, a carteira precisa guardar o registro de conciliações e as chaves de operação aplicadas (para desfazer e não duplicar entre aparelhos) — depende da 0012.
 - Tolerâncias (US$ 1 ou 1%; janelas de 4–5 dias) são iniciais: calibrar com o Sandbox e com o histórico real da dona.
 - Cobertura de Liabilities por instituição ainda não confirmada (Citi/Chase): conferir no Sandbox/Dashboard.
 - B2 cria tabelas no banco: migração 0013 aplicada **primeiro no projeto de teste** e só depois, com aprovação, em produção.
 - Trial: cada conexão real gasta 1 das 10 vagas para sempre; a B6 conecta uma instituição por vez.
+
+## 13. Resultado da B2 (07/12/2026)
+Nada foi aplicado no Supabase (nem teste, nem produção). Tudo rodou num Postgres local que simula o Supabase hospedado (permissões padrão abertas no `public`, `auth.uid()` pelo JWT, PostgREST como API).
+
+### 13.1 Arquivos
+| Arquivo | Papel |
+|---|---|
+| `supabase/migrations/0013_bank_connect.sql` | tabelas, índices, RLS, permissões e funções; aditiva, reexecutável, numa transação; não toca em `wallet_*` |
+| `supabase/verificacao/0013_antes.sql` · `0013_depois.sql` | conferências sem dados pessoais (5 e 12 linhas `ok`) |
+| `supabase/rollback/0013_reverter.sql` | remove tudo da 0013; carteira intocada (só antes de existir conexão real) |
+| `tests/rls/30_bank.sql` | 70 verificações no banco (A, B, anônimo, servidor) — roda dentro de `tests/rls/rodar.sh` |
+| `tests/rls/bank_api.py` | 27 verificações pelo caminho do navegador (PostgREST + JWT), usuários X e Y |
+| `tests/rls/ensaio_0013.sh` | antes → 0013 → depois → reversão → reaplicação (7/7) |
+| `supabase/backup/0012_*.sql` · `tests/rls/ensaio_0012.sh` | pacote seguro da 0012 (seção 1A) |
+
+### 13.2 Relacionamentos
+```
+auth.users ─┬─< bank_conexoes ─┬─< bank_contas ─┬─< bank_transacoes ──< bank_conciliacoes >── bank_regras
+            │   (provedor,     │   (conexao,     ├─── bank_passivos (1:1, cartão)              │
+            │    id_externo)   │    id_externo)  └─< bank_regras ──────────────────────────────┘
+            │                  ├── bank_privado.segredos (1:1, token cifrado + cursor)
+            │                  └─< bank_eventos (conexão opcional; set null)
+            └─< bank_eventos
+bank_privado.webhooks (sem dono: deduplicação pelo hash do corpo)
+wallet_carteiras (sem nenhuma ligação com bank_*; o servidor nunca grava na carteira)
+```
+Toda tabela filha aponta para o pai por **(id, user_id)**: é impossível pendurar uma conta, transação, regra ou conciliação no registro de outra pessoa, mesmo pelo servidor. Exclusão da conta da pessoa apaga tudo em cascata (inclusive o token).
+
+### 13.3 Requisitos → como foram atendidos
+| Requisito | Como |
+|---|---|
+| Isolamento absoluto | RLS `user_id = auth.uid()` nas 7 tabelas; FKs compostas (id, user_id); funções conferem o dono e respondem "não encontrado" igual para id de outra pessoa ou inexistente |
+| RLS em toda tabela com dado financeiro | 7/7 com RLS e só `SELECT` para `authenticated`; `anon` sem nada (revokes explícitos, porque o Supabase libera tudo novo por padrão) |
+| Tabelas privadas para o sensível | schema `bank_privado` sem `USAGE` para `anon`/`authenticated`, fora da API; RLS ligada sem política |
+| Tokens cifrados, chave separada | só `token_cifrado` + `iv` (12 bytes) + `chave_versao`; a cifragem AES-256-GCM é feita na Edge Function com a chave nos secrets dela (B3). **A chave nunca entra no banco**; `chave_versao` permite trocar a chave |
+| Identificadores únicos | `unique (provedor, id_externo)` na conexão; `unique (conexao_id, id_externo)` em contas e transações |
+| Sincronização idempotente | `aplicar_lote` trava o cursor (compara-e-troca): reenvio = nada muda; fora de ordem = recusado sem deixar nada pela metade; transação repetida no lote = uma só; pendente → confirmada sem duplicar |
+| Histórico de conciliação | `bank_conciliacoes` só cresce; desfazer marca `desfeita_em`; uma conciliação válida por transação e por alvo+período |
+| Histórico de alterações e automações | `bank_eventos` (conectou, sincronizou, vinculou, conciliou, desfez, regra criada/desativada/reativada, revogou, desconectou, dados apagados) — sem valores, sem tokens (check recusa chaves como `access_token`) |
+| Consentimento | data, escopos (só `transactions`, `liabilities`, `balance`), validade; revogação registrada |
+| Revogação e desconexão | pessoa: `bank_desconectar` para a sync na hora; servidor revoga na Plaid e `finalizar_desconexao` apaga token e cursor e desliga regras; revogação pelo banco apaga o token na hora |
+| Multimoeda | moeda ISO por conta e transação; regra com moeda obrigatória; desconhecida = `null` |
+| Integridade referencial | FKs compostas, cascatas, checks (cartão não tem saldo de dinheiro; vínculo completo ou vazio; removida tem motivo) |
+| Sem duplicação | índices únicos + webhooks por hash + uma conexão viva por instituição (protege as vagas do Trial) |
+| Retenção mínima | sem payload bruto, sem localização, sem dados de pagamento, descrição ≤ 140; na desconexão a pessoa escolhe manter o histórico ou apagar contas/transações/passivos/regras/conciliações; token sempre apagado |
+
+### 13.4 Funções
+- **Da pessoa** (`authenticated`, `security definer`, `search_path` vazio, conferem `auth.uid()`): `bank_vincular_conta`, `bank_conciliar`, `bank_desfazer_conciliacao`, `bank_criar_regra` (exige `p_autorizo = true`), `bank_ativar_regra`, `bank_desconectar`.
+- **Do servidor** (só `service_role`): `registrar_conexao`, `salvar_contas`, `aplicar_lote`, `conciliar_por_regra` (regra ativa e da mesma conta), `registrar_webhook`, `marcar_status`, `finalizar_desconexao`.
+- Nenhuma delas grava em `wallet_carteiras`. A conciliação registra as chaves das operações (B1); quem aplica na carteira é o app, com a 0012.
+
+### 13.5 Resultados dos testes (dados fictícios)
+| Suite | Resultado |
+|---|---|
+| `tests/rls/rodar.sh` (migrações 2×, isolamento, sincronização, **bank**) | **113/113** (bank: **70/70**) |
+| `tests/rls/api.py` + `tests/rls/bank_api.py` (PostgREST) | **11/11** + **27/27** |
+| `tests/rls/ensaio_0013.sh` | **7/7** |
+| `tests/rls/ensaio_0012.sh` | **28/28** |
+| Unidade (`node tests/*.test.mjs`) | **173/173** (frontend não alterado) |
+
+Provas pedidas: um usuário não consulta os bancos de outro (nem filtrando por id ou user_id conhecido); não altera os dados de outro (nem os próprios direto); o navegador não alcança tokens (schema privado, nenhuma coluna de token/cursor visível, funções do servidor recusadas); anônimo não lê nada; token com assinatura falsa recusado; eventos e lotes repetidos não duplicam; desconexão para a sync, apaga o token, respeita a escolha de reter/apagar e **não muda nenhuma carteira** (conteúdo e versão iguais).
+
+### 13.6 Riscos e dependências
+- **0012 em produção** é pré-requisito da B6 (dados reais). Pacote e instruções prontos (1A).
+- **Aplicar a 0013 no projeto de teste** (`savia-dev`) é o próximo passo da dona: `0013_antes` → `0013_bank_connect` → `0013_depois`. Produção só com aprovação, depois da 0012.
+- **Chave de cifragem** (B3): gerar 32 bytes aleatórios e guardar como secret da Edge Function (`SAVIA_BANK_KEY`) — feito pela dona no painel; nunca no chat, no Git ou no banco.
+- **pg_graphql**: as tabelas `bank_*` aparecem também no GraphQL do Supabase, com a mesma RLS (só leitura das próprias linhas). Não usamos GraphQL; pode ser desligado depois, se a dona quiser.
+- Funções `security definer` rodam com o dono da migração (`postgres`, padrão do SQL Editor); aplicar sempre pelo SQL Editor, não por outro usuário.
+- O ensaio usa um Postgres local que imita o Supabase; a confirmação final é a verificação `0013_depois` no projeto de teste.
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.

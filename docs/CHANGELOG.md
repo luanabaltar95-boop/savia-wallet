@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Bank Connect 001, etapa B2: banco de dados e segurança (branch `bank-connect-001`, nada aplicado no Supabase)
+- Migração `0013_bank_connect.sql` (aditiva, reexecutável): 7 tabelas `bank_*` com RLS só leitura, schema privado `bank_privado` para token cifrado, cursor e webhooks; funções da pessoa (vincular, conciliar, desfazer, regras, desconectar) e do servidor (conexão, contas, lote idempotente, webhook, status, finalizar desconexão). Não toca na carteira.
+- Verificação antes/depois e reversão da 0013; testes `tests/rls/30_bank.sql` (70), `tests/rls/bank_api.py` (27), `tests/rls/ensaio_0013.sh` (7).
+- Pacote seguro da 0012: cópia dentro do banco, restauração e limpeza (`supabase/backup/`), ensaio em banco igual à produção (`tests/rls/ensaio_0012.sh`, 28/28). Não exige publicar frontend.
+- Frontend não alterado.
+
 ## 2026-12-07 — Bank Connect 001, etapa B1: núcleo de integração sem rede (branch `bank-connect-001`)
 - `js/integracao/`: modelo normalizado independente do provedor, conversor da Plaid (sem rede), sincronização idempotente, saldos (banco × calculado, desconhecido ≠ zero), conciliação em três níveis, regras de automação autorizadas pela pessoa, auditoria com desfazer e operações idempotentes.
 - `tests/integracao.test.mjs`: 40 testes com dados fictícios. Nada do app foi alterado.

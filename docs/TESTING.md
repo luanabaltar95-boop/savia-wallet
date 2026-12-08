@@ -21,12 +21,15 @@ Precisa de `psql` e um Postgres 15+ local (sem Docker):
 ```
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres bash tests/rls/rodar.sh
 ```
-Cria o banco `savia_rls`, simula o Supabase (`tests/rls/00_supabase_shim.sql`), aplica todas as migrações **duas vezes** (precisam ser reexecutáveis) e roda `tests/rls/10_isolamento.sql` com os usuários fictícios A, B e C. Cada linha imprime `OK` ou `FALHA`.
+Cria o banco `savia_rls`, simula o Supabase (`tests/rls/00_supabase_shim.sql`), aplica todas as migrações **duas vezes** (precisam ser reexecutáveis) e roda `tests/rls/10_isolamento.sql` (usuários fictícios A, B e C), `20_sincronizacao.sql` (0012) e `30_bank.sql` (Bank Connect, 70 verificações com dois usuários independentes, anônimo e servidor).
+
+Ensaios de migração (banco separado, parecido com a produção): `bash tests/rls/ensaio_0012.sh` (cópia, antes/depois, app antigo e novo, dois aparelhos, reversão, restauração) e `bash tests/rls/ensaio_0013.sh`. Cada linha imprime `OK` ou `FALHA`.
 
 ## 4. Pela API (como o app faz)
 Com o banco acima, suba o PostgREST (binário em github.com/PostgREST/postgrest/releases) com `db-anon-role = "anon"`, `jwt-secret` igual ao de `tests/rls/api.py` e rode:
 ```
 python3 tests/rls/api.py
+python3 tests/rls/bank_api.py   # Bank Connect: usuários X e Y, tokens, anônimo
 ```
 Gera tokens de A, B e anônimo e tenta ler, alterar, excluir e criar dados do outro pela API REST.
 

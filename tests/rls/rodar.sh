@@ -15,3 +15,4 @@ for f in supabase/migrations/*.sql; do case "$f" in *PRIVADO*) continue;; esac; 
 echo "migrações reexecutadas sem erro"
 psql -q -v ON_ERROR_STOP=1 -d $DB -f tests/rls/10_isolamento.sql
 psql -q -v ON_ERROR_STOP=1 -d $DB -f tests/rls/20_sincronizacao.sql
+psql -q -d $DB -f tests/rls/30_bank.sql
