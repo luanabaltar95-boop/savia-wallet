@@ -41,7 +41,7 @@ banco() {
 import json,sys
 try: d=json.load(open(sys.argv[1]))
 except Exception: print('(sem json)'); sys.exit()
-seguro={k:v for k,v in d.items() if k in ('ok','erro','codigo','contas','passivos','novas','alteradas','removidas','semMudanca','modo','desconectada','dadosApagados','preparando','transacoes')}
+seguro={k:v for k,v in d.items() if k in ('ok','erro','codigo','contas','passivos','novas','alteradas','removidas','semMudanca','modo','desconectada','dadosApagados','preparando','transacoes','emAndamento','voltas')}
 if 'link_token' in d: seguro['link_token']='(recebido, não exibido)'
 if 'conexao' in d: seguro['conexao']='(id recebido)'
 print(json.dumps(seguro, ensure_ascii=False))" "$TMP/r")
@@ -53,6 +53,10 @@ banco '{"acao":"criar_link"}' sem-sessao; [ "$STATUS" = 401 ] && res ok "sem ses
 banco '{"acao":"sincronizar","conexao":"00000000-0000-4000-8000-000000000000"}'; [ "$STATUS" = 404 ] && res ok "conexão inexistente/de outra pessoa → 404" || res x "→ $STATUS $RESUMO"
 echo "2. Link"
 banco '{"acao":"criar_link"}'; [ "$STATUS" = 200 ] && res ok "link token criado $RESUMO" || res x "criar_link → $STATUS $RESUMO"
+echo "2b. Cobertura priorizada (catálogo da Plaid; não garante os dados de cada banco real)"
+banco '{"acao":"instituicoes"}'; [ "$STATUS" = 200 ] && { res ok "catálogo consultado"; python3 -c "
+import json,sys
+for i in json.load(open(sys.argv[1])).get('instituicoes',[]): print(f\"     {i['busca']}: {i['nome']} ({i['id']}) · OAuth {'sim' if i['oauth'] else 'não'} · transações {'sim' if i['transacoes'] else 'não'} · cartões {'sim' if i['cartoes'] else 'não'}\")" "$TMP/r"; } || res x "instituicoes → $STATUS $RESUMO"
 echo "3. Conectar banco de teste da Plaid (Sandbox)"
 banco '{"acao":"sandbox_simular"}'; CX=$(conexao)
 [ "$STATUS" = 201 ] && res ok "conectado $RESUMO" || { res x "sandbox_simular → $STATUS $RESUMO"; [ "$STATUS" = 409 ] && echo "     (já existe uma conexão Sandbox ativa nesta conta: rode de novo depois de desconectar no fim)"; }

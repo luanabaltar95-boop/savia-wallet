@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 — Bank Connect 001, complemento da B3 (itens 4–10; branch `bank-connect-001`, nada publicado)
+- Trava de sincronização por conexão (sem duplicar, sem perder aviso: quem chega depois pede mais uma volta); última sincronização registrada também sem novidade.
+- Ação `instituicoes`: catálogo da Plaid para Citi e Chase (OAuth, transações, cartões).
+- Mapa de custos no código (`CUSTO`) e na documentação; abrir a Savia nunca chama a Plaid.
+- 0014 ampliada antes de qualquer aplicação (trava e última sincronização: 16 funções `bank_srv_*`).
+- Testes de recuperação após falha, decisões da pessoa preservadas, trava e cobertura: funções 25/25.
+- BANK_CONNECT §15: matriz dos requisitos, custos, configuração (secrets, OAuth, webhook, chave, publicação) e checklist das migrações 0012–0014.
+
 ## 2026-12-07 — Bank Connect 001, etapa B3: funções com a Plaid Sandbox (branch `bank-connect-001`, nada publicado)
 - Edge Functions `banco` (criar link, trocar token, contas, saldos, cartões, sincronizar, reconectar, revogar, desconectar, testes de Sandbox) e `banco-webhook` (assinatura ES256, repetidos ignorados, revogação apaga o token).
 - Criptografia AES-256-GCM com versões de chave (rotação) e contexto amarrado; limites de uso; logs sem dados sensíveis; Production recusado no código.

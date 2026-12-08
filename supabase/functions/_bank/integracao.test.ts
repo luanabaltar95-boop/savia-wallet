@@ -46,7 +46,8 @@ const limpar = async () => { await q("truncate bank_privado.limites"); };
 
 await q(`insert into auth.users (id, email) values ('${X}', 'func-x@teste.local'), ('${Y}', 'func-y@teste.local') on conflict do nothing;
   delete from bank_conexoes where user_id in ('${X}', '${Y}'); truncate bank_privado.limites, bank_privado.webhooks;`);
-let cxX = "", cxY = "";
+let cxX = "", cxY = "", cxN = "";
+const itemN = async () => plaid.itens.get(await q(`select id_externo from bank_conexoes where id = '${cxN}'`))!;
 
 Deno.test({ name: "1. sem sessão ou sessão inválida → 401, sem tocar na Plaid", sanitizeOps: false, sanitizeResources: false, fn: async () => {
   const antes = plaid.chamadas.length;
@@ -77,7 +78,7 @@ Deno.test({ name: "3. conectar (Sandbox): conexão, contas, transações e cart�
   igual(await q(`select divida || '|' || coalesce(saldo_atual::text, 'null') from bank_contas where id_externo = 'cc-1'`), "410.00|null", "cartão = dívida");
   igual(await q(`select coalesce(saldo_atual::text, 'null') from bank_contas where id_externo = 'sav-1'`), "null", "saldo desconhecido continua null");
   igual(await q(`select minimo || '|' || vencimento from bank_passivos p join bank_contas c on c.id = p.conta_id where c.id_externo = 'cc-1'`), "25.00|2026-12-23", "passivos");
-  igual(await q(`select position('access-sandbox' in convert_from(token_cifrado, 'LATIN1')) from bank_privado.segredos where conexao_id = '${cxX}'`), "0", "token cifrado no banco");
+  igual(await q(`select position(convert_to('access-sandbox', 'UTF8') in token_cifrado) from bank_privado.segredos where conexao_id = '${cxX}'`), "0", "token cifrado no banco");
   igual(await q(`select count(*) from information_schema.columns where table_name = 'bank_transacoes' and column_name in ('location', 'payment_meta', 'endereco')`), "0", "sem dados desnecessários");
   const rY = await pedir("y", { acao: "sandbox_simular" }); cxY = String(rY.body.conexao);
   igual(rY.status, 201, "Y conecta o próprio banco");
@@ -135,7 +136,7 @@ Deno.test({ name: "8. duas sincronizações ao mesmo tempo: nenhuma duplicação
   await limpar();
   plaid.itens.get("item-sim-1")!.paginas.push({ added: [tx("t6-1", "chk-1", 7, "2026-12-18", "BANCA")], modified: [], removed: [] });
   const rs = await Promise.all([pedir("x", { acao: "sincronizar", conexao: cxX }), pedir("x", { acao: "sincronizar", conexao: cxX })]);
-  verdade(rs.every((r) => [200, 409].includes(r.status)), `status ${rs.map((r) => r.status)}`);
+  verdade(rs.every((r) => [200, 202].includes(r.status)), `status ${rs.map((r) => r.status)}`);
   igual(await q(`select count(*) from bank_transacoes where id_externo = 't6-1'`), "1", "uma só");
 } });
 
@@ -272,6 +273,88 @@ Deno.test({ name: "18. desconectar: Plaid falha → fica desconectando (sem sinc
   verdade(Number(await q(`select count(*) from bank_transacoes where conexao_id = '${cxX}'`)) > 0, "revogar mantém o histórico");
   igual(await q(`select count(*) from wallet_carteiras`), carteiraAntes, "carteiras intactas");
   igual((await pedir("x", { acao: "sincronizar", conexao: cxX })).status, 404, "conexão desconectada some para ações");
+} });
+
+Deno.test({ name: "20. última sincronização bem-sucedida: registrada mesmo sem novidade; falha não registra", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const r = await pedir("x", { acao: "sandbox_simular" }); cxN = String(r.body.conexao);
+  igual(r.status, 201, "nova conexão de X");
+  await q(`update bank_conexoes set ultima_sync = '2026-01-01' where id = '${cxN}'`);
+  igual((await pedir("x", { acao: "sincronizar", conexao: cxN })).body.semMudanca, true, "sem novidade");
+  igual(await q(`select ultima_sync > '2026-12-01' from bank_conexoes where id = '${cxN}'`), "t", "registrada");
+  await q(`update bank_conexoes set ultima_sync = '2026-01-01' where id = '${cxN}'`);
+  plaid.falhar("/transactions/sync", "INTERNAL_SERVER_ERROR", 1, "API_ERROR", 500);
+  igual((await pedir("x", { acao: "sincronizar", conexao: cxN })).status, 502, "falhou");
+  igual(await q(`select ultima_sync::date from bank_conexoes where id = '${cxN}'`), "2026-01-01", "falha não conta como sincronização");
+} });
+
+Deno.test({ name: "21. recuperação: falha no meio da paginação não grava nada nem avança o cursor; a próxima traz tudo", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  const cursorAntes = await q(`select cursor from bank_privado.segredos where conexao_id = '${cxN}'`);
+  const n = it.paginas.length;
+  it.paginas.push({ added: [tx(`r1-${n}`, it.contas[0].account_id, 3, "2026-12-20", "A")], modified: [], removed: [] },
+    { added: [tx(`r2-${n}`, it.contas[0].account_id, 4, "2026-12-20", "B")], modified: [], removed: [] });
+  plaid.falharNaPagina = n + 1;
+  igual((await pedir("x", { acao: "sincronizar", conexao: cxN })).status, 502, "falhou na 2ª página");
+  igual(await q(`select count(*) from bank_transacoes where id_externo in ('r1-${n}', 'r2-${n}')`), "0", "nada pela metade (nem a 1ª página)");
+  igual(await q(`select cursor from bank_privado.segredos where conexao_id = '${cxN}'`), cursorAntes, "cursor não avançou");
+  const r = await pedir("x", { acao: "sincronizar", conexao: cxN });
+  igual([r.status, r.body.novas], [200, 2], "recuperou as duas páginas");
+} });
+
+Deno.test({ name: "22. recuperação: se a gravação falha, o cursor não avança; quando o dado fica válido, entra", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  const cursorAntes = await q(`select cursor from bank_privado.segredos where conexao_id = '${cxN}'`);
+  it.paginas.push({ added: [tx("g1", "conta-nova", 5, "2026-12-21", "C"), tx("g2", it.contas[0].account_id, 6, "2026-12-21", "D")], modified: [], removed: [] });
+  verdade((await pedir("x", { acao: "sincronizar", conexao: cxN })).status >= 500, "gravação recusada (conta ainda desconhecida)");
+  igual(await q(`select count(*) from bank_transacoes where id_externo in ('g1', 'g2')`), "0", "nada gravado");
+  igual(await q(`select cursor from bank_privado.segredos where conexao_id = '${cxN}'`), cursorAntes, "cursor não avançou");
+  it.contas.push({ account_id: "conta-nova", name: "New Checking", mask: "4444", type: "depository", subtype: "checking", balances: { current: null, available: null, limit: null, iso_currency_code: "USD" } });
+  igual((await pedir("x", { acao: "sincronizar", conexao: cxN })).body.novas, 2, "entrou depois");
+} });
+
+Deno.test({ name: "23. trava: sincronizações simultâneas — uma executa, a outra pede mais uma volta; nada duplica", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  it.paginas.push({ added: [tx("s1", it.contas[0].account_id, 8, "2026-12-22", "E")], modified: [], removed: [] });
+  plaid.atrasoMs = 250;
+  const [a, b] = await Promise.all([pedir("x", { acao: "sincronizar", conexao: cxN }), new Promise((r) => setTimeout(r, 60)).then(() => pedir("x", { acao: "sincronizar", conexao: cxN }))]);
+  plaid.atrasoMs = 0;
+  igual([a.status, b.status], [200, 202], "uma executa, a outra fica em andamento");
+  igual(b.body.emAndamento, true, "avisada");
+  igual(a.body.voltas, 2, "a primeira fez mais uma volta pelo pedido da segunda");
+  igual(await q(`select count(*) from bank_transacoes where id_externo = 's1'`), "1", "sem duplicar");
+  igual(await q(`select count(*) from bank_privado.travas`), "0", "trava solta no fim");
+} });
+
+Deno.test({ name: "24. alterações do banco não apagam decisões da pessoa (conciliação fica, pede revisão; carteira intacta)", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  const carteira = await q(`select coalesce(md5(string_agg(dados::text, '|' order by user_id)), '-') from wallet_carteiras`);
+  const txId = await q(`select id from bank_transacoes where id_externo = 'g2'`);
+  await q(`select set_config('request.jwt.claims', '{"sub":"${X}","role":"authenticated"}', false); set role authenticated;
+    select bank_conciliar('${txId}', 'gasto', null, null, null, '{}'); reset role;`);
+  const ext = await q(`select id_externo from bank_transacoes where id = '${txId}'`);
+  it.paginas.push({ added: [], modified: [tx(ext, it.contas[0].account_id, 33, "2026-12-20", "A")], removed: [] });
+  await pedir("x", { acao: "sincronizar", conexao: cxN });
+  igual(await q(`select revisar || '|' || valor from bank_transacoes where id = '${txId}'`), "true|-33.00", "valor novo + marcada para revisão");
+  it.paginas.push({ added: [], modified: [], removed: [{ transaction_id: ext, account_id: it.contas[0].account_id }] });
+  await pedir("x", { acao: "sincronizar", conexao: cxN });
+  igual(await q(`select motivo_remocao || '|' || revisar from bank_transacoes where id = '${txId}'`), "banco|true", "removida pelo banco, pede revisão");
+  igual(await q(`select count(*) from bank_conciliacoes where transacao_id = '${txId}' and desfeita_em is null`), "1", "decisão da pessoa preservada");
+  igual(await q(`select coalesce(md5(string_agg(dados::text, '|' order by user_id)), '-') from wallet_carteiras`), carteira, "nenhuma carteira mudou");
+} });
+
+Deno.test({ name: "25. cobertura priorizada: Citi e Chase no catálogo, com OAuth e produtos", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const r = await pedir("x", { acao: "instituicoes" });
+  igual(r.status, 200, "status");
+  const l = r.body.instituicoes as any[];
+  igual(l.map((i) => i.busca), ["Citi", "Chase"], "ordem de prioridade");
+  verdade(l.every((i) => i.oauth && i.transacoes && typeof i.cartoes === "boolean"), "OAuth e produtos informados");
+  verdade(plaid.chamadasDe("/institutions/search").every((c) => c.corpo.country_codes[0] === "US"), "só EUA");
 } });
 
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {

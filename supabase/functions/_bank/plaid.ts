@@ -13,11 +13,21 @@ export const URL_AMBIENTE: Record<string, string> = { sandbox: "https://sandbox.
 const PERMITIDOS = new Set([
   "/link/token/create", "/item/public_token/exchange", "/item/get", "/item/remove", "/item/webhook/update",
   "/accounts/get", "/accounts/balance/get", "/transactions/sync", "/liabilities/get",
-  "/webhook_verification_key/get", "/institutions/get_by_id",
+  "/webhook_verification_key/get", "/institutions/get_by_id", "/institutions/search",
   "/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login",
 ]);
 const SO_SANDBOX = new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login"]);
 export const PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] }); // Balance não é produto do Link
+
+// Custo futuro (fora do Sandbox, que é sempre grátis). Conferido em plaid.com/docs/account/billing (12/2026).
+// Assinatura mensal por Item enquanto houver acesso: Transactions (inclui /transactions/sync) e Liabilities.
+// Por chamada: /accounts/balance/get (só quando a pessoa pede "saldo agora"). /transactions/refresh não é usado.
+// Sem custo próprio: /accounts/get, /item/*, /link/token/create, /institutions/*, webhooks.
+export const CUSTO: Record<string, "assinatura" | "por_chamada" | "sem_custo"> = {
+  "/transactions/sync": "assinatura", "/liabilities/get": "assinatura", "/accounts/balance/get": "por_chamada",
+  "/accounts/get": "sem_custo", "/link/token/create": "sem_custo", "/item/public_token/exchange": "sem_custo", "/item/get": "sem_custo",
+  "/item/remove": "sem_custo", "/institutions/search": "sem_custo", "/institutions/get_by_id": "sem_custo", "/webhook_verification_key/get": "sem_custo",
+};
 
 export class ErroPlaid extends Error {
   constructor(public codigo: string, public tipo: string, public status: number, public requestId: string | null) {

@@ -48,11 +48,12 @@ export const LIMITES: Record<string, { max: number; por: "pessoa" | "conexao" }>
   criar_link: { max: 10, por: "pessoa" }, reconectar: { max: 10, por: "conexao" }, reconectado: { max: 10, por: "conexao" },
   trocar: { max: 5, por: "pessoa" }, contas: { max: 12, por: "conexao" }, sincronizar: { max: 12, por: "conexao" },
   saldos: { max: 6, por: "conexao" }, passivos: { max: 12, por: "conexao" }, revogar: { max: 10, por: "conexao" },
-  desconectar: { max: 10, por: "conexao" }, sandbox_simular: { max: 5, por: "pessoa" }, sandbox_testar: { max: 10, por: "conexao" },
+  desconectar: { max: 10, por: "conexao" }, sandbox_simular: { max: 5, por: "pessoa" }, instituicoes: { max: 5, por: "pessoa" }, sandbox_testar: { max: 10, por: "conexao" },
 };
 export const LIMITE_PESSOA_HORA = 60;
 export const LIMITE_WEBHOOK_ITEM_HORA = 30;
 export const ESCOPOS = ["transactions", "liabilities", "balance"];
+export const PRIORIDADE = ["Citi", "Chase"];
 const SANDBOX_INSTITUICAO = "ins_109508"; // "First Platypus Bank", instituição de teste da Plaid
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -142,6 +143,19 @@ async function executar(acao: string, user: string, corpo: Record<string, unknow
   switch (acao) {
     case "criar_link": return criarLink(user, null, d);
     case "trocar": return trocar(user, corpo, d);
+    case "instituicoes": {
+      // Cobertura priorizada (Citi e Chase), direto do catálogo da Plaid. Sandbox mostra o catálogo,
+      // mas não garante que cada banco real entregue todos os dados: conferir de novo ao conectar.
+      const lista: Record<string, unknown>[] = [];
+      for (const busca of PRIORIDADE) {
+        const r = await d.plaid("/institutions/search", { query: busca, products: ["transactions"], country_codes: ["US"], options: { include_optional_metadata: false } });
+        for (const i of (r.institutions || []).slice(0, 3)) {
+          const produtos: string[] = Array.isArray(i.products) ? i.products : [];
+          lista.push({ busca, id: i.institution_id, nome: i.name, oauth: !!i.oauth, transacoes: produtos.includes("transactions"), cartoes: produtos.includes("liabilities") });
+        }
+      }
+      return ok({ instituicoes: lista });
+    }
     case "sandbox_simular": {
       const pt = await d.plaid("/sandbox/public_token/create", {
         institution_id: SANDBOX_INSTITUICAO, initial_products: [...PRODUTOS.obrigatorios, ...PRODUTOS.opcionais], options: { webhook: d.webhookUrl },
@@ -180,7 +194,10 @@ async function acaoComToken(acao: string, cx: Conexao, token: string, corpo: Rec
       case "contas": return ok({ contas: await salvarContas(cx, token, d) });
       case "saldos": return ok({ contas: await salvarContas(cx, token, d, true) });
       case "passivos": return ok({ passivos: await salvarPassivos(cx, token, d) });
-      case "sincronizar": return ok(await sincronizar(cx, token, d));
+      case "sincronizar": {
+        const r = await sincronizarComTrava(cx, token, d);
+        return r ? ok(r) : ok({ emAndamento: true }, 202); // já há uma em curso: ela fará mais uma volta
+      }
       case "sandbox_testar": {
         if (corpo.teste === "webhook") await d.plaid("/sandbox/item/fire_webhook", { access_token: token, webhook_code: "SYNC_UPDATES_AVAILABLE" });
         else if (corpo.teste === "reset_login") await d.plaid("/sandbox/item/reset_login", { access_token: token });
@@ -243,7 +260,7 @@ async function trocar(user: string, corpo: Record<string, unknown>, d: Deps): Pr
   const contas = await salvarContas(cx, token, d);
   // Primeira sincronização e dados de cartão: se ainda não estiverem prontos, o webhook da Plaid avisa depois
   const extras: Record<string, unknown> = {};
-  try { extras.transacoes = await sincronizar({ ...cx, cursor: null }, token, d); } catch (e) { extras.transacoes = { adiado: codigoDe(e) }; }
+  try { extras.transacoes = (await sincronizarComTrava({ ...cx, cursor: null }, token, d)) ?? { emAndamento: true }; } catch (e) { extras.transacoes = { adiado: codigoDe(e) }; }
   try { extras.passivos = await salvarPassivos(cx, token, d); } catch (e) { extras.passivos = { adiado: codigoDe(e) }; }
   return ok({ conexao: cxId, contas, ...extras }, 201);
 }
@@ -298,7 +315,10 @@ export async function sincronizar(cx: Conexao, token: string, d: Deps): Promise<
       if (e instanceof ErroPlaid && e.codigo === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION") continue;
       throw e;
     }
-    if (cursor === inicial && !r.added.length && !r.modified.length && !r.removed.length) return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
+    if (cursor === inicial && !r.added.length && !r.modified.length && !r.removed.length) {
+      await d.rpc("bank_srv_sync_ok", { p_conexao: cx.id }); // sem novidade também é sincronização bem-sucedida
+      return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
+    }
     // Contas primeiro (as transações apontam para elas)
     if (contas) await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: contas.map((a) => linhaConta(normal.conta(cx.id, a))) });
     else await salvarContas(cx, token, d);
@@ -310,6 +330,32 @@ export async function sincronizar(cx: Conexao, token: string, d: Deps): Promise<
     return { novas: res?.novas ?? 0, alteradas: res?.alteradas ?? 0, removidas: res?.removidas ?? 0, revisar: res?.revisar ?? 0, reenvio: res?.aplicado === false };
   }
   throw new ErroPlaid("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "TRANSACTIONS_ERROR", 400, null);
+}
+
+// Uma sincronização por conexão de cada vez (trava no banco, expira sozinha em 2 min se a função cair).
+// Quem chega com a trava ocupada pede "mais uma volta"; quem está sincronizando relê o cursor e repete
+// antes de soltar — nada se perde e nada duplica. Devolve null se outra já está em curso.
+export const TRAVA_SEGUNDOS = 120;
+export async function sincronizarComTrava(cx: Conexao, token: string, d: Deps): Promise<Record<string, unknown> | null> {
+  const chave = `sync:${cx.id}`;
+  if (!(await d.rpc("bank_srv_trava", { p_chave: chave, p_segundos: TRAVA_SEGUNDOS }))) return null;
+  const soltarTudo = async () => { for (let i = 0; i < 3 && await d.rpc("bank_srv_soltar", { p_chave: chave, p_segundos: TRAVA_SEGUNDOS }); i++); };
+  try {
+    let total = { novas: 0, alteradas: 0, removidas: 0, revisar: 0 } as Record<string, any>;
+    for (let volta = 0; volta < 3; volta++) {
+      const atual: Conexao | null = await d.rpc("bank_srv_conexao", { p_conexao: cx.id }); // cursor sempre relido do banco
+      if (!atual || !["ativa", "atualizando", "reconectar", "indisponivel"].includes(atual.status)) break;
+      const r = await sincronizar({ ...cx, cursor: atual.cursor }, token, d);
+      for (const k of ["novas", "alteradas", "removidas", "revisar"]) total[k] += Number(r[k] || 0);
+      total = { ...r, ...Object.fromEntries(["novas", "alteradas", "removidas", "revisar"].map((k) => [k, total[k]])), voltas: volta + 1 };
+      if (!(await d.rpc("bank_srv_soltar", { p_chave: chave, p_segundos: TRAVA_SEGUNDOS }))) return total;
+    }
+    await soltarTudo();
+    return total;
+  } catch (e) {
+    await soltarTudo().catch(() => {});
+    throw e;
+  }
 }
 
 // Desconectar / revogar: 1) para a sincronização e aplica a escolha de reter ou apagar;
@@ -382,7 +428,7 @@ async function processarWebhook(cx: Conexao, tipo: string, codigo: string, w: an
   const token = await abrirToken(cx, cx.user_id, d);
   if (tipo === "TRANSACTIONS" && ["SYNC_UPDATES_AVAILABLE", "INITIAL_UPDATE", "HISTORICAL_UPDATE", "DEFAULT_UPDATE"].includes(codigo)) {
     if (cx.status === "revogada") return "IGNORADO";
-    await sincronizar(cx, token, d); return "SINCRONIZADO";
+    return (await sincronizarComTrava(cx, token, d)) ? "SINCRONIZADO" : "EM_ANDAMENTO";
   }
   if (tipo === "LIABILITIES" && codigo === "DEFAULT_UPDATE") { await salvarPassivos(cx, token, d); return "PASSIVOS"; }
   if (tipo === "ITEM" && codigo === "NEW_ACCOUNTS_AVAILABLE") { await salvarContas(cx, token, d); return "CONTAS"; }

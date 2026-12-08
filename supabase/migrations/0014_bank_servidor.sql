@@ -39,6 +39,47 @@ begin
   return true;
 end $$;
 
+-- ---------- Trava de sincronização (uma por conexão; expira sozinha se a função cair) ----------
+-- Pedido que chega com a trava ocupada marca "de_novo": quem está sincronizando faz mais uma volta
+-- antes de soltar, então nenhum aviso da Plaid se perde.
+create table if not exists bank_privado.travas (
+  chave text primary key check (length(chave) between 3 and 200),
+  ate timestamptz not null,
+  de_novo boolean not null default false
+);
+alter table bank_privado.travas enable row level security;
+revoke all on bank_privado.travas from public, anon, authenticated;
+
+create or replace function bank_privado.trava_pegar(p_chave text, p_segundos integer)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  insert into bank_privado.travas (chave, ate) values (p_chave, now() + make_interval(secs => p_segundos))
+    on conflict (chave) do update set ate = excluded.ate, de_novo = false where bank_privado.travas.ate < now();
+  get diagnostics n = row_count;
+  if n = 0 then update bank_privado.travas set de_novo = true where chave = p_chave; end if;
+  return n = 1;
+end $$;
+
+-- Solta a trava; devolve true se alguém pediu outra volta enquanto ela estava ocupada (e mantém a trava)
+create or replace function bank_privado.trava_soltar(p_chave text, p_segundos integer)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare outra boolean;
+begin
+  update bank_privado.travas set de_novo = false, ate = now() + make_interval(secs => p_segundos)
+    where chave = p_chave and de_novo returning true into outra;
+  if outra then return true; end if;
+  delete from bank_privado.travas where chave = p_chave;
+  return false;
+end $$;
+
+-- Sincronização que terminou sem novidade também conta como bem-sucedida
+create or replace function bank_privado.sync_ok(p_conexao uuid)
+returns void language sql security definer set search_path = '' as $$
+  update public.bank_conexoes set ultima_sync = now(), status = 'ativa', erro_codigo = null, atualizada_em = now()
+    where id = p_conexao and status in ('ativa', 'atualizando', 'reconectar', 'indisponivel')
+$$;
+
 -- ---------- Registrar conexão com ambiente (substitui a versão da 0013) ----------
 drop function if exists bank_privado.registrar_conexao(uuid, text, text, text, text, text[], bytea, bytea, smallint);
 create or replace function bank_privado.registrar_conexao(p_user uuid, p_ambiente text, p_provedor text, p_item text, p_instituicao text,
@@ -192,6 +233,13 @@ returns void language sql security definer set search_path = '' as $$ select ban
 
 create or replace function public.bank_srv_limite(p_chave text, p_janela_seg integer, p_max integer)
 returns boolean language sql security definer set search_path = '' as $$ select bank_privado.limite(p_chave, p_janela_seg, p_max) $$;
+
+create or replace function public.bank_srv_trava(p_chave text, p_segundos integer)
+returns boolean language sql security definer set search_path = '' as $$ select bank_privado.trava_pegar(p_chave, p_segundos) $$;
+create or replace function public.bank_srv_soltar(p_chave text, p_segundos integer)
+returns boolean language sql security definer set search_path = '' as $$ select bank_privado.trava_soltar(p_chave, p_segundos) $$;
+create or replace function public.bank_srv_sync_ok(p_conexao uuid)
+returns void language sql security definer set search_path = '' as $$ select bank_privado.sync_ok(p_conexao) $$;
 
 -- ---------- Permissões ----------
 do $$ declare f record; begin

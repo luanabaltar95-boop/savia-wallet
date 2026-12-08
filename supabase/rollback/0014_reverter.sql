@@ -9,6 +9,10 @@ end $$;
 drop function if exists bank_privado.limite(text, integer, integer);
 drop function if exists bank_privado.salvar_passivos(uuid, jsonb);
 drop table if exists bank_privado.limites;
+drop function if exists bank_privado.trava_pegar(text, integer);
+drop function if exists bank_privado.trava_soltar(text, integer);
+drop function if exists bank_privado.sync_ok(uuid);
+drop table if exists bank_privado.travas;
 -- desconectar/registrar_conexao/marcar_status voltam a funcionar pela versão da 0013 se ela for reaplicada;
 -- a coluna ambiente fica (sem perda de dado; inofensiva para a 0013).
 notify pgrst, 'reload schema';

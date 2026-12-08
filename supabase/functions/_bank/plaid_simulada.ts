@@ -15,6 +15,8 @@ export class PlaidSimulada {
   chamadas: { caminho: string; corpo: any }[] = [];
   falhas = new Map<string, { codigo: string; tipo?: string; status?: number; vezes: number }>();
   mutarNaPagina: number | null = null;
+  falharNaPagina: number | null = null;
+  atrasoMs = 0;
   credenciais = { id: "0123456789abcdef01234567", secret: "segredo-sandbox-ficticio-0000000000" };
   private n = 0;
   private servidor: Deno.HttpServer | null = null;
@@ -80,9 +82,16 @@ export class PlaidSimulada {
       case "/transactions/sync": {
         const n = corpo.cursor ? Number(String(corpo.cursor).replace("cur-", "")) : 0;
         if (this.mutarNaPagina !== null && n === this.mutarNaPagina) { this.mutarNaPagina = null; return erro("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "TRANSACTIONS_ERROR"); }
+        if (this.falharNaPagina !== null && n === this.falharNaPagina) { this.falharNaPagina = null; return erro("INTERNAL_SERVER_ERROR", "API_ERROR", 500); }
+        if (this.atrasoMs) await new Promise((r) => setTimeout(r, this.atrasoMs));
         const pg = item!.paginas[n];
         if (!pg) return resp(200, { added: [], modified: [], removed: [], accounts: item!.contas, next_cursor: `cur-${n}`, has_more: false, request_id: "r" });
         return resp(200, { ...pg, accounts: item!.contas, next_cursor: `cur-${n + 1}`, has_more: n + 1 < item!.paginas.length, request_id: "r" });
+      }
+      case "/institutions/search": {
+        const cat = [{ institution_id: "ins_5", name: "Citibank Online", oauth: true, products: ["transactions", "liabilities", "balance"], country_codes: ["US"] },
+          { institution_id: "ins_56", name: "Chase", oauth: true, products: ["transactions", "liabilities", "balance"], country_codes: ["US"] }];
+        return resp(200, { institutions: cat.filter((i) => i.name.toLowerCase().includes(String(corpo.query).toLowerCase())), request_id: "r" });
       }
       case "/sandbox/item/fire_webhook": case "/sandbox/item/reset_login": return resp(200, { webhook_fired: true, reset_login: true, request_id: "r" });
     }
