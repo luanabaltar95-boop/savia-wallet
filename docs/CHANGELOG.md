@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — Bank Connect 001, etapa B1: núcleo de integração sem rede (branch `bank-connect-001`)
+- `js/integracao/`: modelo normalizado independente do provedor, conversor da Plaid (sem rede), sincronização idempotente, saldos (banco × calculado, desconhecido ≠ zero), conciliação em três níveis, regras de automação autorizadas pela pessoa, auditoria com desfazer e operações idempotentes.
+- `tests/integracao.test.mjs`: 40 testes com dados fictícios. Nada do app foi alterado.
+- Verificado (só leitura): a migração 0012 ainda não está aplicada em produção; instruções em `BANK_CONNECT.md` (1A).
+
 ## 2026-12-07 — Bank Connect 001: proposta da integração bancária (branch `bank-connect-001`, só documento)
 - `docs/BANK_CONNECT.md`: arquitetura com a Plaid (só leitura: Link, Transactions, Balance, Liabilities), tabelas `bank_*`, segurança, conciliação pela pessoa, configurações, testes, custos (Trial: 10 Items) e etapas B0–B7. Nada implementado, nenhum banco conectado.
 

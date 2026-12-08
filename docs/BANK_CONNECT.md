@@ -1,6 +1,6 @@
 # Savia Bank Connect 001 — integração bancária (EUA, Plaid)
 
-> **Status: proposta (entrega inicial).** Nada foi implementado, nenhuma conta Plaid foi criada por mim, nenhuma chave foi pedida e nenhum banco real foi conectado. Este documento é a base para aprovar a implementação em etapas.
+> **Status (07/12/2026):** arquitetura **aprovada**. **B1 concluída** (núcleo sem rede, `js/integracao/`, 40 testes). Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
 > Informações da Plaid conferidas na documentação oficial em 07/12/2026. Condições comerciais e cobertura mudam: conferir de novo no Dashboard antes de cada etapa.
 
 ## 0. Resumo
@@ -8,7 +8,9 @@
 - **Plano:** Trial gratuito (até **10 Production Items**; remover um Item **não** devolve a vaga). Piloto: Citibank e Chase (2 Items).
 - **Arquitetura:** tudo que é sensível roda em **Supabase Edge Functions**; tokens criptografados numa tabela sem acesso pelo navegador; dados bancários em **tabelas próprias** (`bank_*`), separadas da carteira.
 - **Regra central:** o servidor **nunca escreve na carteira** (`wallet_carteiras.dados`). O app mostra o que veio do banco e a pessoa confirma; só então a carteira muda, pelo mesmo caminho que já existe (importação de extrato e "Atualizar saldo"). Assim não há despesa automática, nem dupla contagem, nem previsão apagada.
-- **Antes de qualquer banco real:** migração 0012 aplicada, testes de segurança e de integridade passando, Sandbox validado, aprovação da dona.
+- **Automação progressiva** (seção 5A): 1) dados do banco sincronizados sozinhos; 2) movimentos recorrentes conciliados por **regras autorizadas pela pessoa** (ex.: salário de US$ 1.100 no Citi toda sexta); 3) desconhecido ou ambíguo pede confirmação. Opcional, reversível, auditável e sem duplicar.
+- **Saldos** (seção 5B): o saldo do banco aparece sozinho, separado do calculado; diferença nunca vira despesa.
+- **Antes de qualquer banco real:** migração 0012 aplicada (**hoje: não aplicada**, ver 1A), testes de segurança e de integridade passando, Sandbox validado, aprovação da dona.
 
 ---
 
@@ -36,6 +38,17 @@
 2. Bloco `origem` (`manual` · `importacao` · `integracao`) nas entidades que receberem dado do banco (`docs/DATA_MODEL.md` já prevê).
 3. `id` estável em gastos/transferências criados por conciliação (para desfazer e para não duplicar).
 4. Suite de integridade (seção 9) passando na carteira de teste.
+
+### 1A. Migração 0012 — status verificado em 07/12/2026
+Verificação só de leitura no painel do Supabase (Database → Functions e Triggers do projeto `savia-wallet`): **não existe** a função `wallet_salvar_carteira` nem o gatilho `wallet_carteira_versao`. Conclusão: **a 0012 não está aplicada**. O app publicado funciona assim mesmo (grava sem versão), mas **sem a proteção contra sobrescrita entre aparelhos**, que é obrigatória antes de dados bancários reais.
+
+Como aplicar (pela dona, no SQL Editor do Supabase; detalhes em `RELEASE_002.md`, Fase S):
+1. Backup/export das tabelas `wallet_*`; anotar contagens.
+2. Rodar `supabase/verificacao/0012_antes.sql` → todas as linhas `ok = true`.
+3. Rodar `supabase/migrations/0012_sincronizacao.sql` (numa transação: aplica inteira ou nada).
+4. Rodar `supabase/verificacao/0012_depois.sql` → 12 linhas `ok = true`; contagens iguais.
+5. Teste com conta de teste: duas abas, um gasto em cada → os dois ficam.
+Rollback: `supabase/rollback/0012_reverter.sql` (remove função, gatilho e coluna; dados ficam). Não mexe em permissões. Pode ser aplicada antes ou depois de qualquer deploy.
 
 ---
 
@@ -122,6 +135,30 @@ App lê bank_contas/bank_transacoes (RLS: só as minhas, sem token)
 Regras: chaves estrangeiras com `on delete cascade` a partir de `auth.users`; nenhuma tabela `bank_*` dentro do JSON da carteira; nenhum dado de outra pessoa alcançável por join ou função.
 
 ---
+
+## 5A. Automação progressiva (três níveis)
+| Nível | O que acontece | Quando |
+|---|---|---|
+| **1. Sincronizado** | saldos, transações e dados de cartão chegam sozinhos nas tabelas `bank_*` | sempre (não muda a carteira) |
+| **2. Regra autorizada** | movimento recorrente reconhecido por uma **regra que a pessoa criou/autorizou** é conciliado sem pedir confirmação | só com regra ativa |
+| **3. Confirmação** | sugestão boa = 1 toque; ambíguo ou desconhecido = pergunta simples | sem regra, ou regra não segura |
+
+Regra = critério explícito, sem aprendizado: conta do banco, tipo (`entrada` ou `conta`), alvo (ex.: a entrada "Salário"), valor + tolerância, moeda, janela de dias e, opcionalmente, texto da descrição. Proposta pela Savia depois de uma confirmação ("Sempre que cair ~US$ 1.100 no Citi perto de sexta, é o meu salário?"), **criada só com autorização**.
+
+Proteções:
+- **Opcional e reversível:** sem regra, nada é automático; desativar a regra para na hora; cada conciliação automática tem **desfazer** (operação inversa).
+- **Auditável:** cada conciliação registra autor (`pessoa` ou `regra` + id/versão da regra), transação, alvo e operações.
+- **Sem duplicar:** o alvo de um período só é conciliado uma vez (segundo depósito igual na mesma semana → confirmação); cada operação tem chave idempotente (`transação > tipo > alvo`).
+- **Conservadora:** pendente, moeda diferente, valor fora da tolerância, mais de uma regra ou mais de uma ocorrência na janela → não automatiza.
+- Tabelas na B2: `bank_regras` (versão, ativa, criada/desativada em) e `bank_conciliacoes` (registro de auditoria).
+
+## 5B. Saldos
+- O saldo informado pelo banco **aparece sozinho** (fonte "banco" + data); a pessoa não redigita.
+- O saldo **calculado** pela Savia (saldo base + movimentos registrados) fica **ao lado**, identificado; a diferença é mostrada, nunca vira despesa.
+- Aceitar o saldo do banco = operação `atualizar_saldo` (o mesmo "Atualizar saldo" de hoje: saldo + data + histórico).
+- Um saldo digitado à mão **mais recente** que o do banco continua valendo até a próxima sincronização.
+- Saldo desconhecido fica de fora da soma "Nos bancos", que avisa que está incompleta; cartão e crédito disponível nunca entram.
+- Multimoeda: cada conta tem a sua moeda; somas avisam quando misturam moedas (conversão segue as cotações que a Savia já usa).
 
 ## 6. Conciliação (como o dado do banco entra no plano)
 
@@ -210,12 +247,36 @@ Princípio: **o banco informa, a pessoa decide.** Nada é marcado como pago só 
 | Etapa | Entrega | Dado real? | Aprovação |
 |---|---|---|---|
 | **B0** | este documento | não | revisar |
-| **B1** | núcleo sem rede: tipos normalizados, conversão de sinal, aplicar sync, motor de sugestões (sobre `importar.js`), bloco `origem`; testes de unidade | não | preview |
+| **B1** ✅ | núcleo sem rede (`js/integracao/`): modelo normalizado, provedor Plaid (só conversão), catálogo de provedores, sincronização idempotente, saldos, conciliação, regras (nível 2), auditoria, operações; 40 testes | não | **feita — aguardando revisão** |
 | **B2** | migração 0013 + testes RLS (local e `savia-dev`) | não | dona aplica no teste |
 | **B3** | funções `banco` e `banco-webhook` com Plaid **Sandbox**; testes de funções e webhook | Sandbox | preview |
 | **B4** | Bancos: Conectar banco, vincular, estados, última atualização, desconectar; Sandbox no preview | Sandbox | preview |
 | **B5** | Conferir movimentos + Hoje (entradas confirmadas, pagamentos, transferências, cartões) | Sandbox | preview |
 | **B6** | revisão de segurança + suite de integridade + 0012 confirmada → aprovação → Trial → **conectar Citi (1 Item)** → validar → Chase | **sim** | dona, a cada passo |
 | **B7** | expansão (Capital One, Amex, BoA, …) conforme cobertura | sim | dona |
+
+## 12. Resultado da B1 (07/12/2026)
+**Arquivos** (`js/integracao/`, sem rede, sem DOM, sem chaves; roda no navegador, no Node e no Deno):
+| Arquivo | Papel |
+|---|---|
+| `modelo.js` | formato normalizado (conta externa, transação, passivo de cartão, lote), chave estável `provedor:conexão:id`, desconhecido = `null`, moeda ISO |
+| `provedores/plaid.js` | JSON da Plaid → modelo (sinal invertido, crédito = dívida, campos nulos) |
+| `provedores/index.js` | catálogo e contrato comum dos provedores (hoje: Plaid, EUA, só leitura) |
+| `sincronizacao.js` | aplica lotes do `/transactions/sync`: idempotente, tudo ou nada, recusa cursor fora de ordem, pendente → confirmada, revisão quando o banco muda algo já conciliado |
+| `saldos.js` | banco × calculado × manual, soma "Nos bancos" com desconhecidos, dívida do cartão |
+| `conciliacao.js` | decisão por transação: aguardar / automática / sugerida / confirmar |
+| `regras.js` | regras autorizadas (nível 2), desativar/reativar, proposta de regra |
+| `auditoria.js` | registro de conciliações e desfazer |
+| `operacoes.js` | únicas operações que podem mudar a carteira, com chave idempotente e inversa |
+
+**Testes:** `node tests/integracao.test.mjs` → **40/40**. Unidade total do projeto: **173/173**. Nenhum arquivo do app, das telas ou do banco de dados foi alterado.
+
+**Riscos e dependências para seguir**
+- **0012 não aplicada** → bloqueia dados reais (B6). Pode ser aplicada a qualquer momento pela dona.
+- Na B5, a carteira precisa guardar o registro de conciliações e as chaves de operação aplicadas (para desfazer e não duplicar entre aparelhos) — depende da 0012.
+- Tolerâncias (US$ 1 ou 1%; janelas de 4–5 dias) são iniciais: calibrar com o Sandbox e com o histórico real da dona.
+- Cobertura de Liabilities por instituição ainda não confirmada (Citi/Chase): conferir no Sandbox/Dashboard.
+- B2 cria tabelas no banco: migração 0013 aplicada **primeiro no projeto de teste** e só depois, com aprovação, em produção.
+- Trial: cada conexão real gasta 1 das 10 vagas para sempre; a B6 conecta uma instituição por vez.
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.
