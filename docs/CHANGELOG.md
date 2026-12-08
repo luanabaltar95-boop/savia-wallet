@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — Bank Connect 001, etapa B3: funções com a Plaid Sandbox (branch `bank-connect-001`, nada publicado)
+- Edge Functions `banco` (criar link, trocar token, contas, saldos, cartões, sincronizar, reconectar, revogar, desconectar, testes de Sandbox) e `banco-webhook` (assinatura ES256, repetidos ignorados, revogação apaga o token).
+- Criptografia AES-256-GCM com versões de chave (rotação) e contexto amarrado; limites de uso; logs sem dados sensíveis; Production recusado no código.
+- Migração `0014_bank_servidor.sql` (ambiente por conexão, limites, funções só do servidor) com verificação, reversão e ensaio.
+- Testes: 7 de unidade + 19 ponta a ponta (banco local + Plaid simulada); roteiro `tests/bank/testar_sandbox.sh` para o Sandbox real.
+- Frontend não alterado.
+
 ## 2026-12-07 — Bank Connect 001, etapa B2: banco de dados e segurança (branch `bank-connect-001`, nada aplicado no Supabase)
 - Migração `0013_bank_connect.sql` (aditiva, reexecutável): 7 tabelas `bank_*` com RLS só leitura, schema privado `bank_privado` para token cifrado, cursor e webhooks; funções da pessoa (vincular, conciliar, desfazer, regras, desconectar) e do servidor (conexão, contas, lote idempotente, webhook, status, finalizar desconexão). Não toca na carteira.
 - Verificação antes/depois e reversão da 0013; testes `tests/rls/30_bank.sql` (70), `tests/rls/bank_api.py` (27), `tests/rls/ensaio_0013.sh` (7).

@@ -1,6 +1,6 @@
 # Savia Bank Connect 001 — integração bancária (EUA, Plaid)
 
-> **Status (07/12/2026):** arquitetura **aprovada**. **B1 aprovada** (núcleo sem rede, `js/integracao/`, 40 testes). **B2 concluída — aguardando revisão** (migração 0013 + 70 testes de segurança no banco + 27 pela API; pacote seguro da 0012 ensaiado, 28/28). Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
+> **Status (07/12/2026):** arquitetura **aprovada**. **B1 aprovada** (núcleo sem rede, `js/integracao/`, 40 testes). **B2 aprovada** (migração 0013 + testes de segurança; pacote seguro da 0012). **B3 concluída — aguardando revisão** (funções `banco` e `banco-webhook`, só Sandbox; migração 0014; 26 testes de funções + ensaios; nada publicado). Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
 > Informações da Plaid conferidas na documentação oficial em 07/12/2026. Condições comerciais e cobertura mudam: conferir de novo no Dashboard antes de cada etapa.
 
 ## 0. Resumo
@@ -277,8 +277,8 @@ Princípio: **o banco informa, a pessoa decide.** Nada é marcado como pago só 
 |---|---|---|---|
 | **B0** | este documento | não | revisar |
 | **B1** ✅ | núcleo sem rede (`js/integracao/`): modelo normalizado, provedor Plaid (só conversão), catálogo de provedores, sincronização idempotente, saldos, conciliação, regras (nível 2), auditoria, operações; 40 testes | não | **aprovada** |
-| **B2** ✅ | migração 0013 + 70 testes no banco + 27 pela API (dois usuários fictícios) + pacote seguro da 0012 (ensaio 28/28) | não | **feita — aguardando revisão**; dona aplica no teste |
-| **B3** | funções `banco` e `banco-webhook` com Plaid **Sandbox**; testes de funções e webhook | Sandbox | preview |
+| **B2** ✅ | migração 0013 + 70 testes no banco + 27 pela API (dois usuários fictícios) + pacote seguro da 0012 (ensaio 28/28) | não | **aprovada**; dona aplica no teste |
+| **B3** ✅ | funções `banco` e `banco-webhook` (só Sandbox) + migração 0014; testes ponta a ponta com banco local e Plaid simulada; roteiro de validação no Sandbox real | Sandbox | **feita — aguardando revisão**; dona publica no teste |
 | **B4** | Bancos: Conectar banco, vincular, estados, última atualização, desconectar; Sandbox no preview | Sandbox | preview |
 | **B5** | Conferir movimentos + Hoje (entradas confirmadas, pagamentos, transferências, cartões) | Sandbox | preview |
 | **B6** | revisão de segurança + suite de integridade + 0012 confirmada → aprovação → Trial → **conectar Citi (1 Item)** → validar → Chase | **sim** | dona, a cada passo |
@@ -376,5 +376,80 @@ Provas pedidas: um usuário não consulta os bancos de outro (nem filtrando por 
 - **pg_graphql**: as tabelas `bank_*` aparecem também no GraphQL do Supabase, com a mesma RLS (só leitura das próprias linhas). Não usamos GraphQL; pode ser desligado depois, se a dona quiser.
 - Funções `security definer` rodam com o dono da migração (`postgres`, padrão do SQL Editor); aplicar sempre pelo SQL Editor, não por outro usuário.
 - O ensaio usa um Postgres local que imita o Supabase; a confirmação final é a verificação `0013_depois` no projeto de teste.
+
+## 14. Resultado da B3 (07/12/2026)
+Nada publicado: nenhuma função no Supabase, nenhum secret criado, nenhuma chamada à Plaid real. Tudo testado localmente com banco real (Postgres + PostgREST, como no Supabase) e uma **Plaid simulada** com as respostas da documentação.
+
+### 14.1 Arquivos
+| Arquivo | Papel |
+|---|---|
+| `supabase/functions/banco/index.ts` | pedidos da pessoa (exige sessão; CORS só para `SAVIA_ORIGENS`; corpo ≤ 16 KB) |
+| `supabase/functions/banco-webhook/index.ts` | avisos da Plaid (sem sessão; assinatura verificada no código; corpo bruto ≤ 64 KB; responde rápido e trabalha em segundo plano) |
+| `supabase/functions/_bank/logica.ts` | todas as ações e o roteamento dos webhooks; reaproveita a B1 (`js/integracao/provedores/plaid.js`) e grava pelas funções da B2/0014 |
+| `_bank/cripto.ts` | AES-256-GCM com versões de chave e contexto amarrado |
+| `_bank/plaid.ts` | cliente Plaid: só Sandbox, lista fechada de endpoints de leitura |
+| `_bank/webhook.ts` | verificação ES256 + idade + hash do corpo |
+| `_bank/servidor.ts` | configuração (falha fechada) e chamadas ao Supabase |
+| `supabase/migrations/0014_bank_servidor.sql` (+ `verificacao/0014_*`, `rollback/0014_reverter.sql`) | ambiente por conexão, limites de uso, 13 funções `bank_srv_*` só para `service_role`, desconexão no servidor, passivos |
+| `tests/bank/funcoes.sh` | unidade (7) + ponta a ponta (19) |
+| `tests/bank/testar_sandbox.sh` | validação nas funções publicadas no projeto de teste, com a Plaid Sandbox de verdade |
+
+### 14.2 Ações
+| Ação (`banco`) | O que faz | Plaid |
+|---|---|---|
+| `criar_link` | Link novo: `transactions` + `liabilities` (opcional), EUA, webhook | `/link/token/create` |
+| `trocar` | troca o `public_token`, cifra o token, registra a conexão, traz contas, transações e cartão | `/item/public_token/exchange`, `/item/get`, `/accounts/get`, `/transactions/sync`, `/liabilities/get` |
+| `contas` · `saldos` · `passivos` | contas (cache) · saldo na hora · fatura/mínimo/vencimento/APR | `/accounts/get` · `/accounts/balance/get` · `/liabilities/get` |
+| `sincronizar` | incremental pelo cursor | `/transactions/sync` |
+| `reconectar` · `reconectado` | Link em update mode (sem produtos, com o token) · confirma e volta a "ativa" | `/link/token/create` · `/item/get` |
+| `revogar` | revoga o acesso na Plaid e apaga o token; **mantém o histórico** | `/item/remove` |
+| `desconectar` (`apagar: true/false`) | igual a revogar, com escolha de apagar contas/transações/cartões trazidos | `/item/remove` |
+| `sandbox_simular` · `sandbox_testar` | só Sandbox: conecta o banco de teste da Plaid; dispara webhook / expira o login | `/sandbox/...` |
+
+Webhooks tratados: `TRANSACTIONS` (`SYNC_UPDATES_AVAILABLE`, `INITIAL/HISTORICAL/DEFAULT_UPDATE`) → sincroniza; `LIABILITIES DEFAULT_UPDATE` → cartões; `ITEM ERROR`, `PENDING_EXPIRATION`, `PENDING_DISCONNECT` → "reconectar"/"indisponível"; `USER_PERMISSION_REVOKED`, `USER_ACCOUNT_REVOKED` → "revogada" e **token apagado na hora**; `LOGIN_REPAIRED` → "ativa"; `NEW_ACCOUNTS_AVAILABLE` → contas.
+
+### 14.3 Segurança → como foi feito
+| Requisito | Como |
+|---|---|
+| Autenticação em toda operação da pessoa | sessão do Supabase conferida no Auth (`/auth/v1/user`); o dono vem da sessão, nunca do corpo |
+| Propriedade das conexões | conexão sempre buscada já filtrada pelo dono; de outra pessoa ou inexistente = mesma resposta "não encontrada", **sem nenhuma chamada à Plaid** |
+| Criptografia autenticada | AES-256-GCM, IV aleatório de 12 bytes, tag de 128 bits; contexto amarrado (ambiente, provedor, item, pessoa): token copiado para outra linha não decifra |
+| Chaves separadas dos dados | chaves só nos secrets das funções (`SAVIA_BANK_CHAVES`); no banco só bytes cifrados + IV + versão |
+| Rotação futura | várias versões de chave ao mesmo tempo; cifra com a atual e recifra a antiga no primeiro uso; depois a versão antiga sai dos secrets |
+| Assinatura dos webhooks | ES256 obrigatório, chave por `kid` da Plaid (cache, expiração respeitada), `iat` ≤ 5 min, SHA-256 do corpo bruto comparado em tempo constante |
+| Eventos repetidos | hash do corpo único no banco; repetido = ignorado; sincronização idempotente pelo cursor; duas sincronizações ao mesmo tempo não duplicam |
+| Rate limiting | por pessoa (60/h no total) e por ação/conexão (ex.: sincronizar 12/h, saldos 6/h, conectar 5/h); webhooks 30/h por item; contador atômico no banco |
+| Erros seguros | respostas curtas em português, com código só quando a tela precisa agir (`RECONECTAR`, `INDISPONIVEL`, `JA_CONECTADO`); mensagem da Plaid nunca repassada |
+| Logs | só função, ação, evento, status, código e duração. Teste confirma: sem tokens, credenciais, valores, descrições, nomes ou ids de pessoa |
+| Sandbox × Production | `PLAID_ENV` precisa ser `sandbox` e `SAVIA_BANK_PROJETO` precisa ser `teste`; `production` é **recusado no código** (só a B6 libera, com aprovação); tokens conferidos pelo prefixo (`access-sandbox-`, `public-sandbox-`); cada conexão guarda o ambiente e não é usada em outro; **sem troca automática de ambiente** |
+| Só leitura | lista fechada de endpoints: nenhum de Auth, Transfer, ACH, pagamento, Signal ou Identity (teste confirma que nem chegam à rede) |
+| Sem acesso órfão | se a gravação falhar depois da troca, o acesso recém-criado é revogado na Plaid; conexão duplicada da mesma instituição também |
+| Desconexão segura | para a sincronização na hora; se a Plaid falhar, fica "desconectando" (nunca volta a "ativa") e a pessoa tenta de novo |
+
+### 14.4 Resultados
+| Suite | Resultado |
+|---|---|
+| Funções — unidade (`_bank/unidade.test.ts`) | **7/7** |
+| Funções — ponta a ponta (`_bank/integracao.test.ts`, banco + Plaid simulada, pessoas X e Y) | **19/19** |
+| Banco (`tests/rls/rodar.sh`, inclui as funções do servidor) | **117/117** |
+| API (`api.py` + `bank_api.py`) | **11/11** + **37/37** |
+| Ensaios 0012 · 0013 · 0014 | **28/28** · **7/7** · **8/8** |
+| Unidade do app · login (`entrar`) | **173/173** · **16/16** (frontend não alterado) |
+
+### 14.5 Como validar no Sandbox de verdade (você, no projeto de TESTE `savia-dev`)
+1. **Banco (SQL Editor do savia-dev):** 0012 (se ainda não estiver lá), depois `0013_antes` → `0013_bank_connect` → `0013_depois`, depois `0014_antes` → `0014_bank_servidor` → `0014_depois`. Todas as linhas `ok = true`.
+2. **Plaid:** criar a conta em dashboard.plaid.com (grátis; Sandbox não usa vaga do Trial e **não** exige pedir Production). Na área de chaves (*Keys*) do Dashboard: `client_id` e o secret de **Sandbox**. Não me mande nenhum dos dois.
+3. **Chave de cifragem:** no seu Terminal, `openssl rand -base64 32`. Copie direto para o secret abaixo; não salve em arquivo nem me mande.
+4. **Secrets** (painel do savia-dev → *Edge Functions → Secrets*): `SAVIA_BANK_PROJETO=teste`, `PLAID_ENV=sandbox`, `PLAID_CLIENT_ID`, `PLAID_SECRET`, `SAVIA_BANK_CHAVES=1:<chave>`, `SAVIA_BANK_CHAVE_ATUAL=1`, `SAVIA_ORIGENS=<URL do preview>`.
+5. **Publicar** (Terminal, na pasta do projeto, com o CLI ligado ao savia-dev): `supabase functions deploy banco --use-api` e `supabase functions deploy banco-webhook --no-verify-jwt --use-api` (o `--use-api` permite usar o núcleo da B1, que fica fora de `supabase/`).
+6. **Testar:** `bash tests/bank/testar_sandbox.sh` com a conta de teste. Ele conecta o banco de teste da Plaid, traz contas/saldos/cartões/transações, dispara webhook, expira o login para testar a reconexão e desconecta apagando os dados. Mostra só status e resumo.
+
+### 14.6 Riscos e dependências
+- **Validação real pendente:** a Plaid simulada segue a documentação, mas a confirmação é o roteiro 14.5 no Sandbox. Pontos a observar: `optional_products: ["liabilities"]` no Link e o primeiro `/transactions/sync` logo após conectar (pode vir vazio até o webhook `INITIAL_UPDATE`; está tratado).
+- **Publicação com `--use-api`:** necessária para o import da B1 de fora de `supabase/`. Se o CLI do seu computador for antigo, atualizar antes.
+- **Webhook que falha no processamento** não é reprocessado pelo reenvio da Plaid (o hash já foi registrado); fica marcado no banco e a próxima sincronização pelo cursor recupera tudo.
+- **Retenção do contador de limites:** registros com mais de 1 dia são apagados na própria checagem.
+- **0012 em produção** continua bloqueando dados reais (B6). Production segue recusado no código.
+- A tela (conectar, estados, reconectar com o Link) é a B4.
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.

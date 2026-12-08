@@ -60,6 +60,7 @@ Camada comum: provedores, conexões, consentimentos, contas externas (id externo
 - Próximo passo para família: tabela de workspaces com membros e papéis (ver ROADMAP).
 
 ## Decisões (ADR curtas)
+- **ADR-025 — Funções bancárias: dono pela sessão, ambiente travado, token amarrado ao contexto (Bank Connect B3).** `banco` confere a sessão no Auth e busca toda conexão já filtrada pelo dono; `banco-webhook` só confia na assinatura ES256 da Plaid. Token cifrado com AES-256-GCM e AAD (ambiente, provedor, item, pessoa), chaves versionadas nos secrets. Ambiente é configuração explícita + prefixo do token + coluna da conexão; Production recusado até a B6. As funções do servidor ficam no `public` como `bank_srv_*`, executáveis só por `service_role` (o schema privado não é exposto). Ver `BANK_CONNECT.md` §14.
 - **ADR-024 — Dados bancários fora da carteira, navegador só lê (Bank Connect B2).** Tabelas `bank_*` com RLS de leitura das próprias linhas; nenhuma escrita direta pelo navegador; decisões da pessoa por funções que conferem `auth.uid()`; FKs compostas (id, user_id) garantem o mesmo dono em toda a cadeia; token cifrado na Edge Function, só bytes no schema `bank_privado` (sem acesso pela API), chave fora do banco. O servidor nunca grava em `wallet_carteiras`. Ver `BANK_CONNECT.md` §13.
 - **ADR-001 — Sem framework.** Manter módulos nativos: deploy simples, sem build. (mantida)
 - **ADR-002 — Goal Engine separado da UI** (`js/goals/`). Home, Ajustes e plano consomem o mesmo resultado; cálculo testável em Node.

@@ -10,9 +10,9 @@ X, Y = "c3c3c3c3-0000-4000-8000-0000000000c3", "d4d4d4d4-0000-4000-8000-00000000
 PREPARO = f"""
 insert into auth.users (id, email) values ('{X}', 'api-x@teste.local'), ('{Y}', 'api-y@teste.local') on conflict (id) do nothing;
 set role service_role;
-select bank_privado.registrar_conexao('{X}', 'plaid', 'item-api-x', 'ins_x', 'Banco X (teste)', array['transactions'], '\\x00112233445566778899aabbccddeeff'::bytea, '\\x000102030405060708090a0b'::bytea, 1::smallint)
+select bank_privado.registrar_conexao('{X}', 'sandbox', 'plaid', 'item-api-x', 'ins_x', 'Banco X (teste)', array['transactions'], '\\x00112233445566778899aabbccddeeff'::bytea, '\\x000102030405060708090a0b'::bytea, 1::smallint)
   where not exists (select 1 from bank_conexoes where id_externo = 'item-api-x');
-select bank_privado.registrar_conexao('{Y}', 'plaid', 'item-api-y', 'ins_y', 'Banco Y (teste)', array['transactions'], '\\x00112233445566778899aabbccddeeff'::bytea, '\\x000102030405060708090a0b'::bytea, 1::smallint)
+select bank_privado.registrar_conexao('{Y}', 'sandbox', 'plaid', 'item-api-y', 'ins_y', 'Banco Y (teste)', array['transactions'], '\\x00112233445566778899aabbccddeeff'::bytea, '\\x000102030405060708090a0b'::bytea, 1::smallint)
   where not exists (select 1 from bank_conexoes where id_externo = 'item-api-y');
 select bank_privado.salvar_contas((select id from bank_conexoes where id_externo = 'item-api-x'), '[{{"id_externo":"x-chk","tipo":"corrente","moeda":"USD","saldo_atual":100}}]');
 select bank_privado.salvar_contas((select id from bank_conexoes where id_externo = 'item-api-y'), '[{{"id_externo":"y-chk","tipo":"corrente","moeda":"USD","saldo_atual":200}}]');
@@ -66,6 +66,10 @@ s, d = req("X", "GET", "/segredos", perfil="bank_privado"); check(s >= 400, f"AP
 s, d = req("X", "GET", "/segredos"); check(s >= 400, f"API: tabela de tokens não existe na API pública ({s})")
 s, d = req("X", "POST", "/rpc/aplicar_lote", {}, perfil="bank_privado"); check(s >= 400, f"API: X chama função do servidor → recusado ({s})")
 s, d = req("X", "GET", "/bank_conexoes?select=*"); check(s == 200 and not any(k for c in d for k in c if "token" in k or "cursor" in k), "API: conexão vista pelo navegador não tem token nem cursor")
+for f, corpo in (("bank_srv_conexao", {"p_conexao": IDS["cxY"]}), ("bank_srv_conexao", {"p_item": "item-api-y"}), ("bank_srv_limite", {"p_chave": "x", "p_janela_seg": 1, "p_max": 9}),
+                 ("bank_srv_desconectar", {"p_conexao": IDS["cxY"], "p_user": Y, "p_apagar": True}), ("bank_srv_marcar_status", {"p_conexao": IDS["cxY"], "p_status": "ativa"})):
+    s, d = req("X", "POST", f"/rpc/{f}", corpo); check(s >= 400, f"API: X chama {f} → recusado ({s})")
+    s, d = req("anon", "POST", f"/rpc/{f}", corpo); check(s >= 400, f"API: anônimo chama {f} → recusado ({s})")
 # 4. Não autenticado
 for t in ("bank_conexoes", "bank_contas", "bank_transacoes", "bank_passivos", "bank_conciliacoes", "bank_regras", "bank_eventos"):
     s, d = req("anon", "GET", f"/{t}"); check(vazio_ou_negado(s, d), f"API: anônimo não lê {t} ({s})")

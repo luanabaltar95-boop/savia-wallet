@@ -30,8 +30,8 @@ insert into auth.users (id, email) values (:A, 'banco-a@teste.local'), (:B, 'ban
 select pg_temp.como(null, 'service_role');
 create temp table ids (nome text primary key, id uuid);
 grant all on ids to public;
-insert into ids select 'cxA', bank_privado.registrar_conexao(:A, 'plaid', 'item-A', 'ins_citi', 'Citi (teste)', array['transactions', 'liabilities'], '\x00112233445566778899aabbccddeeff00'::bytea, '\x000102030405060708090a0b'::bytea, 1::smallint);
-insert into ids select 'cxB', bank_privado.registrar_conexao(:B, 'plaid', 'item-B', 'ins_chase', 'Chase (teste)', array['transactions'], '\xffeeddccbbaa99887766554433221100ff'::bytea, '\x0b0a09080706050403020100'::bytea, 1::smallint);
+insert into ids select 'cxA', bank_privado.registrar_conexao(:A, 'sandbox', 'plaid', 'item-A', 'ins_citi', 'Citi (teste)', array['transactions', 'liabilities'], '\x00112233445566778899aabbccddeeff00'::bytea, '\x000102030405060708090a0b'::bytea, 1::smallint);
+insert into ids select 'cxB', bank_privado.registrar_conexao(:B, 'sandbox', 'plaid', 'item-B', 'ins_chase', 'Chase (teste)', array['transactions'], '\xffeeddccbbaa99887766554433221100ff'::bytea, '\x0b0a09080706050403020100'::bytea, 1::smallint);
 select bank_privado.salvar_contas((select id from ids where nome = 'cxA'), '[{"id_externo":"a-chk","tipo":"corrente","nome":"Checking A","final":"0001","moeda":"USD","saldo_atual":1250.40,"saldo_disponivel":1200.40},
   {"id_externo":"a-cc","tipo":"cartao","nome":"Card A","final":"9999","moeda":"USD","divida":810.55,"limite":2000,"credito_disponivel":1189.45},
   {"id_externo":"a-sav","tipo":"poupanca","nome":"Savings A","moeda":"USD","saldo_atual":null}]');
@@ -149,7 +149,7 @@ select pg_temp.recusa(format('select bank_privado.conciliar_por_regra(%L, %L, ''
 -- ---------- 6. Integridade referencial e dados ----------
 select pg_temp.recusa(format('insert into bank_contas (conexao_id, user_id, id_externo, tipo) values (%L, %L, ''x'', ''corrente'')',
   (select id from ids where nome = 'cxA'), 'b2b2b2b2-0000-4000-8000-0000000000b2'), 'Conta não pode ser de dono diferente da conexão');
-select pg_temp.recusa(format('select bank_privado.registrar_conexao(%L, ''plaid'', ''item-A2'', ''ins_citi'', null, array[''transactions''], ''\x00112233445566778899aabbccddeeff''::bytea, ''\x000102030405060708090a0b''::bytea, 1::smallint)',
+select pg_temp.recusa(format('select bank_privado.registrar_conexao(%L, ''sandbox'', ''plaid'', ''item-A2'', ''ins_citi'', null, array[''transactions''], ''\x00112233445566778899aabbccddeeff''::bytea, ''\x000102030405060708090a0b''::bytea, 1::smallint)',
   'a1a1a1a1-0000-4000-8000-0000000000a1'), 'Segunda conexão viva da mesma instituição é recusada (protege as vagas do Trial)');
 select pg_temp.recusa(format('select bank_privado.salvar_contas(%L, ''[{"id_externo":"a-cc2","tipo":"cartao","saldo_atual":10}]'')', (select id from ids where nome = 'cxA')), 'Cartão com saldo de dinheiro é recusado (dívida ≠ dinheiro)');
 select pg_temp.recusa(format('select bank_privado.salvar_contas(%L, ''[{"id_externo":"a-x","tipo":"corrente","moeda":"usd"}]'')', (select id from ids where nome = 'cxA')), 'Moeda fora do padrão ISO é recusada');
@@ -174,7 +174,7 @@ select pg_temp.ok(not exists (select 1 from bank_privado.segredos where conexao_
 select pg_temp.ok((select status from bank_conexoes where id = (select id from ids where nome = 'cxA')) = 'desconectada'
   and (select count(*) from bank_transacoes where conexao_id = (select id from ids where nome = 'cxA')) > 0
   and (select bool_and(not ativa) from bank_regras where user_id = 'a1a1a1a1-0000-4000-8000-0000000000a1'), 'Histórico mantido (escolha da pessoa) e regras desligadas');
-select pg_temp.ok(bank_privado.registrar_conexao('a1a1a1a1-0000-4000-8000-0000000000a1', 'plaid', 'item-A-novo', 'ins_citi', null, array['transactions'],
+select pg_temp.ok(bank_privado.registrar_conexao('a1a1a1a1-0000-4000-8000-0000000000a1', 'sandbox', 'plaid', 'item-A-novo', 'ins_citi', null, array['transactions'],
   '\x00112233445566778899aabbccddeeff'::bytea, '\x000102030405060708090a0b'::bytea, 1::smallint) is not null, 'Depois de desconectada, pode conectar a mesma instituição de novo');
 -- B: revogação pelo banco e depois desconexão apagando os dados
 select bank_privado.marcar_status((select id from ids where nome = 'cxB'), 'revogada');
@@ -194,3 +194,12 @@ select pg_temp.ok((select count(*) = 2 and bool_and(c.dados = a.dados and c.vers
 delete from auth.users where id = 'b2b2b2b2-0000-4000-8000-0000000000b2';
 select pg_temp.ok(not exists (select 1 from bank_conexoes where user_id = 'b2b2b2b2-0000-4000-8000-0000000000b2') and not exists (select 1 from bank_eventos where user_id = 'b2b2b2b2-0000-4000-8000-0000000000b2')
   and (select count(*) from bank_privado.segredos s join bank_conexoes c on c.id = s.conexao_id where c.user_id = 'b2b2b2b2-0000-4000-8000-0000000000b2') = 0, 'Conta excluída: dados bancários e segredos apagados em cascata');
+
+-- ---------- 8. Funções do servidor (0014): o navegador nunca chama ----------
+select pg_temp.ok((select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'bank\_srv\_%'
+  and (has_function_privilege('authenticated', p.oid, 'EXECUTE') or has_function_privilege('anon', p.oid, 'EXECUTE'))) = 0, 'Nenhuma função bank_srv_* executável por anon/authenticated');
+select pg_temp.como('a1a1a1a1-0000-4000-8000-0000000000a1', 'authenticated');
+select pg_temp.recusa(format('select bank_srv_conexao(%L)', (select id from ids where nome = 'cxA')), 'Pessoa não lê token cifrado pela função do servidor');
+select pg_temp.recusa('select bank_srv_limite(''x'', 60, 1000)', 'Pessoa não mexe nos limites');
+select pg_temp.recusa('select bank_srv_registrar_webhook(repeat(''b'', 64), null, null, null)', 'Pessoa não registra webhook');
+reset role;

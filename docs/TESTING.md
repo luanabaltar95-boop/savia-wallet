@@ -41,6 +41,8 @@ PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.t
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/sessoes.test.py       # 14 (token de 5 s)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/login_0010.test.py    # 22 (concorrência, privacidade, gatilho, HMAC, compatibilidade)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/correcao_0009.test.py # 0009 × app publicado
+deno test supabase/functions/_bank/unidade.test.ts                                          # Bank Connect: cifragem, webhook, travas (7)
+bash tests/bank/funcoes.sh   # Bank Connect: ponta a ponta com banco local + Plaid simulada (19); DENO=… POSTGREST=…
 deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (14)
 ```
 `tests/e2e/subir.sh [0009|0010|0011]` sobe a pilha até a migração escolhida.
