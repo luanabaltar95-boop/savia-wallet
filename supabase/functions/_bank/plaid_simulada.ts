@@ -17,6 +17,8 @@ export class PlaidSimulada {
   mutarNaPagina: number | null = null;
   falharNaPagina: number | null = null;
   atrasoMs = 0;
+  atrasoUmaVezMs = 0; // atrasa só a próxima resposta de /transactions/sync, já montada (dados "velhos")
+  removerSemEfeito = false; // simula /item/remove que responde 200 mas não revoga
   credenciais = { id: "0123456789abcdef01234567", secret: "segredo-sandbox-ficticio-0000000000" };
   private n = 0;
   private servidor: Deno.HttpServer | null = null;
@@ -74,7 +76,7 @@ export class PlaidSimulada {
         return resp(200, { access_token: it.token, item_id: it.id, request_id: "r" });
       }
       case "/item/get": return resp(200, { item: { item_id: item!.id, institution_id: item!.instituicao, error: null }, request_id: "r" });
-      case "/item/remove": item!.removido = true; return resp(200, { request_id: "r" });
+      case "/item/remove": if (!this.removerSemEfeito) item!.removido = true; return resp(200, { request_id: "r" });
       case "/accounts/get": case "/accounts/balance/get": return resp(200, { accounts: item!.contas, item: { item_id: item!.id }, request_id: "r" });
       case "/liabilities/get":
         if (item!.erroLiabilities) return erro(item!.erroLiabilities, "ITEM_ERROR");
@@ -85,8 +87,10 @@ export class PlaidSimulada {
         if (this.falharNaPagina !== null && n === this.falharNaPagina) { this.falharNaPagina = null; return erro("INTERNAL_SERVER_ERROR", "API_ERROR", 500); }
         if (this.atrasoMs) await new Promise((r) => setTimeout(r, this.atrasoMs));
         const pg = item!.paginas[n];
-        if (!pg) return resp(200, { added: [], modified: [], removed: [], accounts: item!.contas, next_cursor: `cur-${n}`, has_more: false, request_id: "r" });
-        return resp(200, { ...pg, accounts: item!.contas, next_cursor: `cur-${n + 1}`, has_more: n + 1 < item!.paginas.length, request_id: "r" });
+        const corpoR = JSON.parse(JSON.stringify(!pg ? { added: [], modified: [], removed: [], accounts: item!.contas, next_cursor: `cur-${n}`, has_more: false, request_id: "r" }
+          : { ...pg, accounts: item!.contas, next_cursor: `cur-${n + 1}`, has_more: n + 1 < item!.paginas.length, request_id: "r" }));
+        if (this.atrasoUmaVezMs) { const ms = this.atrasoUmaVezMs; this.atrasoUmaVezMs = 0; await new Promise((r) => setTimeout(r, ms)); }
+        return resp(200, corpoR);
       }
       case "/institutions/search": {
         const cat = [{ institution_id: "ins_5", name: "Citibank Online", oauth: true, products: ["transactions", "liabilities", "balance"], country_codes: ["US"] },

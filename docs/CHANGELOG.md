@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-08 — Bank Connect: trava com dono e revogação confirmada (branch `bank-connect-001`, nada aplicado)
+- Trava de sincronização com dono, renovada a cada página; contas + transações + cursor gravados numa só transação que confere a trava. Sincronização que perdeu a trava não grava nada nem solta a de outra; saldo mais novo não é trocado por um mais velho.
+- Desconexão só apaga o token depois de confirmar na Plaid que o acesso foi revogado; aviso de revogação pelo banco também remove o acesso na Plaid.
+- 0014 ajustada antes de qualquer aplicação. Testes: funções 28/28, banco 127/127.
+
 ## 2026-12-08 — Bank Connect 001, complemento da B3 (itens 4–10; branch `bank-connect-001`, nada publicado)
 - Trava de sincronização por conexão (sem duplicar, sem perder aviso: quem chega depois pede mais uma volta); última sincronização registrada também sem novidade.
 - Ação `instituicoes`: catálogo da Plaid para Citi e Chase (OAuth, transações, cartões).

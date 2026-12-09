@@ -67,7 +67,7 @@ s, d = req("X", "GET", "/segredos"); check(s >= 400, f"API: tabela de tokens nã
 s, d = req("X", "POST", "/rpc/aplicar_lote", {}, perfil="bank_privado"); check(s >= 400, f"API: X chama função do servidor → recusado ({s})")
 s, d = req("X", "GET", "/bank_conexoes?select=*"); check(s == 200 and not any(k for c in d for k in c if "token" in k or "cursor" in k), "API: conexão vista pelo navegador não tem token nem cursor")
 for f, corpo in (("bank_srv_conexao", {"p_conexao": IDS["cxY"]}), ("bank_srv_conexao", {"p_item": "item-api-y"}), ("bank_srv_limite", {"p_chave": "x", "p_janela_seg": 1, "p_max": 9}),
-                 ("bank_srv_desconectar", {"p_conexao": IDS["cxY"], "p_user": Y, "p_apagar": True}), ("bank_srv_marcar_status", {"p_conexao": IDS["cxY"], "p_status": "ativa"}), ("bank_srv_trava", {"p_chave": "sync:x", "p_segundos": 999}), ("bank_srv_sync_ok", {"p_conexao": IDS["cxY"]})):
+                 ("bank_srv_desconectar", {"p_conexao": IDS["cxY"], "p_user": Y, "p_apagar": True}), ("bank_srv_marcar_status", {"p_conexao": IDS["cxY"], "p_status": "ativa"}), ("bank_srv_trava", {"p_chave": "sync:x", "p_segundos": 999}), ("bank_srv_gravar_sync", {"p_chave": "sync:x", "p_dono": IDS["cxY"], "p_inicio": "2026-01-01", "p_conexao": IDS["cxY"], "p_contas": [], "p_cursor_anterior": None, "p_proximo_cursor": "x", "p_adicionadas": [], "p_modificadas": [], "p_removidas": []})):
     s, d = req("X", "POST", f"/rpc/{f}", corpo); check(s >= 400, f"API: X chama {f} → recusado ({s})")
     s, d = req("anon", "POST", f"/rpc/{f}", corpo); check(s >= 400, f"API: anônimo chama {f} → recusado ({s})")
 # 4. Não autenticado

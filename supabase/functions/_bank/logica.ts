@@ -26,6 +26,7 @@ export type Deps = {
   redirectUri: string | null;
   log: (e: Record<string, unknown>) => void;
   agora: () => number; // ms
+  travaSegundos?: number; // só testes reduzem
 };
 export type Resposta = { status: number; body: Record<string, unknown>; depois?: () => Promise<void> };
 
@@ -132,9 +133,10 @@ function traduzir(e: unknown): Resposta {
   }
   if (e instanceof ErroBanco) {
     if (e.codigo === "P0002") return erro(404, MSG.naoEncontrada);
-    if (e.codigo === "40001") return erro(409, MSG.ocupado, "OCUPADO");
+    if (e.codigo === "40001" || e.codigo === "55P03") return erro(409, MSG.ocupado, "OCUPADO");
     if (e.codigo === "23505") return erro(409, MSG.jaConectado, "JA_CONECTADO");
   }
+  if (e instanceof TravaPerdida) return erro(409, MSG.ocupado, "OCUPADO");
   if (e instanceof Error && e.message === "TOKEN_INTEGRIDADE") return erro(500, MSG.falha);
   return erro(500, MSG.falha);
 }
@@ -294,17 +296,30 @@ async function salvarPassivos(cx: Conexao, token: string, d: Deps): Promise<numb
   }
 }
 
-// /transactions/sync incremental pelo cursor guardado. Todas as páginas são juntadas e aplicadas
+// /transactions/sync incremental pelo cursor guardado. Todas as páginas são juntadas e gravadas
 // de uma vez (tudo ou nada). Mudança durante a paginação → recomeça do cursor original (regra da Plaid).
+// Sempre dentro de uma trava com dono: renovada a cada página; se a trava se perder (ou o tempo
+// estourar) a sincronização para SEM gravar. A gravação confere a trava na mesma transação.
 export const PAGINAS_MAX = 50;
-export async function sincronizar(cx: Conexao, token: string, d: Deps): Promise<Record<string, unknown>> {
+export const TRAVA_SEGUNDOS = 120;
+export const ORCAMENTO_MS = 90_000; // folga antes do prazo da trava
+export class TravaPerdida extends Error { constructor() { super("TRAVA_PERDIDA"); } }
+type Trava = { chave: string; dono: string; segundos: number };
+
+export async function sincronizar(cx: Conexao, token: string, d: Deps, trava: Trava): Promise<Record<string, unknown>> {
   const inicial = cx.cursor || null;
+  const inicio = d.agora();
+  const renovar = async () => {
+    if (d.agora() - inicio > ORCAMENTO_MS * (trava.segundos / TRAVA_SEGUNDOS)) throw new TravaPerdida();
+    if (!(await d.rpc("bank_srv_renovar", { p_chave: trava.chave, p_dono: trava.dono, p_segundos: trava.segundos }))) throw new TravaPerdida();
+  };
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     let cursor = inicial, contas: any[] | null = null;
     const r: { added: any[]; modified: any[]; removed: any[] } = { added: [], modified: [], removed: [] };
     try {
       for (let p = 0; ; p++) {
         if (p >= PAGINAS_MAX) throw new Error("PAGINAS_DEMAIS");
+        await renovar();
         const pg = await d.plaid("/transactions/sync", { access_token: token, count: 500, ...(cursor ? { cursor } : {}) });
         r.added.push(...(pg.added || [])); r.modified.push(...(pg.modified || [])); r.removed.push(...(pg.removed || []));
         if (Array.isArray(pg.accounts)) contas = pg.accounts;
@@ -315,46 +330,64 @@ export async function sincronizar(cx: Conexao, token: string, d: Deps): Promise<
       if (e instanceof ErroPlaid && e.codigo === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION") continue;
       throw e;
     }
-    if (cursor === inicial && !r.added.length && !r.modified.length && !r.removed.length) {
-      await d.rpc("bank_srv_sync_ok", { p_conexao: cx.id }); // sem novidade também é sincronização bem-sucedida
-      return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
-    }
-    // Contas primeiro (as transações apontam para elas)
-    if (contas) await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: contas.map((a) => linhaConta(normal.conta(cx.id, a))) });
-    else await salvarContas(cx, token, d);
+    const semMudanca = cursor === inicial && !r.added.length && !r.modified.length && !r.removed.length;
+    if (!contas && !semMudanca) { await renovar(); contas = (await d.plaid("/accounts/get", { access_token: token })).accounts || []; }
     const lote = normal.lote(cx.id, inicial, { ...r, next_cursor: cursor });
-    const res = await d.rpc("bank_srv_aplicar_lote", {
-      p_conexao: cx.id, p_cursor_anterior: inicial, p_proximo_cursor: lote.proximoCursor,
+    await renovar();
+    // Contas + transações + cursor numa transação só, conferindo a trava
+    const res = await d.rpc("bank_srv_gravar_sync", {
+      p_chave: trava.chave, p_dono: trava.dono, p_inicio: new Date(inicio).toISOString(), p_conexao: cx.id,
+      p_contas: (contas || []).map((a) => linhaConta(normal.conta(cx.id, a))),
+      p_cursor_anterior: inicial, p_proximo_cursor: semMudanca ? inicial : lote.proximoCursor,
       p_adicionadas: lote.adicionadas.map(linhaTransacao), p_modificadas: lote.modificadas.map(linhaTransacao), p_removidas: lote.removidas,
     });
+    if (res?.semMudanca) return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
     return { novas: res?.novas ?? 0, alteradas: res?.alteradas ?? 0, removidas: res?.removidas ?? 0, revisar: res?.revisar ?? 0, reenvio: res?.aplicado === false };
   }
   throw new ErroPlaid("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "TRANSACTIONS_ERROR", 400, null);
 }
 
-// Uma sincronização por conexão de cada vez (trava no banco, expira sozinha em 2 min se a função cair).
-// Quem chega com a trava ocupada pede "mais uma volta"; quem está sincronizando relê o cursor e repete
-// antes de soltar — nada se perde e nada duplica. Devolve null se outra já está em curso.
-export const TRAVA_SEGUNDOS = 120;
+// Uma sincronização por conexão de cada vez. Quem chega com a trava ocupada pede "mais uma volta";
+// o dono relê o cursor e repete antes de soltar — nada se perde e nada duplica. null = outra em curso.
 export async function sincronizarComTrava(cx: Conexao, token: string, d: Deps): Promise<Record<string, unknown> | null> {
+  const segundos = d.travaSegundos ?? TRAVA_SEGUNDOS;
   const chave = `sync:${cx.id}`;
-  if (!(await d.rpc("bank_srv_trava", { p_chave: chave, p_segundos: TRAVA_SEGUNDOS }))) return null;
-  const soltarTudo = async () => { for (let i = 0; i < 3 && await d.rpc("bank_srv_soltar", { p_chave: chave, p_segundos: TRAVA_SEGUNDOS }); i++); };
+  const dono: string | null = await d.rpc("bank_srv_trava", { p_chave: chave, p_segundos: segundos });
+  if (!dono) return null;
+  const trava = { chave, dono, segundos };
+  const soltar = () => d.rpc("bank_srv_soltar", { p_chave: chave, p_dono: dono, p_segundos: segundos });
+  const soltarTudo = async () => { for (let i = 0; i < 3 && await soltar(); i++); };
   try {
     let total = { novas: 0, alteradas: 0, removidas: 0, revisar: 0 } as Record<string, any>;
     for (let volta = 0; volta < 3; volta++) {
       const atual: Conexao | null = await d.rpc("bank_srv_conexao", { p_conexao: cx.id }); // cursor sempre relido do banco
       if (!atual || !["ativa", "atualizando", "reconectar", "indisponivel"].includes(atual.status)) break;
-      const r = await sincronizar({ ...cx, cursor: atual.cursor }, token, d);
+      const r = await sincronizar({ ...cx, cursor: atual.cursor }, token, d, trava);
       for (const k of ["novas", "alteradas", "removidas", "revisar"]) total[k] += Number(r[k] || 0);
       total = { ...r, ...Object.fromEntries(["novas", "alteradas", "removidas", "revisar"].map((k) => [k, total[k]])), voltas: volta + 1 };
-      if (!(await d.rpc("bank_srv_soltar", { p_chave: chave, p_segundos: TRAVA_SEGUNDOS }))) return total;
+      if (!(await soltar())) return total;
     }
     await soltarTudo();
     return total;
   } catch (e) {
-    await soltarTudo().catch(() => {});
+    await soltarTudo().catch(() => {}); // só solta se ainda for o dono (conferido no banco)
     throw e;
+  }
+}
+
+// Revoga o acesso na Plaid e CONFIRMA: depois do /item/remove, o mesmo token precisa ser recusado
+// (/item/get → ITEM_NOT_FOUND / INVALID_ACCESS_TOKEN). Só então o token local pode ser apagado.
+export async function revogarNaPlaid(token: string, d: Deps): Promise<boolean> {
+  try {
+    await d.plaid("/item/remove", { access_token: token });
+  } catch (e) {
+    if (!(e instanceof ErroPlaid && ITEM_SUMIU.has(e.codigo))) return false;
+  }
+  try {
+    await d.plaid("/item/get", { access_token: token });
+    return false; // ainda responde: não foi revogado
+  } catch (e) {
+    return e instanceof ErroPlaid && ITEM_SUMIU.has(e.codigo);
   }
 }
 
@@ -368,13 +401,9 @@ async function desconectar(cx: Conexao, user: string, apagar: boolean, d: Deps):
     return ok({ desconectada: true, dadosApagados: apagar });
   }
   const token = await abrirToken(cx, user, d);
-  try {
-    await d.plaid("/item/remove", { access_token: token });
-  } catch (e) {
-    if (!(e instanceof ErroPlaid && ITEM_SUMIU.has(e.codigo))) return erro(502, MSG.falha, "REVOGACAO_PENDENTE");
-  }
+  if (!(await revogarNaPlaid(token, d))) return erro(502, MSG.falha, "REVOGACAO_PENDENTE"); // token fica: dá para tentar de novo
   await d.rpc("bank_srv_finalizar_desconexao", { p_conexao: cx.id });
-  return ok({ desconectada: true, dadosApagados: apagar });
+  return ok({ desconectada: true, dadosApagados: apagar, revogadaNaPlaid: true });
 }
 
 // =========================================================
@@ -421,7 +450,13 @@ async function processarWebhook(cx: Conexao, tipo: string, codigo: string, w: an
   if (tipo === "ITEM") {
     if (codigo === "ERROR") { const c = String(w.error?.error_code || "ITEM_ERROR"); await status(PEDE_RECONEXAO.has(c) ? "reconectar" : "indisponivel", /^[A-Z_]{3,60}$/.test(c) ? c : "ITEM_ERROR"); return "STATUS"; }
     if (codigo === "PENDING_EXPIRATION" || codigo === "PENDING_DISCONNECT") { await status("reconectar", codigo); return "STATUS"; }
-    if (codigo === "USER_PERMISSION_REVOKED" || codigo === "USER_ACCOUNT_REVOKED") { await status("revogada", codigo); return "REVOGADA"; }
+    if (codigo === "USER_PERMISSION_REVOKED" || codigo === "USER_ACCOUNT_REVOKED") {
+      // A pessoa revogou no banco: pede a remoção também na Plaid (encerra o acesso e a cobrança) e apaga o token
+      let removido = false;
+      if (cx.token) { try { removido = await revogarNaPlaid(await abrirToken(cx, cx.user_id, d), d); } catch { removido = false; } }
+      await status("revogada", codigo);
+      return removido ? "REVOGADA_E_REMOVIDA" : "REVOGADA";
+    }
     if (codigo === "LOGIN_REPAIRED") { await status("ativa"); return "STATUS"; }
   }
   if (!cx.token) return "SEM_TOKEN";

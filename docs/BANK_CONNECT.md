@@ -430,8 +430,8 @@ Webhooks tratados: `TRANSACTIONS` (`SYNC_UPDATES_AVAILABLE`, `INITIAL/HISTORICAL
 | Suite | Resultado |
 |---|---|
 | Funções — unidade (`_bank/unidade.test.ts`) | **7/7** |
-| Funções — ponta a ponta (`_bank/integracao.test.ts`, banco + Plaid simulada, pessoas X e Y) | **25/25** (19 da B3 + 6 do complemento; 5 execuções seguidas estáveis) |
-| Banco (`tests/rls/rodar.sh`, inclui as funções do servidor) | **117/117** |
+| Funções — ponta a ponta (`_bank/integracao.test.ts`, banco + Plaid simulada, pessoas X e Y) | **28/28** (19 da B3 + 6 do complemento + 3 da revisão de 08/12; estáveis em execuções repetidas) |
+| Banco (`tests/rls/rodar.sh`, inclui as funções do servidor e a trava) | **127/127** |
 | API (`api.py` + `bank_api.py`) | **11/11** + **41/41** |
 | Ensaios 0012 · 0013 · 0014 | **28/28** · **7/7** · **8/8** |
 | Unidade do app · login (`entrar`) | **173/173** · **16/16** (frontend não alterado) |
@@ -461,7 +461,7 @@ Conferido requisito por requisito. O que a B3 já fazia **não foi refeito**; s�
 | **4. Paginação** | já na B3 | `sincronizar` junta todas as páginas (`has_more`), limite de 50 · teste 6 |
 | Idempotência | já na B3 | `unique (conexao, id_externo)` + reenvio do mesmo lote = nada muda · testes 6, 8, 13 |
 | Controle de cursor | já na B3 | cursor guardado no schema privado; compara-e-troca no banco · teste 6 |
-| Sincronizações simultâneas | **complementado** | trava por conexão no banco (expira em 2 min se a função cair); quem chega depois recebe "em andamento" e a sincronização em curso faz mais uma volta, relendo o cursor — nenhum aviso se perde · teste 23 |
+| Sincronizações simultâneas | **complementado** (revisado em 08/12, §15.7) | trava por conexão **com dono** (expira em 2 min se a função cair); quem chega depois recebe "em andamento" e a sincronização em curso faz mais uma volta, relendo o cursor — nenhum aviso se perde · testes 23, 26, 27 |
 | Pendentes, confirmadas, modificadas, removidas | já na B3 | pendente → confirmada sem duplicar; removida com motivo · testes 6, 7 |
 | Recuperação após falhas | **complementado (testes)** | falha da Plaid no meio da paginação ou falha na gravação: nada gravado, cursor parado, a próxima recupera tudo · testes 21, 22 |
 | Última sincronização bem-sucedida | **complementado** | `ultima_sync` agora também é registrada quando não há novidade; falha nunca registra · teste 20 |
@@ -549,6 +549,18 @@ Sempre no SQL Editor, uma query por arquivo, nesta ordem. **Teste primeiro; prod
 | | `migrations/0014_bank_servidor` | Success | ☐ | ☐ |
 | | `verificacao/0014_depois` | 9 linhas `ok = true` (16 funções `bank_srv_*`) | ☐ | ☐ |
 Reversão, na ordem inversa e só se necessário: `rollback/0014_reverter` → `rollback/0013_reverter` (só sem conexão real) → `rollback/0012_reverter`. Nenhuma reabre permissões antigas. Ensaios locais: 0012 28/28, 0013 7/7, 0014 8/8.
+
+### 15.7 Revisão: trava vencida e revogação efetiva (08/12/2026)
+**Pergunta:** uma sincronização que passe dos 2 minutos da trava pode gravar depois de perdê-la?
+**Antes da correção:** transações e cursor já estavam protegidos (o cursor é conferido na gravação, então um lote atrasado era recusado). Mas havia duas brechas: (1) a sincronização atrasada podia **soltar a trava da outra** (a trava não tinha dono) e (2) podia **regravar saldos antigos** por cima dos novos, porque as contas eram salvas antes do lote, fora dessa conferência.
+**Correção (0014, ainda não aplicada em nenhum lugar):**
+- A trava tem **dono** (identificador aleatório). Renovar, soltar e gravar exigem o mesmo dono e a trava ainda válida.
+- A trava é **renovada a cada página** da Plaid; passou do orçamento de tempo (90 s) ou perdeu a trava → para **sem gravar**.
+- Contas, transações e cursor são gravados por **uma única função**, numa transação só, que confere a trava com a linha travada. Sem trava válida: nada é gravado.
+- Saldo atualizado depois do início da sincronização (ex.: "saldo agora") **não é substituído** pelo saldo mais velho que veio na sincronização.
+- Provas: teste 26 (A presa na Plaid perde a trava, B grava, A para sem gravar e sem mexer na trava de B), teste 27 (saldo novo preservado) e 7 verificações no banco (dono antigo não renova, não solta, não grava).
+
+**Revogação efetiva:** depois do `/item/remove`, a função confere com `/item/get` que o mesmo token passou a ser recusado (`ITEM_NOT_FOUND` / `INVALID_ACCESS_TOKEN`). Só então apaga o token local; se a Plaid não confirmar, fica "desconectando" com o token guardado para tentar de novo (teste 28). Quando o próprio banco avisa que a pessoa revogou (`USER_PERMISSION_REVOKED`), a função também pede a remoção na Plaid antes de apagar o token (teste 14).
 
 ### 15.6 Antes de qualquer banco real (continua obrigatório)
 1. Roteiro do Sandbox real (§14.5) com tudo ✅.

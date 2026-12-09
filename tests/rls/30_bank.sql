@@ -203,3 +203,23 @@ select pg_temp.recusa(format('select bank_srv_conexao(%L)', (select id from ids 
 select pg_temp.recusa('select bank_srv_limite(''x'', 60, 1000)', 'Pessoa não mexe nos limites');
 select pg_temp.recusa('select bank_srv_registrar_webhook(repeat(''b'', 64), null, null, null)', 'Pessoa não registra webhook');
 reset role;
+
+-- ---------- 9. Trava com dono (0014): quem perdeu a trava não grava nem solta a de outro ----------
+select pg_temp.como(null, 'service_role');
+create temp table trv (nome text primary key, dono uuid);
+insert into trv select 'velho', bank_srv_trava('sync:teste', 1);
+select pg_sleep(1.2);
+insert into trv select 'novo', bank_srv_trava('sync:teste', 60);
+select pg_temp.ok((select dono from trv where nome = 'novo') is not null, 'Trava vencida pode ser pega por outro');
+select pg_temp.ok(not bank_srv_renovar('sync:teste', (select dono from trv where nome = 'velho'), 60), 'Dono antigo não renova');
+select pg_temp.ok(not bank_srv_soltar('sync:teste', (select dono from trv where nome = 'velho'), 60)
+  and exists (select 1 from bank_privado.travas where chave = 'sync:teste' and dono = (select dono from trv where nome = 'novo')), 'Dono antigo não solta a trava do novo');
+select pg_temp.recusa(format('select bank_srv_gravar_sync(''sync:teste'', %L, now(), %L, ''[]'', null, ''x'', ''[{"id_externo":"z","conta":"a-chk","valor":1}]'', ''[]'', ''{}'')',
+  (select dono from trv where nome = 'velho'), (select id from ids where nome = 'cxA')), 'Dono antigo não grava (trava perdida)');
+select pg_temp.ok(not exists (select 1 from bank_transacoes where id_externo = 'z'), 'Nada gravado pelo dono antigo');
+select pg_temp.ok(bank_srv_trava('sync:teste', 60) is null, 'Trava ocupada: outro pedido não pega');
+select pg_temp.ok((select de_novo from bank_privado.travas where chave = 'sync:teste'), 'Pedido marca mais uma volta');
+select pg_temp.ok(bank_srv_soltar('sync:teste', (select dono from trv where nome = 'novo'), 60), 'Dono atual vê o pedido de mais uma volta');
+select pg_temp.ok(not bank_srv_soltar('sync:teste', (select dono from trv where nome = 'novo'), 60), 'Dono atual solta no fim');
+select pg_temp.ok(not exists (select 1 from bank_privado.travas where chave = 'sync:teste'), 'Trava removida');
+reset role;

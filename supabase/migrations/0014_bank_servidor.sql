@@ -39,37 +39,56 @@ begin
   return true;
 end $$;
 
--- ---------- Trava de sincronização (uma por conexão; expira sozinha se a função cair) ----------
--- Pedido que chega com a trava ocupada marca "de_novo": quem está sincronizando faz mais uma volta
--- antes de soltar, então nenhum aviso da Plaid se perde.
+-- ---------- Trava de sincronização (uma por conexão, COM DONO; expira sozinha se a função cair) ----------
+-- Quem pega a trava recebe um "dono" (uuid). Renovar, soltar e GRAVAR exigem o mesmo dono e a trava
+-- ainda válida — conferido dentro da transação da gravação. Uma sincronização que demorou além do prazo
+-- e perdeu a trava não grava nada (nem contas, nem transações, nem cursor) e não solta a trava de outra.
+-- Pedido que chega com a trava ocupada marca "de_novo": o dono faz mais uma volta antes de soltar.
 create table if not exists bank_privado.travas (
   chave text primary key check (length(chave) between 3 and 200),
   ate timestamptz not null,
   de_novo boolean not null default false
 );
+alter table bank_privado.travas add column if not exists dono uuid;
 alter table bank_privado.travas enable row level security;
 revoke all on bank_privado.travas from public, anon, authenticated;
 
+drop function if exists public.bank_srv_trava(text, integer);
+drop function if exists public.bank_srv_soltar(text, integer);
+drop function if exists public.bank_srv_sync_ok(uuid);
+drop function if exists public.bank_srv_aplicar_lote(uuid, text, text, jsonb, jsonb, text[]);
+drop function if exists bank_privado.trava_pegar(text, integer);
+drop function if exists bank_privado.trava_soltar(text, integer);
+
 create or replace function bank_privado.trava_pegar(p_chave text, p_segundos integer)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare novo uuid := gen_random_uuid(); n int;
+begin
+  insert into bank_privado.travas (chave, ate, dono) values (p_chave, now() + make_interval(secs => p_segundos), novo)
+    on conflict (chave) do update set ate = excluded.ate, dono = excluded.dono, de_novo = false where bank_privado.travas.ate < now();
+  get diagnostics n = row_count;
+  if n = 0 then update bank_privado.travas set de_novo = true where chave = p_chave; return null; end if;
+  return novo;
+end $$;
+
+create or replace function bank_privado.trava_renovar(p_chave text, p_dono uuid, p_segundos integer)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
-  insert into bank_privado.travas (chave, ate) values (p_chave, now() + make_interval(secs => p_segundos))
-    on conflict (chave) do update set ate = excluded.ate, de_novo = false where bank_privado.travas.ate < now();
+  update bank_privado.travas set ate = now() + make_interval(secs => p_segundos) where chave = p_chave and dono = p_dono and ate >= now();
   get diagnostics n = row_count;
-  if n = 0 then update bank_privado.travas set de_novo = true where chave = p_chave; end if;
   return n = 1;
 end $$;
 
--- Solta a trava; devolve true se alguém pediu outra volta enquanto ela estava ocupada (e mantém a trava)
-create or replace function bank_privado.trava_soltar(p_chave text, p_segundos integer)
+-- Solta (só o dono). true = alguém pediu outra volta: a trava continua com o mesmo dono, renovada.
+create or replace function bank_privado.trava_soltar(p_chave text, p_dono uuid, p_segundos integer)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare outra boolean;
 begin
   update bank_privado.travas set de_novo = false, ate = now() + make_interval(secs => p_segundos)
-    where chave = p_chave and de_novo returning true into outra;
+    where chave = p_chave and dono = p_dono and ate >= now() and de_novo returning true into outra;
   if outra then return true; end if;
-  delete from bank_privado.travas where chave = p_chave;
+  delete from bank_privado.travas where chave = p_chave and dono = p_dono;
   return false;
 end $$;
 
@@ -79,6 +98,39 @@ returns void language sql security definer set search_path = '' as $$
   update public.bank_conexoes set ultima_sync = now(), status = 'ativa', erro_codigo = null, atualizada_em = now()
     where id = p_conexao and status in ('ativa', 'atualizando', 'reconectar', 'indisponivel')
 $$;
+
+-- Gravação da sincronização numa transação só: confere a trava (dono + prazo, com a linha travada),
+-- grava as contas (sem sobrescrever o que foi atualizado depois do início desta sincronização),
+-- aplica o lote e avança o cursor — ou registra "sem novidade". Sem trava válida: nada é gravado.
+create or replace function bank_privado.gravar_sync(p_chave text, p_dono uuid, p_inicio timestamptz, p_conexao uuid, p_contas jsonb,
+  p_cursor_anterior text, p_proximo_cursor text, p_adicionadas jsonb, p_modificadas jsonb, p_removidas text[])
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_user uuid; r jsonb;
+begin
+  perform 1 from bank_privado.travas t where t.chave = p_chave and t.dono = p_dono and t.ate >= now() for update;
+  if not found then raise exception 'trava perdida' using errcode = '55P03'; end if;
+  select user_id into v_user from public.bank_conexoes where id = p_conexao and status in ('ativa', 'atualizando', 'reconectar', 'indisponivel');
+  if v_user is null then raise exception 'conexão inativa' using errcode = 'P0002'; end if;
+  if p_contas is not null and jsonb_array_length(p_contas) > 0 then
+    insert into public.bank_contas (conexao_id, user_id, id_externo, tipo, subtipo, nome, final, moeda, saldo_atual, saldo_disponivel, divida, limite, credito_disponivel, saldo_em)
+    select p_conexao, v_user, c->>'id_externo', c->>'tipo', c->>'subtipo', c->>'nome', c->>'final', c->>'moeda',
+      (c->>'saldo_atual')::numeric, (c->>'saldo_disponivel')::numeric, (c->>'divida')::numeric, (c->>'limite')::numeric,
+      (c->>'credito_disponivel')::numeric, (c->>'saldo_em')::timestamptz
+    from jsonb_array_elements(p_contas) c
+    on conflict (conexao_id, id_externo) do update set tipo = excluded.tipo, subtipo = excluded.subtipo, nome = excluded.nome, final = excluded.final,
+      moeda = excluded.moeda, saldo_atual = excluded.saldo_atual, saldo_disponivel = excluded.saldo_disponivel, divida = excluded.divida,
+      limite = excluded.limite, credito_disponivel = excluded.credito_disponivel, saldo_em = excluded.saldo_em, atualizada_em = now(), encerrada_em = null
+      where public.bank_contas.atualizada_em <= p_inicio;   -- saldo mais novo (ex.: "saldo agora") não é trocado por um mais velho
+  end if;
+  if p_proximo_cursor is not distinct from p_cursor_anterior and coalesce(jsonb_array_length(p_adicionadas), 0) = 0
+     and coalesce(jsonb_array_length(p_modificadas), 0) = 0 and coalesce(cardinality(p_removidas), 0) = 0 then
+    perform bank_privado.sync_ok(p_conexao);
+    return jsonb_build_object('aplicado', true, 'novas', 0, 'alteradas', 0, 'removidas', 0, 'semMudanca', true);
+  end if;
+  r := bank_privado.aplicar_lote(p_conexao, p_cursor_anterior, p_proximo_cursor, p_adicionadas, p_modificadas, p_removidas);
+  update bank_privado.travas t set ate = greatest(t.ate, now() + interval '30 seconds') where t.chave = p_chave and t.dono = p_dono;
+  return r;
+end $$;
 
 -- ---------- Registrar conexão com ambiente (substitui a versão da 0013) ----------
 drop function if exists bank_privado.registrar_conexao(uuid, text, text, text, text, text[], bytea, bytea, smallint);
@@ -208,12 +260,6 @@ returns integer language sql security definer set search_path = '' as $$ select 
 create or replace function public.bank_srv_salvar_passivos(p_conexao uuid, p_passivos jsonb)
 returns integer language sql security definer set search_path = '' as $$ select bank_privado.salvar_passivos(p_conexao, p_passivos) $$;
 
-create or replace function public.bank_srv_aplicar_lote(p_conexao uuid, p_cursor_anterior text, p_proximo_cursor text,
-  p_adicionadas jsonb, p_modificadas jsonb, p_removidas text[])
-returns jsonb language sql security definer set search_path = '' as $$
-  select bank_privado.aplicar_lote(p_conexao, p_cursor_anterior, p_proximo_cursor, p_adicionadas, p_modificadas, p_removidas)
-$$;
-
 create or replace function public.bank_srv_registrar_webhook(p_sha text, p_item text, p_tipo text, p_codigo text)
 returns boolean language sql security definer set search_path = '' as $$ select bank_privado.registrar_webhook(p_sha, 'plaid', p_item, p_tipo, p_codigo) $$;
 
@@ -235,11 +281,16 @@ create or replace function public.bank_srv_limite(p_chave text, p_janela_seg int
 returns boolean language sql security definer set search_path = '' as $$ select bank_privado.limite(p_chave, p_janela_seg, p_max) $$;
 
 create or replace function public.bank_srv_trava(p_chave text, p_segundos integer)
-returns boolean language sql security definer set search_path = '' as $$ select bank_privado.trava_pegar(p_chave, p_segundos) $$;
-create or replace function public.bank_srv_soltar(p_chave text, p_segundos integer)
-returns boolean language sql security definer set search_path = '' as $$ select bank_privado.trava_soltar(p_chave, p_segundos) $$;
-create or replace function public.bank_srv_sync_ok(p_conexao uuid)
-returns void language sql security definer set search_path = '' as $$ select bank_privado.sync_ok(p_conexao) $$;
+returns uuid language sql security definer set search_path = '' as $$ select bank_privado.trava_pegar(p_chave, p_segundos) $$;
+create or replace function public.bank_srv_renovar(p_chave text, p_dono uuid, p_segundos integer)
+returns boolean language sql security definer set search_path = '' as $$ select bank_privado.trava_renovar(p_chave, p_dono, p_segundos) $$;
+create or replace function public.bank_srv_soltar(p_chave text, p_dono uuid, p_segundos integer)
+returns boolean language sql security definer set search_path = '' as $$ select bank_privado.trava_soltar(p_chave, p_dono, p_segundos) $$;
+create or replace function public.bank_srv_gravar_sync(p_chave text, p_dono uuid, p_inicio timestamptz, p_conexao uuid, p_contas jsonb,
+  p_cursor_anterior text, p_proximo_cursor text, p_adicionadas jsonb, p_modificadas jsonb, p_removidas text[])
+returns jsonb language sql security definer set search_path = '' as $$
+  select bank_privado.gravar_sync(p_chave, p_dono, p_inicio, p_conexao, p_contas, p_cursor_anterior, p_proximo_cursor, p_adicionadas, p_modificadas, p_removidas)
+$$;
 
 -- ---------- Permissões ----------
 do $$ declare f record; begin

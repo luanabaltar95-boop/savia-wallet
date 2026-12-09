@@ -221,6 +221,7 @@ Deno.test({ name: "14. webhook de revogação pelo banco: token apagado na hora,
   await r.depois?.();
   igual(await q(`select status from bank_conexoes where id = '${cxY}'`), "revogada", "revogada");
   igual(await q(`select count(*) from bank_privado.segredos where conexao_id = '${cxY}'`), "0", "token apagado");
+  verdade(plaid.itens.get("item-sim-2")!.removido, "acesso também removido na Plaid");
   igual((await pedir("y", { acao: "sincronizar", conexao: cxY })).body.codigo, "RECONECTAR", "não sincroniza");
   igual(await q(`select count(*) from bank_transacoes where conexao_id = '${cxY}'`), "3", "histórico mantido");
   const dz = await pedir("y", { acao: "desconectar", conexao: cxY, apagar: true });
@@ -355,6 +356,55 @@ Deno.test({ name: "25. cobertura priorizada: Citi e Chase no catálogo, com OAut
   igual(l.map((i) => i.busca), ["Citi", "Chase"], "ordem de prioridade");
   verdade(l.every((i) => i.oauth && i.transacoes && typeof i.cartoes === "boolean"), "OAuth e produtos informados");
   verdade(plaid.chamadasDe("/institutions/search").every((c) => c.corpo.country_codes[0] === "US"), "só EUA");
+} });
+
+Deno.test({ name: "26. sincronização que estoura o prazo da trava não grava nada nem solta a trava de outra", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  it.paginas.push({ added: [tx("lenta-1", it.contas[0].account_id, 11, "2026-12-23", "F")], modified: [], removed: [] });
+  const dCurta: Deps = { ...d, travaSegundos: 1 };
+  plaid.atrasoUmaVezMs = 1600; // A pega a trava (1 s) e fica presa na Plaid
+  const pA = tratarPedido("Bearer sessao-x", { acao: "sincronizar", conexao: cxN }, dCurta);
+  await new Promise((r) => setTimeout(r, 1250)); // trava de A expirou
+  const b = await tratarPedido("Bearer sessao-x", { acao: "sincronizar", conexao: cxN }, dCurta);
+  igual([b.status, b.body.novas], [200, 1], "B pegou a trava vencida e gravou");
+  const cursorB = await q(`select cursor from bank_privado.segredos where conexao_id = '${cxN}'`);
+  const a = await pA;
+  igual([a.status, a.body.codigo], [409, "OCUPADO"], "A perdeu a trava e parou");
+  igual(await q(`select count(*) from bank_transacoes where id_externo = 'lenta-1'`), "1", "sem duplicar");
+  igual(await q(`select cursor from bank_privado.segredos where conexao_id = '${cxN}'`), cursorB, "cursor é o de B (A não regravou)");
+  igual(await q(`select count(*) from bank_privado.travas`), "0", "travas limpas");
+} });
+
+Deno.test({ name: "27. saldo mais novo (\"saldo agora\") não é trocado pelo de uma sincronização mais velha", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  it.contas[0].balances.current = 110;
+  it.paginas.push({ added: [tx("velha-1", it.contas[0].account_id, 2, "2026-12-24", "G")], modified: [], removed: [] });
+  plaid.atrasoUmaVezMs = 500; // a resposta da sincronização já saiu com saldo 110
+  const pS = pedir("x", { acao: "sincronizar", conexao: cxN });
+  await new Promise((r) => setTimeout(r, 150));
+  it.contas[0].balances.current = 999;
+  igual((await pedir("x", { acao: "saldos", conexao: cxN })).status, 200, "saldo agora");
+  igual((await pS).body.novas, 1, "sincronização gravou as transações");
+  igual(await q(`select saldo_atual from bank_contas where id_externo = '${it.contas[0].account_id}' and conexao_id = '${cxN}'`), "999.00", "saldo novo preservado");
+} });
+
+Deno.test({ name: "28. desconexão só apaga o token quando a Plaid confirma a revogação", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const it = await itemN();
+  plaid.removerSemEfeito = true;
+  const r1 = await pedir("x", { acao: "revogar", conexao: cxN });
+  igual([r1.status, r1.body.codigo], [502, "REVOGACAO_PENDENTE"], "Plaid respondeu mas o acesso continua: não confirma");
+  igual(await q(`select count(*) from bank_privado.segredos where conexao_id = '${cxN}'`), "1", "token mantido para tentar de novo");
+  igual(await q(`select status from bank_conexoes where id = '${cxN}'`), "desconectando", "sem sincronizar");
+  plaid.removerSemEfeito = false;
+  const r2 = await pedir("x", { acao: "revogar", conexao: cxN });
+  igual([r2.status, r2.body.revogadaNaPlaid], [200, true], "confirmada");
+  verdade(it.removido, "acesso removido na Plaid");
+  const ultimo = plaid.chamadas.filter((c) => c.caminho === "/item/get").at(-1);
+  verdade(ultimo && ultimo.corpo.access_token === it.token, "conferiu com /item/get depois de remover");
+  igual(await q(`select count(*) from bank_privado.segredos where conexao_id = '${cxN}'`), "0", "token local apagado");
 } });
 
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {
