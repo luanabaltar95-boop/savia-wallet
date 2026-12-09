@@ -103,5 +103,10 @@ t("operações novas têm chave idempotente e inversa", () => {
   }
 });
 
+t("categoria TRANSFER_IN não é devolução (TRANSFER contém 'NSF'): achado no Sandbox real", () => {
+  const ctxT = { vinculos: { "acc-chk": { tipo: "banco", id: "chase", principal: true } }, pagamentos: [], planejadas: [], entradas: [], transferencias: [], compras: [], recentes: [], ligacoes: new Map(), conciliados: new Set() };
+  const d = MV.classificarMovimento({ chave: "k", conta: "acc-chk", valor: 45, data: "2026-12-09", moeda: "USD", descricao: "SAVIA TESTE LOJA REFUND", categoriaProvedor: "TRANSFER_IN" }, ctxT);
+  if (d && d.tipo === "pagamento_cartao_devolvido") throw new Error("virou devolução");
+});
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);

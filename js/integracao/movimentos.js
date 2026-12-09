@@ -100,7 +100,9 @@ export function classificarMovimento(tx, ctx = {}) {
 
   // ---- Sinal de devolução de pagamento + um pagamento meu igual, recente ----
   const pagMeu = (p) => (p.estado === "pago" || p.estado === "processando" || p.estado === "devolvido_parcial") && igualValor(tx.valor, p.valor - (p.devolvido || 0)) && perto(p.data, 15);
-  const sinalDevolucao = DEVOLUCAO.test(sinal) || cat.includes("RETURNED") || cat.includes("NSF");
+  // Categoria por palavra inteira: "TRANSFER" contém "NSF" (achado no Sandbox real, B5.1)
+  const palavrasCat = new Set(cat.split(/[^A-Z]+/).filter(Boolean));
+  const sinalDevolucao = DEVOLUCAO.test(sinal) || palavrasCat.has("RETURNED") || palavrasCat.has("NSF");
   if (sinalDevolucao) {
     // No cartão o pagamento devolvido aparece como débito (a dívida volta); na conta, como crédito
     const direcaoOk = vinc.tipo === "cartao" ? tx.valor < 0 : tx.valor > 0;
