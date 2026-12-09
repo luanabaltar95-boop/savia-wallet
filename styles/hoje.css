@@ -214,3 +214,63 @@
 .at-nums .falta dd { color: var(--terra-ink); }
 .at-mais summary { cursor: pointer; font-size: var(--t-sm); color: var(--green-ink, var(--green)); margin-top: var(--s2); }
 .calc-card { padding-top: var(--s2); padding-bottom: var(--s2); }
+
+/* =========================================================
+   PE-003 — Precisa de atenção recolhida, Organizar entre ciclos,
+   pagamento processando e devolvido. Tokens da marca; sem cores novas.
+   ========================================================= */
+/* Precisa de atenção: fechada mostra só a contagem e os urgentes */
+.prio-dobra > summary { list-style: none; cursor: pointer; }
+.prio-dobra > summary::-webkit-details-marker { display: none; }
+.prio-dobra:not([open]) > .prio-corpo { display: none; }
+.prio-dobra { border-left-color: var(--amber); }
+.prio-dobra.tem-urgente { border-left-color: var(--terra); }
+.prio-cont { min-width: 28px; height: 28px; display: grid; place-items: center; padding: 0 8px; border-radius: var(--r-full); background: var(--amber-soft); color: var(--amber-ink); font-size: var(--t-sm); font-weight: 650; }
+.prio-dobra[open] .prio-cont { background: var(--surface-2); color: var(--ink-2); }
+.prio-urg { display: flex; flex-wrap: wrap; gap: 2px var(--s3); margin: 2px 0 0; font-size: var(--t-xs); color: var(--terra-ink); }
+.prio-urg b { font-weight: 650; }
+.prio-corpo { display: grid; gap: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.prio-corpo .hint { margin: 0; }
+.at-item.urgente .pl-nome::after { content: " ·"; color: var(--terra); }
+.at-acoes .link + .link { margin-left: var(--s3); }
+
+/* Organizar: destinos aparecem só enquanto arrasto */
+.org-acoes { display: flex; gap: var(--s4); }
+.org-destinos { display: none; gap: var(--s2); margin-top: var(--s2); }
+body.arrastando-conta .org-destinos { display: grid; grid-template-columns: 1fr 1fr; }
+.org-dest { min-height: 56px; display: grid; place-items: center; padding: var(--s2); border: 2px dashed var(--line); border-radius: var(--r-sm); color: var(--ink-2); font-size: var(--t-xs); text-align: center; }
+.org-dest.solta-aqui, [data-destino="plano"].solta-aqui { border-color: var(--green); background: var(--green-soft); color: var(--green-ink); }
+[data-destino="plano"].solta-aqui { outline: 2px dashed var(--green); outline-offset: 4px; border-radius: var(--r-sm); }
+.ct-linha.arrastando { pointer-events: none; }
+.org-fora-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.org-fora-cab h3 { margin: 0; font-size: var(--t-sm); font-weight: 650; color: var(--ink-2); }
+.org-fora-cab small { color: var(--ink-2); font-size: var(--t-xs); }
+.org-fora .ct-linha { opacity: .92; }
+.org-fora .ct-linha .ct-nome { color: var(--ink-2); }
+
+/* Folha Mover: destinos em lista, um toque */
+.mv-ops { display: grid; gap: var(--s2); margin: var(--s2) 0; }
+.mv-op { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 48px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; text-align: left; cursor: pointer; }
+.mv-op small { color: var(--ink-2); font-weight: 400; font-size: var(--t-xs); text-align: right; }
+.mv-op:hover, .mv-op:focus-visible { border-color: var(--green); background: var(--green-soft); }
+.mv-trocar > summary { min-height: 44px; display: flex; align-items: center; font-size: var(--t-sm); font-weight: 600; color: var(--green-ink); cursor: pointer; }
+
+/* Pagamento devolvido */
+.dv-motivos { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); padding: 0; border: 0; }
+.dv-motivos legend { margin-bottom: var(--s2); font-size: var(--t-xs); color: var(--ink-2); }
+.dv-chip { position: relative; }
+.dv-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.dv-chip span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-full); font-size: var(--t-xs); background: var(--surface); }
+.dv-chip input:checked + span { border-color: var(--green); background: var(--green-soft); color: var(--green-ink); font-weight: 650; }
+.dv-chip input:focus-visible + span { outline: 2px solid var(--green); outline-offset: 2px; }
+.dv-taxa > summary { min-height: 40px; display: flex; align-items: center; font-size: var(--t-sm); color: var(--ink-2); cursor: pointer; }
+.dv-nota { padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--green-soft); color: var(--green-ink); }
+.dv-lista li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.ct-sub.terra, .hint.terra { color: var(--terra-ink); }
+.hj-saindo { color: var(--lilac-ink); }
+.resumo-lista li > .link { margin-left: var(--s2); }
+
+/* Aviso com Desfazer */
+.toast.com-acao { display: flex; align-items: center; gap: var(--s3); pointer-events: auto; }
+.toast-acao { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 32px; padding: 0 var(--s1); }
+.toast.com-acao { animation-duration: 6s; }

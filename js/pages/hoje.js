@@ -9,6 +9,10 @@ import { syncNote } from "../core/sync.js";
 //   3. Uma lista só: contas pendentes (tocar abre detalhes e ações; a caixinha
 //      marca). Organizar mostra as alças. Adicionar: conta avulsa, gasto, cartão.
 //   4. Recolhidas: Pagas · Atrasadas · Próxima semana.
+//   PE-003: Precisa de atenção recolhida (contagem + urgentes visíveis); Organizar move entre
+//   ciclos (arrastar ~500 ms ou tocar e escolher o destino), traz contas futuras, substitui,
+//   desfaz e restaura as sugestões (core/planoManual.js). Pagamento processando e devolvido
+//   (core/estadoPagamento.js, core/devolucoes.js, folha em devolucaoFolha.js).
 // Período fechado: hojeFechada.js.
 // =========================================================
 import { buildWeek, allocate, rendaDa, rendaEfetiva, lyftDa, restante, pagamento, ehAgendado } from "../core/plan.js";
@@ -35,8 +39,14 @@ import { ativarArrastar } from "../components/arrastar.js";
 import { compromissosDaSemana, proporPlano, registrarCompromisso } from "../core/compromissos.js";
 import { renderFechada } from "./hojeFechada.js";
 import { classificarCiclo, distribuicao } from "../core/ciclo.js";
+import * as PM from "../core/planoManual.js";
+import { estadoPagamento, ROTULO, confirmarSaida, comoProcessando } from "../core/estadoPagamento.js";
+import { devolucoesDe, devolvivel, devolvidoAoCaixa, taxasDevolucao, desfazerDevolucao } from "../core/devolucoes.js";
+import { totalSaindo } from "../core/saldo.js";
+import { folhaDevolucaoHtml, bindDevolucao } from "./devolucaoFolha.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
+const MOTIVO_TXT = { saldo: "saldo insuficiente", recusado: "recusado pelo banco", cancelado: "cancelado", outro: "outro motivo", nao_sei: "motivo não informado" };
 const contaDoGuardar = (state, i) => (state.bancos || []).find((b) => b.id === i.conta) || contaDestino(state);
 const entradasTotal = (ctx, iso) => totalEntradas(entradasDaSemana(ctx.seed, ctx.state, iso));
 const nomeCurto = (n) => n.replace(/ — mínimo$/, "");
@@ -82,6 +92,7 @@ export function renderHoje(root, ctx) {
   const rotulo = contasNoDia(payday) ? `Ciclo de ${intervalo(payday, addDays(pagamentoSeguinte(payday), -1))}` : `Semana de ${intervalo(inicioSemana(payday), payday)}`;
   const subRotulo = `pagamento de ${diaMes(payday)}`;
 
+  ctx.isoVisto = iso;
   if ((state.fechadas || {})[iso]) return renderFechada(root, ctx, { week, payday, iso, din, extraFeito, pagos, cover, PER, rotulo, subRotulo });
 
   const falta = (i) => restante(state, iso, i, cover[i.id]);
@@ -103,7 +114,8 @@ export function renderHoje(root, ctx) {
   const prioridades = cls.atencao.map((x) => ({ ...x, nome: x.tipo === "cartao" ? nomeCurto(x.nome) : x.nome, titulo: TIT[x.tipo](x) }));
 
   // ---- Lista da semana: linhas e compromissos (uma linha só por compromisso) ----
-  const naLista = (i) => !i.adiado && (i.grupo === "vida" || i.travado || i.incluido || !!pagos[i.id] || (cover[i.id] || 0) > 0.005);
+  // Antecipada (trouxe de um ciclo futuro) fica na lista mesmo sem dinheiro: foi decisão minha
+  const naLista = (i) => !i.adiado && (i.grupo === "vida" || i.travado || i.incluido || !!i.antecipadoDe || !!pagos[i.id] || (cover[i.id] || 0) > 0.005);
   const entradas = [];
   const vistos = new Set();
   // A linha do compromisso fica onde está a primeira parte ainda aberta (a parte já
@@ -130,6 +142,7 @@ export function renderHoje(root, ctx) {
   const organizar = !!((ctx.organizar || {})[iso]);
   const organizarLista = organizar;
   const minhaOrdem = !!((state.ordem || {})[iso] || []).length || Object.keys((state.adiados || {})[iso] || {}).length > 0;
+  const desfazerAqui = ctx.desfazer && ctx.desfazer.iso === iso ? ctx.desfazer : null;
   const pp = poupanca(state);
   const nomeBanco = (id) => ((state.bancos || []).find((b) => b.id === id) || {}).banco || "";
 
@@ -137,7 +150,15 @@ export function renderHoje(root, ctx) {
   const subDe = (i) => {
     const info = infoDe(i), cabe = (cover[i.id] || 0) > 0.005;
     const est = i.estimativa ? " · estimativa" : "";
-    if (agendadaDe(i)) return [`agendada para ${diaMes(info.data)}`, ""];
+    if (agendadaDe(i) || (info && info.agendado === true)) {
+      const ep = estadoPagamento(state, iso, i.id, hojeISO);
+      if (ep.estado === "processando") return [`processando · ainda não saiu do banco`, ""];
+      if (ep.estado === "agendado") return [`agendada para ${diaMes(info.data)}`, ""];
+    }
+    if (info && !info.reserva) {
+      const dvs = devolucoesDe(state, iso, i.id);
+      if (dvs.length) { const d = dvs[dvs.length - 1]; return [`${d.total ? "devolvido" : `${money(d.valor, true)} devolvido`} · ${d.destino === "proximo" ? `volta em ${diaMes(fromISO(d.isoDestino))}` : d.destino === "este" ? "de volta ao plano" : "para organizar"}`, "terra"]; }
+    }
     if (info) return [info.reserva ? "reservado" : info.data ? `paga em ${diaMes(info.data)}` : "paga", ""];
     if (i.debito) return [`Débito automático${nomeBanco(i.debito) ? ` · ${nomeBanco(i.debito)}` : ""}`, ""];
     if (!cabe && !i.incluido && i.grupo !== "vida") return ["não cabe no que entra agora", "warn"];
@@ -149,7 +170,7 @@ export function renderHoje(root, ctx) {
     if (i.vence && i.acao === "pagar") return [`vence ${diaMes(i.vence)}${est}`, ""];
     return [est.slice(3), ""];
   };
-  const estadoDe = (i) => agendadaDe(i) ? ["Agendada", "lilac"] : pagaDe(i) ? [(infoDe(i) || {}).reserva ? "Reservado" : "Paga", "ok"]
+  const estadoDe = (i) => agendadaDe(i) || pagaDe(i) ? ROTULO[estadoPagamento(state, iso, i.id, hojeISO).estado] || ["Paga", "ok"]
     : i.debito ? ["Automático", "lilac"] : i.atrasado ? ["Atrasada", "terra"] : i.acao === "guardar" ? ["Guardar", "lilac"] : i.grupo === "vida" ? ["Para usar", ""] : ["A pagar", ""];
   const valorDe = (i) => { const info = infoDe(i); return info && info.valor != null ? Number(info.valor) + (Number(info.juros) || 0) : (cover[i.id] || 0) > 0.005 ? cover[i.id] : i.valor; };
   // Ícone: categoria da conta; sem categoria, o tipo (cartão, despesa da semana, guardar)
@@ -172,7 +193,7 @@ export function renderHoje(root, ctx) {
     const [sub, subCls] = subDe(i);
     return linhaConta({
       id: i.id, nome: i.nome, sub, subCls, valor: numero(valorDe(i)), estado: estadoDe(i), done: pg, organizar, alca: !i.travado, n: ++pos, icone: iconeDe(i),
-      input: ag ? `<input class="check" type="checkbox" data-confirmar="${esc(i.id)}" aria-label="${esc(i.nome)}: agendada. Marcar para confirmar que saiu">`
+      input: ag ? `<input class="check" type="checkbox" data-confirmar="${esc(i.id)}" aria-label="${esc(i.nome)}: ${estadoPagamento(state, iso, i.id, hojeISO).estado === "processando" ? "processando" : "agendada"}. Marcar para confirmar que saiu da conta">`
         : i.debito && !pg ? "" : `<input class="check" type="checkbox" data-pago="${esc(i.id)}" ${pg ? "checked" : ""} aria-label="${pg ? `${esc(i.nome)}: paga. Desmarcar para desfazer` : `Marcar ${esc(i.nome)} como pago`}">`,
     });
   };
@@ -187,6 +208,21 @@ export function renderHoje(root, ctx) {
       : `<button class="btn mini primary" type="button" data-incluir="${esc(i.id)}">Incluir nesta semana</button>`;
     return `<li class="at-linha"><div class="at-txt"><span class="pl-nome">${esc(i.nome)}</span><span class="pl-sub">${i.vence ? `venceu ${diaMes(i.vence)}` : "atrasada"}</span></div><b class="num">${money(i.valor, true)}</b><div class="at-acoes">${acao}${!no ? `<button class="link" type="button" data-pagar-item="${esc(i.id)}">já paguei</button>` : ""}</div></li>`;
   };
+  // Organizar: o que está fora do plano e pode entrar (adiadas, pendências, contas dos próximos 2 ciclos)
+  const ciclosProx = PM.ciclosSeguintes(payday, 4);
+  const fora = [];
+  if (organizar) {
+    const vistosF = new Set();
+    const addF = (f) => { if (!vistosF.has(f.id)) { vistosF.add(f.id); fora.push(f); } };
+    [...cls.atencao.filter((x) => x.adiadoPorMim && x.item).map((x) => x.item), ...cls.proximos.filter((f) => f.item && f.item.adiado).map((f) => f.item)]
+      .forEach((i) => addF({ id: i.id, tipo: "ciclo", nome: i.nome, valor: falta(i), sub: `passei para depois${i.vence ? ` · vence ${diaMes(i.vence)}` : ""}` }));
+    cls.anteriores.filter((i) => !naLista(i)).forEach((i) => addF({ id: i.id, tipo: "anterior", nome: i.nome, valor: Number(i.valor) || 0, sub: `atrasada${i.vence ? ` · venceu ${diaMes(i.vence)}` : ""}` }));
+    PM.futuras(seed, state, payday, 2).forEach((f) => addF({ id: f.chave, tipo: "futura", itemId: f.id, deIso: f.deIso, nome: f.nome, valor: f.valor, sub: `ciclo de ${diaMes(f.dePayday)}${f.vence ? ` · vence ${diaMes(f.vence)}` : ""}` }));
+  }
+  const foraPorId = new Map(fora.map((f) => [f.id, f]));
+  const ROT_FORA = { ciclo: "Fora", anterior: "Atrasada", futura: "Futura" };
+  const linhaFora = (f) => linhaConta({ id: f.id, nome: f.nome, sub: f.sub, subCls: f.tipo === "anterior" ? "terra" : "", valor: numero(f.valor), estado: [ROT_FORA[f.tipo], f.tipo === "anterior" ? "terra" : ""], organizar: true, alca: true, n: "", icone: "" });
+
   // Fora do plano atual: próximos ciclos (datas depois do próximo pagamento, adiadas, opcionais)
   const fica = cls.proximos;
   const totalFica = cls.totalProximos;
@@ -212,7 +248,11 @@ export function renderHoje(root, ctx) {
   // Saldo real dos bancos (conferido + movimentos registrados): mesmo número da Home e de Bancos
   const rec = recursos(seed, state, semanaAberta(state));
   const temBanco = contasCorrentes(state).length > 0;
+  // Processando: o banco ainda mostra o dinheiro, mas ele não está livre
+  const saindo = r2(contasCorrentes(state).reduce((a, b) => a + totalSaindo(state, b.id), 0));
   const bancosTxt = !temBanco || rec.saldoFonte === "pendente" ? "" : `${rec.saldo < 0 ? "− " : ""}${money(Math.abs(rec.saldo), true)}${rec.saldoFonte === "estimativa" ? " · parte a conferir" : ""}`;
+  const saindoTxt = bancosTxt && saindo > 0.005 ? ` · <span class="hj-saindo">${money(saindo, true)} ainda vai sair</span>` : "";
+  const voltou = devolvidoAoCaixa(state, iso), taxaDv = taxasDevolucao(state, iso);
   const composicao = [
     comp("Dinheiro previsto", din.previsto, "", efetiva.previsao ? "previsão: recebido + a receber" : "recebido + a receber"),
     comp("Já pago", din.saiu, "− ", "pagamentos marcados, com juros"),
@@ -222,7 +262,10 @@ export function renderHoje(root, ctx) {
     dist.passa > 0.005 ? comp("Passa do previsto", dist.passa, "− ", "o que já está comprometido é maior que o previsto", "total") : comp("Livre", dist.livre, "", "sem destino ainda", "total"),
     din.aReceber > 0.005 ? comp("Ainda não recebido", din.aReceber, "", "já está no plano, mas ainda não caiu na conta", "obs") : "",
     cls.totalAtencao > 0.005 ? comp("Precisa de atenção", cls.totalAtencao, "", "vence antes do próximo pagamento, sem dinheiro no plano", "obs") : "",
-    bancosTxt ? comp("Nos bancos agora", rec.saldo, rec.saldo < 0 ? "− " : "", "saldo real; não entra nesta conta", "obs") : "",
+    voltou > 0.005 ? comp("Pagamento devolvido", voltou, "", "o dinheiro não saiu ou voltou; já está no previsto", "obs") : "",
+    taxaDv > 0.005 ? comp("Taxa de devolução", taxaDv, "− ", "informada por mim; já descontada", "obs") : "",
+    bancosTxt ? comp("Nos bancos agora", rec.saldo, rec.saldo < 0 ? "− " : "", "saldo informado pelo banco; não entra nesta conta", "obs") : "",
+    bancosTxt && saindo > 0.005 ? comp("Processando", saindo, "− ", "pagamentos que ainda não saíram do banco: não estão livres", "obs") : "",
   ].join("");
   const nEntradas = (usaEntradas(state, iso) ? entradasDaSemana(seed, state, iso).length : 0) + (state.renda[iso] && (state.renda[iso].avulsas || []).length || 0);
   const msgPlano = dist.previsto <= 0.005 ? "Nenhuma entrada prevista neste ciclo ainda."
@@ -241,7 +284,7 @@ export function renderHoje(root, ctx) {
       ${barraPlano(Math.max(dist.previsto, dist.jaPago + dist.planejado), partesDist)}
       <ul class="bp-legenda">${partesDist.filter((x) => x.valor > 0.005 || x.cls !== "livre").map((x) => `<li class="${x.cls}"><i aria-hidden="true"></i>${x.rotulo} <b class="num">${x.texto}</b></li>`).join("")}</ul>
       <p class="hj-msg" id="plano-msg">${msgPlano}</p>
-      ${bancosTxt ? `<p class="hj-banco"><a href="/contas/bancos">Nos bancos agora</a> <span class="num">${bancosTxt}</span></p>` : ""}
+      ${bancosTxt ? `<p class="hj-banco"><a href="/contas/bancos">Nos bancos agora</a> <span class="num">${bancosTxt}</span>${saindoTxt}</p>` : ""}
       <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
         <summary>Entradas${nEntradas ? ` <span class="cont">${nEntradas}</span>` : ""}</summary>
         <div class="entra-corpo">
@@ -284,20 +327,29 @@ export function renderHoje(root, ctx) {
   // ---- Precisa de atenção: vence antes do próximo pagamento e não está coberto ----
   const ESCUDO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg>`;
   const SUB = { compromisso: "pagar por inteiro", cartao: "mínimo do cartão", essencial: "não pode atrasar", conta: "conta do ciclo" };
-  const linhaAtencao = (p) => `<li class="at-item">
+  // Quando vence, em palavras (para os urgentes, visíveis com a seção fechada)
+  const quando = (d) => { if (!d) return ""; const k = Math.round((fromISO(toISO(d)) - fromISO(hojeISO)) / 86400000); return k < 0 ? "já venceu" : k === 0 ? "vence hoje" : k === 1 ? "vence amanhã" : `vence ${diaMes(d)}`; };
+  const linhaAtencao = (p) => `<li class="at-item ${p.urgente ? "urgente" : ""}">
       <div class="at-cab"><span class="pl-nome">${esc(p.nome)}</span><span class="pl-sub">${p.vence ? `Até ${diaMes(p.vence)} · ` : ""}${SUB[p.tipo]}${p.item && p.item.estimativa ? " · estimado" : ""}</span></div>
       <dl class="at-nums"><div><dt>No plano</dt><dd class="num">${money(p.noPlano, true)}</dd></div><div class="falta"><dt>Falta garantir</dt><dd class="num">${money(p.falta, true)}</dd></div></dl>
-      ${p.ordemManual ? `<p class="hint warn">Na minha ordem, ficou depois de outras contas.</p>` : ""}
-      ${p.item ? `<div class="at-acoes"><button class="link" type="button" data-pagar-item="${esc(p.id)}">já paguei</button></div>` : ""}
+      ${p.adiadoPorMim ? `<p class="hint warn">Passei para depois, mas vence antes do próximo dinheiro.</p>` : p.ordemManual ? `<p class="hint warn">Na minha ordem, ficou depois de outras contas.</p>` : ""}
+      <div class="at-acoes">${p.adiadoPorMim ? `<button class="link" type="button" data-voltar-ids="${esc(p.ids.join(","))}">trazer de volta</button>` : p.ids.length ? `<button class="link" type="button" data-priorizar="${esc(p.ids.join(","))}">pôr primeiro no plano</button>` : ""}${p.item ? `<button class="link" type="button" data-pagar-item="${esc(p.id)}">já paguei</button>` : ""}</div>
     </li>`;
-  const prioHtml = prioridades.length ? `<section class="card prio-card" aria-labelledby="prio-tit">
-      <div class="prio-topo"><span class="prio-ico" aria-hidden="true">${ESCUDO}</span>
-        <div class="prio-txt"><h2 id="prio-tit">Precisa de atenção</h2><p class="prio-sub">Vence antes do próximo pagamento e ainda não tem dinheiro garantido.</p></div></div>
-      <ul class="at-itens">${prioridades.slice(0, 3).map(linhaAtencao).join("")}</ul>
-      ${prioridades.length > 3 ? `<details class="at-mais"><summary>Mais ${prioridades.length - 3}</summary><ul class="at-itens">${prioridades.slice(3).map(linhaAtencao).join("")}</ul></details>` : ""}
-      <div class="prio-acoes"><button class="btn mini primary" type="button" id="revisar-abrir">Encontrar uma solução</button>
-        ${prioridades[0].comp ? `<button class="link" type="button" data-abrir="c:${esc(prioridades[0].comp.id)}">Detalhes</button>` : ""}</div>
-    </section>` : "";
+  // Recolhida por padrão: mostra quantos e só os urgentes (vence em até 2 dias); valores ao abrir
+  const urgentes = prioridades.filter((p) => p.urgente);
+  const prioHtml = prioridades.length ? `<details class="card prio-card prio-dobra ${urgentes.length ? "tem-urgente" : ""}" id="sec-atencao" data-dobra="atencao" ${aberto.atencao ? "open" : ""}>
+      <summary class="prio-topo"><span class="prio-ico" aria-hidden="true">${ESCUDO}</span>
+        <div class="prio-txt"><h2 id="prio-tit">Precisa de atenção</h2>
+          <p class="prio-sub">${prioridades.length} ${prioridades.length === 1 ? "compromisso" : "compromissos"} para revisar</p>
+          ${urgentes.length ? `<p class="prio-urg">${urgentes.map((p) => `<span><b>${esc(p.nome)}</b> ${quando(p.vence)}</span>`).join("")}</p>` : ""}</div>
+        <span class="prio-cont num" aria-hidden="true">${prioridades.length}</span></summary>
+      <div class="prio-corpo">
+        <p class="hint">Vence antes do próximo pagamento e ainda não tem dinheiro garantido.</p>
+        <ul class="at-itens">${prioridades.map(linhaAtencao).join("")}</ul>
+        <div class="prio-acoes"><button class="btn mini primary" type="button" id="revisar-abrir">Encontrar uma solução</button>
+          ${prioridades[0].comp ? `<button class="link" type="button" data-abrir="c:${esc(prioridades[0].comp.id)}">Detalhes</button>` : ""}</div>
+      </div>
+    </details>` : "";
 
   // ---- Lista da semana ----
   const vencePara = toISO(payday) >= hojeISO ? toISO(payday) : dias.map(toISO).slice(0, -1).find((d) => d >= hojeISO) || toISO(dias[dias.length - 2] || payday);
@@ -305,9 +357,11 @@ export function renderHoje(root, ctx) {
   const listaHtml = `<section class="card plano-card ${organizar ? "organizando" : ""}" id="sec-semana" aria-labelledby="tit-semana">
       <div class="card-head"><h2 id="tit-semana" tabindex="-1">No plano<small class="moeda-sec">em ${esc(moedaBase(state))}</small></h2>
         <button class="btn mini ${organizar ? "primary" : ""}" type="button" id="organizar" aria-pressed="${organizar}">${organizar ? "Pronto" : "Organizar"}</button></div>
-      ${organizar ? `<div class="org-dica" role="status"><p>Segure e arraste. <span class="discreto">Só nesta ${PER}.</span></p>
-          ${minhaOrdem ? `<button class="link" type="button" id="ordem-sugerida">Restaurar ordem</button>` : ""}</div>` : ""}
-      ${pendentes.length ? `<ul class="pl-lista ct-lista">${pendentes.map((e) => linha(e)).join("")}</ul>` : `<p class="hint">${feitas.length ? "Tudo pago ✓" : "Nada no plano desta semana."}</p>`}
+      ${organizar ? `<div class="org-dica" role="status"><p>Segure e arraste, ou toque para escolher o destino. <span class="discreto">Vencimentos não mudam.</span></p>
+          <span class="org-acoes">${desfazerAqui ? `<button class="link" type="button" id="org-desfazer">Desfazer</button>` : ""}${minhaOrdem || PM.temDecisoes(state, iso) ? `<button class="link" type="button" id="ordem-sugerida">Restaurar sugestões</button>` : ""}</span></div>` : ""}
+      ${pendentes.length ? `<ul class="pl-lista ct-lista" data-destino="plano">${pendentes.map((e) => linha(e)).join("")}</ul>` : `<p class="hint" ${organizar ? 'data-destino="plano"' : ""}>${feitas.length ? "Tudo pago ✓" : "Nada no plano desta semana."}</p>`}
+      ${organizar ? `<div class="org-destinos" aria-hidden="true"><div class="org-dest" data-destino="proximo">Solte aqui: ${proxima} · ${diaMes(ciclosProx[0].payday)}</div><div class="org-dest" data-destino="escolher">Solte aqui: escolher o ciclo</div></div>
+        ${fora.length ? `<div class="org-fora-cab"><h3>Fora do plano</h3><small>Arraste para cima ou toque para trazer</small></div><ul class="pl-lista ct-lista org-fora">${fora.map(linhaFora).join("")}</ul>` : ""}` : ""}
       <div class="atalhos-rapidos" role="group" aria-label="Adicionar">
         <button type="button" class="atalho-r" data-cadastro="pagar" data-vence="${vencePara}">${ICO.pagar}<span>Nova conta</span></button>
         <button type="button" class="atalho-r" data-cadastro="gasto">${ICO.gasto}<span>Gasto</span></button>
@@ -335,6 +389,8 @@ export function renderHoje(root, ctx) {
     ${syncNote(ctx)}
     ${folhaPagar()}
     ${folhaDetalhe()}
+    ${folhaMover()}
+    ${folhaDevolucaoHtml(ctx)}
     ${folhaRevisar()}
     ${folhaCompromisso()}
     ${entradasSheet(ctx, iso)}
@@ -362,6 +418,8 @@ export function renderHoje(root, ctx) {
           ${contasPg.length > 1 ? select({ id: "pg-banco", label: "Saiu de", options: contasPg, value: bancoDoItem(state, itemPagar.id) }) : ""}
         </div>
         ${itemPagar.semParcial ? `<p class="hint">Essa conta só aceita o valor inteiro.</p>` : segmented({ name: "pg-tipo", label: "Essa conta", options: [{ id: "tudo", label: "Paguei tudo" }, { id: "parte", label: "Paguei uma parte" }], value: "tudo" })}
+        <div id="pg-saida-box">${segmented({ name: "pg-saida", label: "Já saiu da conta?", options: [{ id: "saiu", label: "Já saiu" }, { id: "processando", label: "Ainda processando" }], value: "saiu" })}
+          <p class="hint" id="pg-saida-dica">Ainda processando: o dinheiro fica reservado no plano e fora do livre até eu confirmar que saiu.</p></div>
         <div class="sheet-total"><span>Total que saiu</span><b id="pg-total">${money(sugerido, true)}</b></div>
         <div class="folha-acoes"><button class="btn" type="button" id="pg-cancel">Cancelar</button><button class="btn primary" type="submit">Confirmar pagamento</button></div>
       </form>
@@ -403,6 +461,7 @@ export function renderHoje(root, ctx) {
     const i = porId.get(alvo);
     if (!i) return "";
     const info = infoDe(i), ag = agendadaDe(i), pg = pagaDe(i);
+    const dvs = info ? devolucoesDe(state, iso, i.id) : [];
     const [sub] = subDe(i);
     const posicoes = pendentes.filter((e) => !e.comp && !e.item.travado).map((e) => e.item);
     const k = posicoes.findIndex((x) => x.id === i.id);
@@ -420,9 +479,12 @@ export function renderHoje(root, ctx) {
       ${sub ? `<p class="hint">${esc(sub)}</p>` : ""}
       <dl class="det-fatos">${fatos}</dl>
       <div class="sheet-acoes">
-        ${ag ? `<button class="btn primary block" type="button" data-dt="confirmar">Confirmar que saiu</button>
-          <button class="btn block" type="button" data-dt="cancelar-agendamento">Cancelar agendamento</button>`
-        : pg ? `<button class="btn block" type="button" data-dt="desfazer">Desfazer pagamento</button>`
+        ${ag ? `<button class="btn primary block" type="button" data-dt="confirmar">Saiu da conta</button>
+          ${devolvivel(state, iso, i.id) > 0.005 ? `<button class="btn block" type="button" data-dt="devolvido">Pagamento devolvido</button>` : ""}
+          <button class="btn block" type="button" data-dt="cancelar-agendamento">${estadoPagamento(state, iso, i.id, hojeISO).estado === "processando" ? "Desfazer: ainda não paguei" : "Cancelar agendamento"}</button>`
+        : pg ? `${!info.reserva && devolvivel(state, iso, i.id) > 0.005 ? `<button class="btn block" type="button" data-dt="devolvido">Pagamento devolvido</button>` : ""}
+          ${dvs.length ? `<ul class="resumo-lista dv-lista">${dvs.map((d) => `<li><div class="rs-nome"><span>Devolvido ${diaMes(fromISO(d.data))}</span><span class="hint">${esc(MOTIVO_TXT[d.motivo] || "")}${d.voltou || d.processando ? " · dinheiro de volta" : ""}${d.taxa ? ` · taxa ${money(d.taxa, true)}` : ""}</span></div><b class="num">${money(d.valor, true)}</b><button class="link" type="button" data-dv-desfazer="${esc(d.id)}">desfazer</button></li>`).join("")}</ul>`
+            : `<button class="btn block" type="button" data-dt="desfazer">Desfazer pagamento</button>`}`
         : `${!i.debito ? `<button class="btn primary block" type="button" data-dt="pagar">Marcar como paga</button>` : ""}
           ${i.incluido ? `<button class="btn block" type="button" data-dt="devolver">Tirar desta semana</button>`
             : i.adiado ? `<button class="btn block" type="button" data-dt="voltar">Trazer de volta para esta semana</button>`
@@ -435,6 +497,49 @@ export function renderHoje(root, ctx) {
       </div>
       ${!i.adiado && i.cartao && !pg ? `<p class="hint"><span aria-hidden="true">⚠</span> Cartão: atrasar tira crédito e pode bloquear o cartão.</p>` : ""}
       <span hidden data-k="${k}"></span>
+    </div></div>`;
+  }
+
+  // Organizar › tocar numa conta: escolher para onde ela vai (alternativa acessível ao arrastar)
+  function folhaMover() {
+    const id = ctx.mover;
+    if (!id) return "";
+    const f = foraPorId.get(id);
+    const i = f ? null : porId.get(id);
+    if (!f && (!i || i.travado)) return "";
+    const nome = f ? f.nome : i.nome;
+    const vence = f ? f.sub : i.vence ? `${i.atrasado ? "venceu" : "vence"} ${diaMes(i.vence)}` : "";
+    const op = (acao, rotulo, extra = "") => `<button class="mv-op" type="button" data-mv="${esc(acao)}"><span>${rotulo}</span>${extra ? `<small>${extra}</small>` : ""}</button>`;
+    let ops = "";
+    if (f) {
+      ops = op("trazer", `Trazer para ${PER_NESTA === "nesta semana" ? "esta semana" : PER_NESTA.replace(/^n/, "")}`, f.tipo === "futura" ? "paga antes; o vencimento continua o mesmo" : f.tipo === "anterior" ? "entra mesmo que falte dinheiro" : "");
+      const noPlano = pendentes.filter((e) => !e.comp && !e.item.travado).map((e) => e.item);
+      if (noPlano.length) ops += `<details class="mv-trocar"><summary>Trocar por uma conta do plano</summary><div class="mv-ops">${noPlano.map((x) => op(`trocar-por:${x.id}`, esc(x.nome), `${money(cover[x.id] || 0, true)} no plano → vai para ${proxima}`)).join("")}</div></details>`;
+    } else {
+      const posicoes = pendentes.filter((e) => !e.comp && !e.item.travado).map((e) => e.item);
+      const dest = PM.destinoDe(seed, state, iso, id);
+      ops = [
+        i.adiado ? op("voltar", "Trazer de volta para o plano", dest ? `estava para o ciclo de ${diaMes(fromISO(dest))}` : "") : op("topo", "Pagar primeiro"),
+        !i.adiado ? op(`ciclo:${ciclosProx[0].iso}`, `Próximo ciclo`, diaMes(ciclosProx[0].payday)) : "",
+        ...ciclosProx.slice(1).map((c) => op(`ciclo:${c.iso}`, `Ciclo de ${diaMes(c.payday)}`)),
+        i.incluido ? op("tirar", "Voltar para pendências anteriores") : "",
+        i.antecipadoDe ? op("devolver-ant", `Devolver para o ciclo de ${diaMes(fromISO(i.antecipadoDe))}`) : "",
+      ].join("");
+      const cands = PM.futuras(seed, state, payday, 2).map((x) => ({ id: x.chave, tipo: "futura", itemId: x.id, deIso: x.deIso, nome: x.nome, valor: x.valor }))
+        .concat(cls.anteriores.filter((x) => !naLista(x)).map((x) => ({ id: x.id, tipo: "anterior", nome: x.nome, valor: Number(x.valor) || 0 })))
+        .concat(cls.atencao.filter((x) => x.adiadoPorMim && x.item).map((x) => ({ id: x.item.id, tipo: "ciclo", nome: x.nome, valor: x.falta })));
+      ctx.candidatos = cands;
+      if (!i.adiado && cands.length) ops += `<details class="mv-trocar"><summary>Trocar por outra conta</summary><p class="hint">${esc(i.nome)} vai para ${proxima}; a escolhida fica no lugar dela.</p><div class="mv-ops">${cands.map((x) => op(`trocar:${x.id}`, esc(x.nome), `${money(x.valor, true)} · ${x.tipo === "futura" ? "de um ciclo futuro" : x.tipo === "anterior" ? "atrasada" : "passei para depois"}`)).join("")}</div></details>`;
+      if (!i.adiado && posicoes.length > 1) ops += `<label class="field mv-pos" for="mv-pos2"><span class="lbl">Mudar a posição</span>
+        <span class="mv-pos-linha"><select id="mv-pos2">${posicoes.map((x, k) => `<option value="${k}" ${x.id === id ? "selected" : ""}>${x.id === id ? `${k + 1}º (agora)` : `${k + 1}º · antes de ${esc(x.nome)}`}</option>`).join("")}<option value="fim">Por último</option></select>
+        <button class="btn" type="button" data-mv="posicao">Mover</button></span></label>`;
+    }
+    return `<div class="sheet-backdrop"><div class="sheet" id="mv-sheet" role="dialog" aria-modal="true" aria-labelledby="mv-tit">
+      <div class="sheet-grip"></div>
+      <h2 id="mv-tit">${esc(nome)}</h2>
+      <p class="hint">${vence ? `${esc(maiuscula(vence))} · a data não muda.` : "Nenhuma data de vencimento muda."}</p>
+      <div class="mv-ops">${ops}</div>
+      <button class="btn block" type="button" data-mv="fechar">Fechar</button>
     </div></div>`;
   }
 
@@ -505,6 +610,7 @@ export function renderHoje(root, ctx) {
   // Comportamento
   // =========================================================
   bindWeekNav(root, ctx);
+  bindDevolucao(root, ctx);
   // Vindo da Home: abre direto na seção pedida
   const alvoSub = ctx.sub === "atrasadas" ? "tit-atrasadas" : ctx.sub === "semana" ? "tit-semana" : null;
   if (alvoSub && !ctx.pagarItem && ctx.subFeito !== location.pathname) {
@@ -546,12 +652,11 @@ export function renderHoje(root, ctx) {
   root.querySelectorAll("[data-voltar]").forEach((b) => (b.onclick = () => { marcar("adiados", b.dataset.voltar, false); salvar("De volta para esta semana"); }));
   root.querySelectorAll("[data-pagar-item]").forEach((b) => (b.onclick = () => { ctx.pagarItem = b.dataset.pagarItem; ctx.pagarFora = true; ctx.rerender(); }));
   root.querySelectorAll("[data-confirmar]").forEach((el) => el.addEventListener("change", () => {
-    const id = el.dataset.confirmar, p = (state.pagos[iso] || {})[id];
-    if (p && typeof p === "object") { state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, agendado: false } }; salvar("Pagamento confirmado ✓"); }
+    if (confirmarSaida(state, iso, el.dataset.confirmar)) salvar("Saiu da conta ✓");
   }));
 
   // Tocar na conta abre os detalhes (a caixinha e a alça têm alvo próprio)
-  const abrirDetalhe = (id) => { ctx.detalhe = id; ctx.rerender(); };
+  const abrirDetalhe = (id) => { if (organizar && !String(id).startsWith("c:")) ctx.mover = id; else ctx.detalhe = id; ctx.rerender(); };
   root.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => abrirDetalhe(b.dataset.abrir)));
   root.querySelectorAll(".ct-linha").forEach((li) => li.addEventListener("click", (e) => {
     if (e.target.closest(".pl-ctrl, .pl-alca, .ct-abrir")) return;
@@ -561,8 +666,38 @@ export function renderHoje(root, ctx) {
   // Organizar: mostra as alças; arrastar (segurar ~500 ms) ou ↑/↓ na alça
   const org = root.querySelector("#organizar");
   if (org) org.onclick = () => { ctx.organizar = { ...(ctx.organizar || {}), [iso]: !organizar }; ctx.rerender(); requestAnimationFrame(() => document.querySelector("#organizar")?.focus()); };
+  // Toda decisão do Organizar pode ser desfeita (retrato antes de mudar)
+  const aplicar = (msg, fn) => {
+    const antes = PM.retrato(state);
+    const r = fn();
+    if (r === false) return;
+    ctx.mover = null;
+    ctx.desfazer = { iso, retrato: antes, msg };
+    persist();
+    toast(msg, { acao: "Desfazer", aoTocar: desfazerUltima });
+    ctx.rerender();
+  };
+  function desfazerUltima() {
+    const d = ctx.desfazer;
+    if (!d) return;
+    PM.restaurarRetrato(state, d.retrato);
+    ctx.desfazer = null;
+    persist(); toast("Desfeito"); ctx.rerender();
+  }
+  const od = root.querySelector("#org-desfazer");
+  if (od) od.onclick = desfazerUltima;
   const os = root.querySelector("#ordem-sugerida");
-  if (os) os.onclick = () => { if (state.ordem) delete state.ordem[iso]; if (state.adiados) delete state.adiados[iso]; salvar("Ordem sugerida de volta"); };
+  if (os) os.onclick = () => aplicar("Sugestões da Savia de volta", () => PM.restaurarSugestoes(state, iso));
+  const proxIso = ciclosProx[0].iso;
+  const moverIds = (id, isoDestino) => idsDaLinha(id).forEach((x) => PM.moverPara(seed, state, iso, x, isoDestino));
+  const trazer = (f) => {
+    if (f.tipo === "futura") return PM.antecipar(state, iso, f.itemId, f.deIso);
+    if (f.tipo === "anterior") return PM.incluir(state, iso, f.id, true);
+    return PM.voltar(seed, state, iso, f.id);
+  };
+  // Atenção: pôr primeiro / trazer de volta (o risco continua sendo calculado, não é apagado)
+  root.querySelectorAll("[data-priorizar]").forEach((b) => (b.onclick = () => aplicar("Vai primeiro no plano", () => { const ids = b.dataset.priorizar.split(","); ids.forEach((x) => PM.voltar(seed, state, iso, x)); PM.primeiro(seed, state, iso, ids); })));
+  root.querySelectorAll("[data-voltar-ids]").forEach((b) => (b.onclick = () => aplicar("De volta para o plano", () => b.dataset.voltarIds.split(",").forEach((x) => PM.voltar(seed, state, iso, x)))));
   // Mudar a ordem (só desta semana). Uma linha de compromisso leva todas as partes juntas.
   const idsDaLinha = (id) => { const c = compDe.get(id); return c ? c.ids : [id]; };
   function reordenar(id, antesDe) {
@@ -574,8 +709,12 @@ export function renderHoje(root, ctx) {
     state.ordem = { ...(state.ordem || {}), [iso]: lista };
   }
   const focarAlca = (id) => requestAnimationFrame(() => document.querySelector(`[data-alca="${CSS.escape(id)}"]`)?.focus());
-  if (organizar) ativarArrastar(root.querySelector("#sec-semana .ct-lista"), {
-    aoSoltar: (id, antesDe) => { reordenar(id, antesDe); salvar("Ordem salva para esta semana"); },
+  if (organizar) ativarArrastar(root.querySelector("#sec-semana .ct-lista:not(.org-fora)"), {
+    aoSoltar: (id, antesDe) => aplicar("Ordem salva", () => reordenar(id, antesDe)),
+    aoSoltarEm: (id, destino) => {
+      if (destino === "proximo") return aplicar(`Foi para ${proxima}`, () => moverIds(id, proxIso));
+      if (destino === "escolher") { ctx.mover = id; ctx.rerender(); }
+    },
     aoMoverTeclado: (id, delta) => {
       const vis = [...root.querySelectorAll("#sec-semana .ct-lista [data-alca]")].map((b) => b.dataset.alca);
       const k = vis.indexOf(id), para = k + delta;
@@ -585,6 +724,13 @@ export function renderHoje(root, ctx) {
       toast(`Posição ${para + 1} de ${vis.length}`);
     },
   });
+  // Fora do plano → arrastar para a lista do plano (ou tocar e escolher)
+  if (organizar) ativarArrastar(root.querySelector("#sec-semana .org-fora"), {
+    reordenar: false,
+    aoSoltar: () => {},
+    aoSoltarEm: (id, destino) => { const f = foraPorId.get(id); if (f && destino === "plano") aplicar("Entrou no plano", () => trazer(f)); },
+  });
+
 
   // Folhas: fechar com o fundo, Esc ou Cancelar
   const ligarFolha = (sel, fechar) => {
@@ -609,11 +755,12 @@ export function renderHoje(root, ctx) {
         return ctx.rerender();
       }
       if (a === "pagar") { ctx.pagarItem = id; ctx.pagarFora = false; return ctx.rerender(); }
+      if (a === "devolvido") { ctx.devolver = { iso, id }; return ctx.rerender(); }
       if (a === "confirmar" || a === "cancelar-agendamento") {
         const p = (state.pagos[iso] || {})[id];
-        if (a === "confirmar") state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, agendado: false } };
+        if (a === "confirmar") confirmarSaida(state, iso, id);
         else { const pg = { ...state.pagos[iso] }; delete pg[id]; state.pagos[iso] = pg; removeMov(state, `pg:${iso}:${id}`); state.avulsos = (state.avulsos || []).filter((x) => x.id !== id); }
-        return salvar(a === "confirmar" ? "Pagamento confirmado ✓" : "Agendamento cancelado");
+        return salvar(a === "confirmar" ? "Saiu da conta ✓" : "Cancelado");
       }
       if (a === "desfazer") { const pg = { ...state.pagos[iso] }; delete pg[id]; state.pagos[iso] = pg; removeMov(state, `pg:${iso}:${id}`); return salvar("Pagamento desfeito"); }
       if (a === "devolver") { marcar("incluidos", id, false); return salvar(`Voltou para ${proxima}`); }
@@ -634,7 +781,49 @@ export function renderHoje(root, ctx) {
       }
       ctx.rerender();
     }));
+    det.querySelectorAll("[data-dv-desfazer]").forEach((b) => (b.onclick = () => {
+      const r = desfazerDevolucao(state, b.dataset.dvDesfazer);
+      ctx.detalhe = null;
+      if (!r.ok) { toast("Já paguei de novo: desfaça esse pagamento antes"); return ctx.rerender(); }
+      salvar("Devolução desfeita");
+    }));
     det.querySelector("[data-dt]").focus();
+  }
+
+  // Folha "Mover"
+  const mv = ligarFolha("#mv-sheet", () => { const id = ctx.mover; ctx.mover = null; ctx.rerender(); document.querySelector(`[data-abrir="${CSS.escape(id)}"]`)?.focus(); });
+  if (mv) {
+    const id = ctx.mover;
+    const f = foraPorId.get(id);
+    mv.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => {
+      const a = b.dataset.mv;
+      if (a === "fechar") { ctx.mover = null; return ctx.rerender(); }
+      if (a === "trazer") return aplicar("Entrou no plano", () => trazer(f));
+      if (a.startsWith("trocar-por:")) {
+        const sai = a.slice(11);
+        return aplicar("Trocado", () => PM.substituir(seed, state, iso, sai, f.tipo === "futura" ? { tipo: "futura", id: f.itemId, deIso: f.deIso } : { tipo: f.tipo, id: f.id }));
+      }
+      if (a.startsWith("trocar:")) {
+        const c = (ctx.candidatos || []).find((x) => x.id === a.slice(7));
+        if (!c) return;
+        return aplicar("Trocado", () => PM.substituir(seed, state, iso, id, c.tipo === "futura" ? { tipo: "futura", id: c.itemId, deIso: c.deIso } : { tipo: c.tipo, id: c.id }));
+      }
+      if (a.startsWith("ciclo:")) { const d = a.slice(6); return aplicar(d === proxIso ? `Foi para ${proxima}` : `Foi para o ciclo de ${diaMes(fromISO(d))}`, () => moverIds(id, d)); }
+      if (a === "voltar") return aplicar("De volta para o plano", () => idsDaLinha(id).forEach((x) => PM.voltar(seed, state, iso, x)));
+      if (a === "topo") { const prim = pendentes.find((e) => (e.comp ? e.comp.ids[0] : e.item.id) !== id && !(e.item && e.item.travado)); return aplicar("Vai ser paga primeiro", () => reordenar(id, prim ? (prim.comp ? prim.comp.ids[0] : prim.item.id) : null)); }
+      if (a === "tirar") return aplicar("Voltou para pendências anteriores", () => PM.incluir(state, iso, id, false));
+      if (a === "devolver-ant") return aplicar("Voltou para o ciclo de origem", () => PM.devolverAntecipada(state, iso, id));
+      if (a === "posicao") {
+        const v = mv.querySelector("#mv-pos2").value;
+        const posicoes = pendentes.filter((e) => !e.comp && !e.item.travado).map((e) => e.item);
+        const alvoP = v === "fim" ? null : posicoes[Number(v)];
+        if (alvoP && alvoP.id === id) { ctx.mover = null; return ctx.rerender(); }
+        const k = posicoes.findIndex((x) => x.id === id);
+        const antes = !alvoP ? null : Number(v) > k ? (posicoes[Number(v) + 1] || {}).id || null : alvoP.id;
+        return aplicar("Ordem mudada", () => reordenar(id, antes));
+      }
+    }));
+    mv.querySelector("[data-mv]").focus();
   }
 
   // Prioridade → Revisar plano
@@ -747,7 +936,13 @@ export function renderHoje(root, ctx) {
     sheet.addEventListener("input", total);
     // Data futura = pagamento agendado: o valor já conta como comprometido
     const dt = sheet.querySelector("#pg-data"), ag = sheet.querySelector("#pg-agendado");
-    const agendado = () => { if (ag) ag.textContent = dt.value > toISO(new Date()) ? "Fica agendado: esse valor já conta como comprometido." : ""; };
+    const saidaBox = sheet.querySelector("#pg-saida-box");
+    const agendado = () => {
+      const futuro = dt.value > toISO(new Date());
+      if (ag) ag.textContent = futuro ? "Fica agendado: esse valor já conta como comprometido." : "";
+      if (saidaBox) saidaBox.hidden = futuro; // data futura já é "agendado"
+    };
+    agendado();
     dt.addEventListener("input", agendado); dt.addEventListener("change", agendado);
     sheet.querySelector("#pg-cancel").onclick = fechar;
     sheet.addEventListener("submit", (e) => {
@@ -760,14 +955,16 @@ export function renderHoje(root, ctx) {
       const quitado = !tipoEl || tipoEl.value === "tudo";
       const bancoEl = sheet.querySelector("#pg-banco");
       const banco = bancoEl ? bancoEl.value : contaPrincipal(state);
-      const reg = { valor, juros, data, quitado, banco, ts: Date.now(), nome: item.nome, ...(data > toISO(new Date()) ? { agendado: true } : {}) };
+      const proc = (sheet.querySelector('input[name="pg-saida"]:checked') || {}).value === "processando" && data <= toISO(new Date());
+      let reg = { valor, juros, data, quitado, banco, ts: Date.now(), nome: item.nome, ...(data > toISO(new Date()) ? { agendado: true } : {}) };
+      if (proc) reg = comoProcessando(reg);
       if (item.grupo === "colchao") reg.para = contaDoGuardar(state, item).id;
       const origEl = sheet.querySelector("#pg-orig");
       if (origEl && Number(origEl.value) > 0) { reg.moeda = item.moeda; reg.valorMoeda = Number(origEl.value); aprender(state, item.moeda, reg.valorMoeda, valor); }
       state.pagos[iso] = { ...(state.pagos[iso] || {}), [item.id]: reg };
       if (item.cartao) addMov(state, { id: `pg:${iso}:${item.id}`, cartao: item.cartao, tipo: "pagamento", valor, semana: iso, desc: item.nome, data });
       ctx.pagarItem = null; ctx.pagarFora = false;
-      salvar();
+      salvar(proc ? "Processando: reservado até sair da conta" : "");
     });
     sheet.querySelector("#pg-valor").focus();
   }

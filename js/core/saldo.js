@@ -13,6 +13,7 @@ import { parte } from "./config.js";
 import { contaPrincipal } from "./contasCorrentes.js";
 import { usaEntradas, entradasDaSemana } from "./entradas.js";
 import { toISO, fromISO, proximoPagamento, pagamentoSeguinte, pagamentoAte, semanaAberta } from "./calendar.js";
+import { movimentosDevolucao, devolvidoDe } from "./devolucoes.js";
 
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -51,8 +52,13 @@ export function movimentos(state, contaId, desde = 0, agora = Date.now()) {
     if (!pg || typeof pg !== "object") return;
     if (pg.para && pg.para === contaId && pg.para !== (pg.banco || pri)) add((pg.ts || tsData(pg.data)) + 1, n(pg.valor), pg.nome || "Guardei", "guardar", { iso, item: id });
     if (!daConta(pg.banco)) return;
-    add(pg.ts || tsData(pg.data), -(n(pg.valor) + n(pg.juros)), pg.nome || id, "pagamento", { iso, item: id });
+    // Processando (ou agendado): ainda não saiu do banco. Entra no saldo quando confirmo que saiu (saiuEm);
+    // até lá fica em "saindo" (saindoDaConta), fora do dinheiro livre, sem descontar duas vezes.
+    if (pg.agendado === true || pg.reserva) return;
+    add(pg.saiuEm || pg.ts || tsData(pg.data), -(n(pg.valor) + n(pg.juros)), pg.nome || id, "pagamento", { iso, item: id });
   }));
+  // Pagamento devolvido: só o que tem evidência (dinheiro que voltou, taxa informada)
+  movimentosDevolucao(state).forEach((m) => { if (daConta(m.banco)) add(m.ts, m.valor, m.desc, m.tipo, { devolucao: m.devolucao }); });
   // Gastos no débito
   (state.gastos || []).filter((g) => (g.conta || CONTA) === contaId).forEach((g) => add(g.ts || tsData(g.data), -n(g.valor), g.desc || "Gasto", "gasto"));
   // Pagamento a mais na dívida sai da conta principal
@@ -73,6 +79,21 @@ export function saldoAtual(state, b, agora = Date.now()) {
   if (!bs) return null;
   return r2(bs.valor + movimentos(state, b.id, bs.em, agora).reduce((a, m) => a + m.valor, 0));
 }
+
+// Pagamentos informados que ainda não saíram da conta (processando ou agendados):
+// o banco ainda mostra esse dinheiro, mas ele não está livre.
+export function saindoDaConta(state, contaId) {
+  const pri = contaPrincipal(state);
+  const out = [];
+  Object.entries(state.pagos || {}).forEach(([iso, semana]) => Object.entries(semana || {}).forEach(([id, pg]) => {
+    if (!pg || typeof pg !== "object" || pg.agendado !== true || pg.reserva) return;
+    if ((pg.banco || pri) !== contaId) return;
+    const v = r2(n(pg.valor) + n(pg.juros) - devolvidoDe(state, iso, id));
+    if (v > 0.004) out.push({ iso, item: id, nome: pg.nome || id, valor: v, data: pg.data || null, processando: !pg.data || pg.data <= toISO(new Date()) });
+  }));
+  return out;
+}
+export const totalSaindo = (state, contaId) => r2(saindoDaConta(state, contaId).reduce((a, x) => a + x.valor, 0));
 
 // O que ainda vai cair nesta semana (entradas previstas)
 export function previstoNaConta(state, contaId, agora = Date.now()) {

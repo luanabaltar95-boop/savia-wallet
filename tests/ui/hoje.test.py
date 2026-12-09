@@ -34,7 +34,9 @@ async def entrar(c, u, preparar=None):
     await pg.fill("#lg-user", "@" + u); await pg.fill("#lg-pass", senha); await pg.click("#login button[type=submit]"); await pg.wait_for_timeout(1800)
     return pg
 
-async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(500)
+# PE-003: "Precisa de atenção" é recolhida por padrão; abro como a pessoa faria antes de ler/agir nela
+ABRE_ATENCAO = "(()=>{const d=document.querySelector('#sec-atencao'); if(d && !d.open){ d.open=true; d.dispatchEvent(new Event('toggle')); }})()"
+async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(500); await pg.evaluate(ABRE_ATENCAO)
 mock = lambda pg: pg.evaluate(f"localStorage.getItem('{MOCK}')")
 
 def prep(valor): return "()=>{const d=JSON.parse(localStorage.getItem('savia-wallet-mock')); (d.dados.ana.config.entradas||[]).forEach(e=>{ if(e.valor) e.valor=%s; }); localStorage.setItem('savia-wallet-mock',JSON.stringify(d));}" % valor
