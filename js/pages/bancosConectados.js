@@ -18,6 +18,7 @@ import { ICO } from "../components/icones.js";
 import { disponivel, demonstracao, servico } from "../integracao/servico.js";
 import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, resumo } from "../integracao/painel.js";
 import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
+import { aplicarAutomaticas } from "./conferirMovimentos.js";
 
 const TIPO_TXT = { corrente: "Conta corrente", poupanca: "Poupança", cartao: "Cartão de crédito", emprestimo: "Empréstimo", investimento: "Investimento", outro: "Conta" };
 const valor = (v, moeda) => (v == null ? "—" : `${v < 0 ? "− " : ""}${moeda && moeda !== "USD" ? `${moeda} ` : ""}${money(Math.abs(v), true)}`);
@@ -33,6 +34,8 @@ export async function carregarBancos(ctx, forcar = false) {
   try { b.dados = montar(await servico().carregar()); } catch { b.erro = true; }
   b.carregando = false;
   ctx.rerender();
+  // B5: o que o banco confirmou de uma ligação minha (ou regra autorizada) é conferido sozinho, com Desfazer
+  if (b.dados) { try { await aplicarAutomaticas(ctx); } catch { /* nunca quebra a página */ } }
   // Volta do OAuth do banco: reabre o Link pendente desta aba
   if (!b.oauthVisto) {
     b.oauthVisto = true;

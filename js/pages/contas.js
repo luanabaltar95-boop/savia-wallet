@@ -25,6 +25,7 @@ import { bindWeekNav } from "../components/weekNav.js";
 import { abrirCadastro } from "./cadastros.js";
 import { gerenciadorContasHtml, bindGerenciadorContas } from "../components/gerenciadorContas.js";
 import { secaoConexoesHtml, bindBancosConectados, marcaConectado, blocoSaldoBanco } from "./bancosConectados.js";
+import { secaoConferirHtml, bindConferir } from "./conferirMovimentos.js";
 
 const quando = (ts) => (ts ? shortDate(new Date(ts)) : "");
 const AREAS = [
@@ -98,6 +99,7 @@ function areaBancos(ctx) {
     ${atalhos}
     ${bancos.length ? `<section class="card bk-lista-card" aria-labelledby="bk-inst"><h2 class="sr-only" id="bk-inst">Minhas instituições</h2><ul class="bk-lista">${bancos.map(linha).join("")}</ul></section>` : ""}
     ${secaoConexoesHtml(ctx)}
+    ${secaoConferirHtml(ctx)}
     ${ctx.imp ? importarHtml(ctx) : ""}
     ${folhaBanco(ctx)}${folhaTransf(ctx)}`;
 }
@@ -207,7 +209,7 @@ function bindContas(root, ctx, { area, bancoId }) {
   const { state, persist } = ctx;
   bindWeekNav(root, ctx);
   if (area === "gastos") bindGastos(root, ctx);
-  if (area === "bancos" && !bancoId) { bindImportar(root, ctx); bindBancosConectados(root, ctx); }
+  if (area === "bancos" && !bancoId) { bindImportar(root, ctx); bindBancosConectados(root, ctx); bindConferir(root, ctx); }
 
   if (area === "pagar") bindGerenciadorContas(root, ctx);
   const ed = root.querySelector("#banco-editar");

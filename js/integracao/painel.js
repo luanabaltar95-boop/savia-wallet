@@ -107,7 +107,7 @@ const ORDEM_TIPO = { corrente: 0, poupanca: 1, cartao: 2, emprestimo: 3, investi
 export const ordenarContas = (cs) => [...cs].sort((a, b) =>
   (ORDEM_TIPO[a.tipo] ?? 9) - (ORDEM_TIPO[b.tipo] ?? 9) || String(a.nome || "").localeCompare(String(b.nome || "")) || String(a.final || "").localeCompare(String(b.final || "")));
 
-export function montar({ conexoes = [], contas = [], passivos = [] }) {
+export function montar({ conexoes = [], contas = [], passivos = [], transacoes = [] }) {
   const cs = ordenarContas(contas.map(contaDoBanco));
   const ps = new Map(passivos.map((p) => [p.conta_id, p]));
   return {
@@ -117,6 +117,7 @@ export function montar({ conexoes = [], contas = [], passivos = [] }) {
       contas: cs.filter((x) => x.conexao === c.id),
     })),
     contas: cs,
+    linhasTx: transacoes, // B5: linhas de bank_transacoes (integracao/contexto.js normaliza)
     passivo: (contaId) => ps.get(contaId) || null,
   };
 }

@@ -44,6 +44,9 @@ import { estadoPagamento, ROTULO, confirmarSaida, comoProcessando } from "../cor
 import { devolucoesDe, devolvivel, devolvidoAoCaixa, taxasDevolucao, desfazerDevolucao } from "../core/devolucoes.js";
 import { totalSaindo } from "../core/saldo.js";
 import { folhaDevolucaoHtml, bindDevolucao } from "./devolucaoFolha.js";
+import { disponivel as bancoConectadoDisponivel } from "../integracao/servico.js";
+import { carregarBancos } from "./bancosConectados.js";
+import { pendentesDeConferir } from "./conferirMovimentos.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const MOTIVO_TXT = { saldo: "saldo insuficiente", recusado: "recusado pelo banco", cancelado: "cancelado", outro: "outro motivo", nao_sei: "motivo não informado" };
@@ -253,6 +256,10 @@ export function renderHoje(root, ctx) {
   const bancosTxt = !temBanco || rec.saldoFonte === "pendente" ? "" : `${rec.saldo < 0 ? "− " : ""}${money(Math.abs(rec.saldo), true)}${rec.saldoFonte === "estimativa" ? " · parte a conferir" : ""}`;
   const saindoTxt = bancosTxt && saindo > 0.005 ? ` · <span class="hj-saindo">${money(saindo, true)} ainda vai sair</span>` : "";
   const voltou = devolvidoAoCaixa(state, iso), taxaDv = taxasDevolucao(state, iso);
+  // B5 (preview/demonstração): quantos movimentos do banco esperam minha decisão. Só lê o Supabase.
+  if (bancoConectadoDisponivel()) carregarBancos(ctx);
+  let nConferir = 0;
+  try { nConferir = bancoConectadoDisponivel() ? pendentesDeConferir(ctx) : 0; } catch { nConferir = 0; }
   const composicao = [
     comp("Dinheiro previsto", din.previsto, "", efetiva.previsao ? "previsão: recebido + a receber" : "recebido + a receber"),
     comp("Já pago", din.saiu, "− ", "pagamentos marcados, com juros"),
@@ -285,6 +292,7 @@ export function renderHoje(root, ctx) {
       <ul class="bp-legenda">${partesDist.filter((x) => x.valor > 0.005 || x.cls !== "livre").map((x) => `<li class="${x.cls}"><i aria-hidden="true"></i>${x.rotulo} <b class="num">${x.texto}</b></li>`).join("")}</ul>
       <p class="hj-msg" id="plano-msg">${msgPlano}</p>
       ${bancosTxt ? `<p class="hj-banco"><a href="/contas/bancos">Nos bancos agora</a> <span class="num">${bancosTxt}</span>${saindoTxt}</p>` : ""}
+      ${nConferir ? `<p class="hj-conferir"><a href="/contas/bancos">${nConferir} ${nConferir === 1 ? "movimento do banco" : "movimentos do banco"} para conferir</a></p>` : ""}
       <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
         <summary>Entradas${nEntradas ? ` <span class="cont">${nEntradas}</span>` : ""}</summary>
         <div class="entra-corpo">

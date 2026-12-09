@@ -13,19 +13,23 @@ export const disponivel = () => AMBIENTE.nome === "preview" || AMBIENTE.nome ===
 export const demonstracao = () => AMBIENTE.nome === "demo";
 
 const MSG_FALHA = "Não consegui concluir agora. Tente de novo.";
+const COLUNAS_TX = "id,conta_id,conexao_id,id_externo,id_pendente_origem,data,valor,moeda,descricao,estabelecimento,categoria_provedor,pendente,removida_em,motivo_remocao,revisar";
 const COLUNAS_CONTA = "id,conexao_id,id_externo,tipo,nome,final,moeda,saldo_atual,saldo_disponivel,divida,limite,credito_disponivel,saldo_em,vinculo_tipo,vinculo_id,encerrada_em";
 
 const real = {
   async carregar() {
     const c = await clienteSupabase();
-    const [cx, ct, ps] = await Promise.all([
+    const desde = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const [cx, ct, ps, tx] = await Promise.all([
       c.from("bank_conexoes").select("id,instituicao_id,instituicao_nome,status,ultima_sync,ambiente,erro_codigo").order("criada_em"),
       c.from("bank_contas").select(COLUNAS_CONTA).order("criada_em"),
       c.from("bank_passivos").select("conta_id,saldo_ultima_fatura,minimo,vencimento,aprs,em_atraso,atualizado_em"),
+      // B5: movimentos dos últimos 90 dias (só leitura, RLS); nunca chama a Plaid
+      c.from("bank_transacoes").select(COLUNAS_TX).gte("data", desde).order("data", { ascending: false }).limit(500),
     ]);
-    const erro = cx.error || ct.error || ps.error;
+    const erro = cx.error || ct.error || ps.error || tx.error;
     if (erro) throw new Error("LER");
-    return { conexoes: cx.data || [], contas: ct.data || [], passivos: ps.data || [] };
+    return { conexoes: cx.data || [], contas: ct.data || [], passivos: ps.data || [], transacoes: tx.data || [] };
   },
   async acao(acao, dados = {}) {
     const c = await clienteSupabase();
@@ -34,6 +38,17 @@ const real = {
     let corpo = null;
     try { corpo = await error.context?.json?.(); } catch { corpo = null; }
     return { ok: false, status: error.context?.status || 0, erro: corpo?.erro || MSG_FALHA, codigo: corpo?.codigo || null };
+  },
+  // B5: histórico da conciliação no servidor (auditoria). A carteira é quem aplica; isto só registra.
+  async registrarConciliacao(linha, tipo, alvo, operacoes) {
+    const c = await clienteSupabase();
+    const { data, error } = await c.rpc("bank_conciliar", { p_transacao: linha, p_tipo: tipo, p_alvo_tipo: alvo ? alvo.tipo : null, p_alvo_id: alvo ? String(alvo.id) : null, p_periodo: alvo && alvo.periodo ? alvo.periodo : null, p_operacoes: operacoes || [] });
+    return error ? { ok: false, codigo: error.code || null } : { ok: true, id: data };
+  },
+  async desfazerConciliacaoServidor(id) {
+    const c = await clienteSupabase();
+    const { error } = await c.rpc("bank_desfazer_conciliacao", { p_id: id });
+    return { ok: !error };
   },
   async vincular(contaId, tipo, id) {
     const c = await clienteSupabase();
@@ -45,7 +60,8 @@ const real = {
 
 // ---------- Demonstração: tudo fictício, só neste navegador ----------
 const chaveDemo = async () => `savia-wallet:bank-demo:${(await backend.sessao())?.usuario || "anon"}`;
-const lerDemo = async () => { try { return JSON.parse(localStorage.getItem(await chaveDemo()) || "null") || { conexoes: [], contas: [], passivos: [] }; } catch { return { conexoes: [], contas: [], passivos: [] }; } };
+const VAZIO = () => ({ conexoes: [], contas: [], passivos: [], transacoes: [] });
+const lerDemo = async () => { try { return { ...VAZIO(), ...(JSON.parse(localStorage.getItem(await chaveDemo()) || "null") || {}) }; } catch { return VAZIO(); } };
 const gravarDemo = async (d) => { try { localStorage.setItem(await chaveDemo(), JSON.stringify(d)); } catch { /* nada */ } };
 const agora = () => new Date().toISOString();
 const id = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
@@ -68,6 +84,16 @@ const demo = {
         d.contas.push(conta({ id_externo: "demo-chk", tipo: "corrente", nome: "Conta Corrente de Teste", final: "0000", saldo_atual: 1250.4, saldo_disponivel: 1200.4 }),
           conta({ id_externo: "demo-sav", tipo: "poupanca", nome: "Poupança de Teste", final: "1111" }), cc);
         d.passivos.push({ conta_id: cc.id, saldo_ultima_fatura: 410, minimo: 25, vencimento: new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10), aprs: [], em_atraso: false });
+        // Movimentos fictícios para "Conferir movimentos" (B5): compra, reembolso, pendente, pagamento devolvido
+        const chk = d.contas.find((x) => x.conexao_id === c.id && x.tipo === "corrente");
+        const dia = (k) => new Date(Date.now() - k * 864e5).toISOString().slice(0, 10);
+        const tx = (conta, valor, k, extra = {}) => ({ id: id(), conta_id: conta.id, conexao_id: c.id, id_externo: `demo-${Math.random().toString(36).slice(2, 8)}`, id_pendente_origem: null, data: dia(k), valor, moeda: "USD", descricao: "MOV", estabelecimento: null, categoria_provedor: null, pendente: false, removida_em: null, motivo_remocao: null, revisar: false, ...extra });
+        d.transacoes.push(
+          tx(cc, -42.3, 6, { descricao: "MERCADO TESTE", estabelecimento: "Mercado Teste" }),
+          tx(cc, -80, 9, { descricao: "LOJA TESTE", estabelecimento: "Loja Teste" }),
+          tx(cc, 80, 2, { descricao: "LOJA TESTE REFUND", estabelecimento: "Loja Teste" }),
+          tx(chk, -18.5, 0, { descricao: "PADARIA TESTE", estabelecimento: "Padaria Teste", pendente: true }),
+          tx(chk, -12.99, 4, { descricao: "STREAMING TESTE", estabelecimento: "Streaming Teste" }));
         return pronto({ conexao: c.id, contas: 3 });
       }
       case "reconectado": if (!cx) break; cx.status = "ativa"; cx.erro_codigo = null; return pronto();
@@ -79,12 +105,14 @@ const demo = {
       case "revogar": case "desconectar":
         if (!cx) break;
         cx.status = "desconectada";
-        if (dados.apagar) { const ids = d.contas.filter((x) => x.conexao_id === cx.id).map((x) => x.id); d.contas = d.contas.filter((x) => x.conexao_id !== cx.id); d.passivos = d.passivos.filter((p) => !ids.includes(p.conta_id)); }
+        if (dados.apagar) { const ids = d.contas.filter((x) => x.conexao_id === cx.id).map((x) => x.id); d.contas = d.contas.filter((x) => x.conexao_id !== cx.id); d.passivos = d.passivos.filter((p) => !ids.includes(p.conta_id)); d.transacoes = d.transacoes.filter((t) => t.conexao_id !== cx.id); }
         return pronto({ desconectada: true, revogadaNaPlaid: true });
       case "instituicoes": return { ok: true, status: 200, instituicoes: [] };
     }
     return { ok: false, status: 404, erro: "Conexão não encontrada." };
   },
+  async registrarConciliacao() { return { ok: true, id: null, demonstracao: true }; },
+  async desfazerConciliacaoServidor() { return { ok: true }; },
   async vincular(contaId, tipo, alvo) {
     const d = await lerDemo();
     if (tipo && d.contas.some((x) => x.id !== contaId && x.vinculo_tipo === tipo && x.vinculo_id === alvo && !x.encerrada_em)) return { ok: false, erro: "Esse item já está ligado a outra conta do banco." };
