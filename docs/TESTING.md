@@ -8,6 +8,8 @@ node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
 node tests/integracao.test.mjs
 node tests/bancoConectado.test.mjs   # Bank Connect B4: regras da interface (10)   # Bank Connect B1: núcleo de integração sem rede (40)
 node tests/ciclo.test.mjs   # ciclo, no plano / atenção / próximos / anteriores (10)
+node tests/movimentos.test.mjs   # B5: tipos de movimento — estorno não é devolução (15)
+node tests/conciliacaoB5.test.mjs   # B5: banco → decisão → carteira → desfazer (12)
 node tests/planoFlexivel.test.mjs   # PE-003: mover entre ciclos, antecipar, substituir, processando, devolvido, Bank Connect (20)
 ```
 
@@ -99,6 +101,7 @@ Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da
 
 ## 11b2. PE-003 na Hoje (modo demonstração)
 ```
+python3 tests/ui/b5.test.py      # B5: Conferir movimentos em demonstração (17); capturas em /tmp/b5
 python3 tests/ui/pe003.test.py   # atenção recolhida, Organizar entre ciclos, processando, devolvido, semana fechada, 320/390/desktop (36); capturas em /tmp/pe003
 ```
 

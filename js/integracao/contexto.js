@@ -112,11 +112,13 @@ export function infoDoAlvo(ctx, dec) {
 
 // Resumo para a tela: o que precisa de mim, o que já foi, o que espera o banco
 export function agrupar(decisoes) {
-  const g = { sugeridas: [], perguntas: [], automaticas: [], pendentes: [], feitas: [], informativas: [] };
+  const g = { sugeridas: [], perguntas: [], automaticas: [], pendentes: [], feitas: [], informativas: [], semLigacao: [] };
   decisoes.forEach((d) => {
     if (d.nivel === "feito") g.feitas.push(d);
     else if (d.nivel === "automatica") g.automaticas.push(d);
     else if (d.nivel === "sugerida") g.sugeridas.push(d);
+    // Conta do banco que não liguei: fica de fora (só a contagem), sem uma pergunta por movimento
+    else if (d.tipo === "conta_nao_vinculada") g.semLigacao.push(d);
     else if (d.nivel === "confirmar") g.perguntas.push(d);
     else if (d.nivel === "aguardar") g.pendentes.push(d);
     else g.informativas.push(d);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09 — Bank Connect B5: conciliação inteligente (branch `bank-connect-001`; 0015 só no savia-dev)
+- PE-003 integrada à branch do Bank Connect (PR #26 continua separado para `main`).
+- Estorno ≠ devolução: 8 tipos de movimento; nenhuma dívida restaurada sozinha; a ponte da PE-003 só aceita devolução confirmada.
+- "Conferir movimentos" em Bancos: sugestões com 1 toque, perguntas quando pode mudar uma dívida, esperando o banco, já conferidos com Desfazer; pendente → processando → confirmado sem desconto duplo; contador discreto na Hoje.
+- Migração 0015 (aditiva) aplicada no `savia-dev` com verificações (3/3 → 8/8); ensaio 8/8; RLS 141/141.
+- ROADMAP: reserva de proteção financeira e simulador de futuro (requisitos e arquitetura, sem implementar).
+
 ## 2026-12-09 — Product Experience 003: planejamento flexível e pagamentos devolvidos (branch `product-experience-003`)
 - Hoje: "Precisa de atenção" recolhida por padrão, com a quantidade e os urgentes (vence em até 2 dias) visíveis fechada; passar uma conta para depois não apaga o risco.
 - Organizar: tocar numa conta abre "para onde vai" (pagar primeiro, próximo ciclo, ciclos posteriores, trocar por outra, posição); arrastar ~500 ms até "próximo ciclo"; "Fora do plano" com adiadas, pendências e contas dos próximos 2 ciclos para trazer; Desfazer em toda mudança; Restaurar sugestões.

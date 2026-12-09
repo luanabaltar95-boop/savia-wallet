@@ -115,6 +115,8 @@ function acoes(ctx, d, aberto) {
     <button type="button" class="link" data-cm-cancelado="${k}">foi cancelado</button><button type="button" class="link" data-cm-saiu="${k}">já saiu</button>`;
   if (d.tipo === "transacao_cancelada" && d.conciliacao) return `<button type="button" class="btn mini" data-cm-manter="${k}">Manter</button><button type="button" class="link" data-cm-desfazer-c="${esc(d.conciliacao.id)}">desfazer a conferência</button>`;
   if (d.candidatos && d.candidatos.length > 1) return `${d.candidatos.slice(0, 3).map((id) => `<button type="button" class="link" data-cm-escolher="${k}" data-id="${esc(id)}">é ${esc(nomeCandidato(ctx, d, id))}</button>`).join("")}<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
+  // Crédito sem previsão: pode ser reembolso (nunca renda sem eu dizer)
+  if ((d.tipo === "entrada_nao_prevista" || d.tipo === "credito_cartao") && d.tx.valor > 0) return `<button type="button" class="btn mini" data-cm-reembolso="${k}">É reembolso</button><button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
   if (d.operacoes.length) return `<button type="button" class="btn mini" data-cm-ok="${k}">${d.tipo === "gasto" ? "Registrar gasto" : "Sim"}</button><button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
   if (d.tipo === "conta_nao_vinculada") return `<span class="hint">Ligue a conta acima</span>`;
   return `<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
@@ -130,6 +132,7 @@ function nomeCandidato(ctx, d, id) {
 export function secaoConferirHtml(ctx) {
   const r = decisoes(ctx);
   if (!r || !r.lista.length) return "";
+  if (!r.grupos.sugeridas.length && !r.grupos.perguntas.length && !r.grupos.pendentes.length && !r.grupos.feitas.length && !r.grupos.semLigacao.length) return "";
   const g = r.grupos, s = est(ctx);
   const precisam = [...g.perguntas, ...g.sugeridas];
   const visiveis = s.mais ? precisam : precisam.slice(0, 6);
@@ -140,6 +143,7 @@ export function secaoConferirHtml(ctx) {
       ${g.sugeridas.length > 1 ? `<button type="button" class="btn block" data-cm-todas>Confirmar as ${g.sugeridas.length} sugestões</button>` : ""}
       <ul class="cm-lista">${visiveis.map((d) => linha(ctx, d)).join("")}</ul>
       ${precisam.length > visiveis.length ? `<button type="button" class="link" data-cm-mais>Ver mais ${precisam.length - visiveis.length}</button>` : ""}` : `<p class="hint">Todos os movimentos do banco estão conferidos.</p>`}
+    ${g.semLigacao.length ? `<p class="hint cm-fora">${g.semLigacao.length} ${g.semLigacao.length === 1 ? "movimento de conta" : "movimentos de contas"} que não liguei ${g.semLigacao.length === 1 ? "fica" : "ficam"} de fora. Para conferir, ligo a conta acima.</p>` : ""}
     ${g.pendentes.length ? `<details class="cm-dobra"><summary>Esperando o banco <span class="cont">${g.pendentes.length}</span></summary>
       <ul class="cm-lista">${g.pendentes.map((d) => `<li class="cm-linha"><div class="cm-txt"><b>${nomeTx(d.tx)}</b><small>pendente · entra quando o banco confirmar</small></div><b class="num cm-val">${valorTx(d.tx.valor)}</b></li>`).join("")}</ul></details>` : ""}
     ${feitas.length ? `<details class="cm-dobra"><summary>Já conferidos <span class="cont">${g.feitas.length}</span></summary>
@@ -176,6 +180,13 @@ export function bindConferir(root, ctx) {
     const alvo = { tipo: vinc.tipo === "cartao" ? "cartao" : "banco", id: vinc.id };
     const op = operacao(vinc.tipo === "cartao" ? "registrar_compra_cartao" : "registrar_gasto", { alvo, valor: Math.abs(d.tx.valor), data: d.tx.data, descricao: d.tx.estabelecimento || d.tx.descricao }, d.tx);
     await aplicar(ctx, { ...d, tipo: vinc.tipo === "cartao" ? "compra_cartao" : "gasto", alvo, operacoes: [op] });
+    depois();
+  });
+  on("[data-cm-reembolso]", async (el) => {
+    const d = acha(el.dataset.cmReembolso); if (!d) return;
+    const vinc = decisoes(ctx).contexto.vinculos[d.tx.conta] || {};
+    const alvo = { tipo: vinc.tipo === "cartao" ? "cartao" : "banco", id: vinc.id };
+    await aplicar(ctx, { ...d, tipo: "reembolso_compra", alvo, operacoes: [operacao("registrar_reembolso", { alvo, valor: d.tx.valor, data: d.tx.data }, d.tx)] });
     depois();
   });
   on("[data-cm-escolher]", async (el) => {

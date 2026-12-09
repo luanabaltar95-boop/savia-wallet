@@ -280,7 +280,7 @@ Princípio: **o banco informa, a pessoa decide.** Nada é marcado como pago só 
 | **B2** ✅ | migração 0013 + 70 testes no banco + 27 pela API (dois usuários fictícios) + pacote seguro da 0012 (ensaio 28/28) | não | **aprovada**; dona aplica no teste |
 | **B3** ✅ | funções `banco` e `banco-webhook` (só Sandbox) + migração 0014; testes ponta a ponta com banco local e Plaid simulada; roteiro de validação no Sandbox real; complemento dos itens 4–10 (§15) | Sandbox | **aprovada (local)**; complemento aguardando revisão; dona publica no teste e valida no Sandbox real |
 | **B4** ✅ | Bancos: conectar, ligar a bancos/cartões já cadastrados sem duplicar, estados, última atualização, saldo do banco × calculado, reconectar, desconectar (§16) | Sandbox / demonstração | **feita — aguardando revisão**; validar no preview (etapa 10) |
-| **B5** | Conferir movimentos + Hoje (entradas confirmadas, pagamentos, transferências, cartões) | Sandbox | preview |
+| **B5** ✅ | Conferir movimentos + Hoje (entradas confirmadas, pagamentos, transferências, cartões) com os estados da PE-003 (processando, devolvido) e tipos de movimento (§19) | Sandbox | **feita — aguardando revisão** |
 | **B6** | revisão de segurança + suite de integridade + 0012 confirmada → aprovação → Trial → **conectar Citi (1 Item)** → validar → Chase | **sim** | dona, a cada passo |
 | **B7** | expansão (Capital One, Amex, BoA, …) conforme cobertura | sim | dona |
 
@@ -689,5 +689,85 @@ Celular: Bancos antes de conectar · Plaid Link Sandbox · escolha do banco · C
 4. Conciliação de transações com os movimentos da carteira (regras e sugestões da B2) ainda sem tela.
 5. Teste do Link num navegador comum (Chrome/Safari) e no celular de verdade, incluindo retorno OAuth pelo redirect URI.
 6. Antes de produção (B6): perfil público do app na Plaid (ícone, e-mail @gosavia.com), migrações 0012–0014 em produção pelo `docs/RELEASE_002.md`, pedido de Production na Plaid — tudo com aprovação da dona.
+
+## 19. Resultado da B5 — Conciliação inteligente (09/12/2026)
+Branch `bank-connect-001`, que já inclui a Product Experience 003 (merge de `product-experience-003`; conflito só no CHANGELOG, resolvido mantendo as duas entradas). **Produção intocada. Migração 0015 aplicada só no `savia-dev`, com autorização.**
+
+> O prompt original de "Conciliação Inteligente" não estava no repositório nem nos documentos do projeto. A B5 seguiu a especificação deste documento (§5A, §6, etapa B5) mais as instruções de 09/12 (estados da PE-003, tipos de movimento). Se o prompt original trouxer algo diferente, entra como ajuste.
+
+### 19.1 Princípio
+O banco informa, eu decido. Cada movimento vira uma de cinco coisas:
+
+| Situação | O que acontece | Muda a carteira? |
+|---|---|---|
+| **Feito sozinho** | confirmação do banco de algo que eu já liguei (pendente → confirmada) ou regra que eu autorizei | sim, com Desfazer |
+| **Sugestão** | 1 toque ("Confirmar"), "Confirmar as N sugestões", ou "outra coisa" (é um gasto / ignorar) | só ao confirmar |
+| **Pergunta** | ambíguo ou pode mudar uma dívida | só com a minha resposta |
+| **Esperando o banco** | pendente que não é de nenhum compromisso | não |
+| **Já conferido** | lista com Desfazer | — |
+
+### 19.2 Estorno ≠ devolução (revisão pedida em 09/12)
+`js/integracao/movimentos.js` distingue:
+
+| Tipo | Como reconhece | Efeito (sempre por operação idempotente) |
+|---|---|---|
+| Pagamento processando | débito **pendente** igual a uma conta do plano (ou a um pagamento que informei como processando) | `marcar_processando` / `ligar_pendente`: comprometido, o banco ainda tem o dinheiro |
+| Pagamento confirmado | confirmada que nasce da pendente ligada (herda, automático) ou débito igual a um "processando" | `confirmar_saida`: processando → pago, **sem descontar de novo** |
+| Pagamento de cartão devolvido | sinal na descrição/categoria (returned payment, reversal, NSF) **e** um pagamento meu igual em até 15 dias | `registrar_devolucao` **só com "Sim, foi devolvido"**; a obrigação volta no próximo ciclo (PE-003) |
+| Reembolso de compra | crédito do mesmo estabelecimento de uma compra (até 120 dias, valor ≤ compra) | `registrar_reembolso`: reduz o gasto e a dívida do cartão; **não é renda** |
+| Estorno comercial | crédito do comerciante sem compra correspondente | pergunta; se confirmado, reembolso (nunca renda) |
+| Transação cancelada | confirmada removida pelo banco | pergunta: manter ou desfazer a conferência |
+| Pendente removida | pendente que sumiu sem virar confirmada | pergunta: continua processando / foi cancelado / já saiu |
+| Transferência revertida | crédito igual a uma transferência minha recente + sinal | `reverter_transferencia` (com confirmação); não é renda |
+
+**Nenhuma dívida é restaurada sozinha.** Remoção e estorno nunca geram devolução. A ponte da PE-003 (`estadoPagamento.aplicarTransacao`) foi corrigida: um crédito só vira devolução se vier classificado como pagamento devolvido **e** confirmado.
+
+### 19.3 Arquitetura
+| Peça | Papel |
+|---|---|
+| `js/integracao/contexto.js` | junta transações (`bank_transacoes`) e carteira (entradas previstas, contas do plano, pagamentos com estado, transferências, conciliações) → decisão por transação (`movimentos.js` primeiro, depois `conciliacao.js` da B1) |
+| `js/core/conciliar.js` | aplica a decisão **nos registros que já existem** (`pagos`, `renda[].entradas`, `gastos`, `movs`, `transferencias`, `devolucoes`), tudo ou nada; `state.conciliacoes` guarda as chaves das operações (idempotência entre aparelhos via 0012) e o necessário para desfazer exatamente |
+| `js/pages/conferirMovimentos.js` | tela em Bancos + contador na Hoje |
+| `operacoes.js` | +6 operações com inversa: `marcar_processando`, `ligar_pendente`, `confirmar_saida`, `registrar_devolucao`, `registrar_reembolso`, `reverter_transferencia` |
+| `0015_bank_conciliacao_b5.sql` | tipos novos no histórico; pendente só como "processando"; a confirmada herda a ligação (gatilho, um registro só); a ligação da pendente não bloqueia o alvo do período |
+
+Abrir a página continua **sem chamar a Plaid**: lê `bank_transacoes` (90 dias, RLS).
+
+### 19.4 Testes
+| Suite | Resultado |
+|---|---|
+| `tests/movimentos.test.mjs` (tipos de movimento) | 15/15 |
+| `tests/conciliacaoB5.test.mjs` (banco → decisão → carteira → desfazer) | 12/12 |
+| `tests/planoFlexivel.test.mjs` (PE-003 + ponte corrigida) | 20/20 |
+| Regras do app (todas as `tests/*.test.mjs`) | todas passando |
+| RLS (`rodar.sh`, inclui `31_b5.sql`) | 141/141 |
+| Ensaio 0015 | 8/8 |
+| Funções (unidade / ponta a ponta) | 7/7 · 28/28 |
+| API | 11/11 · 41/41 |
+| Interface: `b5` · `pe003` · `hoje` · `pagamentos` · `saldo` · acessibilidade · redesign · fase3–5 · rotas | 17 · 36 · 36 · 32 · 18 · 56 · 29 · 40/31/31 · 44 |
+
+### 19.5 Validação no Sandbox real
+VALIDACAO_SANDBOX_B5
+
+### 19.6 Checklist de segurança para a B6 (nada disso feito; cada item pede aprovação)
+**Antes de qualquer banco real**
+- [ ] 0012 em produção (`docs/RELEASE_002.md`), verificada; sem ela não há proteção contra sobrescrita entre aparelhos, e a B5 depende disso (conciliações e chaves de operação na carteira).
+- [ ] 0013, 0014 e 0015 em produção, nesta ordem, cada uma com antes/depois/reversão, e a 0011 continua fora.
+- [ ] Merge da PE-003 (PR #26) e da B1–B5 (PR #25) em `main`, só com aprovação; preview de produção conferido.
+- [ ] Revisão de segurança independente (outra sessão sem acesso a este trabalho): RLS, funções `security definer`, cofre de tokens, webhooks, CORS (`SAVIA_ORIGENS` = só gosavia.com), logs sem dados sensíveis.
+- [ ] Secrets de produção novos (nunca reaproveitar os do `savia-dev`): `SAVIA_BANK_CHAVES` gerada no navegador, `SAVIA_HMAC_SEGREDO`; `PLAID_ENV=production` só depois do pedido aprovado na Plaid.
+- [ ] `configPlaid` hoje **recusa** Production no código: a liberação é uma mudança revisada, com `SAVIA_BANK_PROJETO=producao`, nunca automática.
+- [ ] Perfil público do app na Plaid (nome Savia, ícone, e-mail @gosavia.com), redirect `https://gosavia.com/contas/bancos`, e Trial: 1 Item por vez (Citi primeiro; vagas não voltam).
+- [ ] Seção "Bancos conectados" liberada em gosavia.com só por decisão explícita (hoje só preview/demo).
+
+**Comportamento que precisa continuar verdadeiro (testar de novo com a conta real)**
+- [ ] Nada muda na carteira sem confirmação, exceto a herança pendente → confirmada e regras autorizadas (com Desfazer).
+- [ ] Nenhuma dívida restaurada por remoção ou estorno; devolução só com "Sim, foi devolvido".
+- [ ] Processando nunca desconta duas vezes (saldo atualizado no meio).
+- [ ] Isolamento entre usuários (A × B) pela API e pela tela.
+- [ ] Revogação confirmada na Plaid ao desconectar.
+- [ ] Custos: abrir o app não chama a Plaid; "Saldo agora" é a única chamada paga por uso.
+
+**Evoluções preparadas, não implementadas:** reserva de proteção por conta e simulador de futuro (`ROADMAP.md`, R1 e R2).
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.
