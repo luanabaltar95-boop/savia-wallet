@@ -75,5 +75,12 @@ t("montar: conexões com suas contas; desconectada sem dados some da lista", () 
   eq(d.conexoes.map((c) => c.id), ["cx1"]); eq(d.conexoes[0].contas.length, 1); eq(d.conexoes[0].estado.rotulo, "Conectado");
 });
 
+t("montar: ordem estável — dinheiro, cartão, empréstimo, investimento; nome dentro do tipo", () => {
+  const d = P.montar({ conexoes: [{ id: "cx1", instituicao_nome: "Citi", status: "ativa" }], passivos: [],
+    contas: [linha({ id: "a", tipo: "emprestimo", nome: "Auto" }), linha({ id: "b", tipo: "poupanca", nome: "Silver" }), linha({ id: "c", tipo: "investimento", nome: "IRA" }),
+      linha({ id: "d", tipo: "corrente", nome: "Gold" }), linha({ id: "e", tipo: "cartao", nome: "Diamond" }), linha({ id: "f", tipo: "poupanca", nome: "Bronze" })] });
+  eq(d.conexoes[0].contas.map((c) => c.id), ["d", "f", "b", "e", "a", "c"]);
+});
+
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);

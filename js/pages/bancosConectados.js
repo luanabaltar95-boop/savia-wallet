@@ -81,7 +81,7 @@ export function secaoConexoesHtml(ctx) {
     const tot = resumo(contas);
     corpo = `${conexoes.some((c) => c.contas.some((x) => !x.vinculo && (ehDinheiro(x) || ehCartao(x)))) ? `<p class="bc-dica">Toque em “ligar” para juntar cada conta do banco ao banco ou cartão que já cadastrei. Nada é duplicado.</p>` : ""}
       ${conexoes.length ? `<ul class="bc-lista">${conexoes.map((cx) => conexaoHtml(ctx, cx)).join("")}</ul>` : `<p class="hint">Conecto um banco para o saldo e os movimentos chegarem sozinhos. Bancos que não conectar continuam do jeito de hoje.</p>`}
-      ${conexoes.length && (tot.conhecidas || tot.faltando.length) ? `<p class="bc-sub">Nos bancos conectados: <b class="num">${tot.total == null ? "—" : valor(tot.total)}</b>${tot.completo ? "" : " · algum saldo ainda não informado (fora da soma)"}${tot.multiplasMoedas ? " · moedas diferentes" : ""}. Cartões ficam fora: são dívida.</p>` : ""}`;
+      ${conexoes.length && (tot.conhecidas || tot.faltando.length) ? `<p class="bc-sub">Nos bancos conectados: <b class="num">${tot.total == null ? "—" : valor(tot.total)}</b>${tot.completo ? "" : " · algum saldo ainda não informado (fora da soma)"}${tot.multiplasMoedas ? " · moedas diferentes" : ""}. Só contas e poupanças entram; cartões, empréstimos e investimentos ficam fora.</p>` : ""}`;
   }
   return `<section class="card bc-card" aria-labelledby="bc-tit">
     <div class="bc-topo"><h2 id="bc-tit">${ICO.banco}<span>Bancos conectados</span></h2><span class="chip plan">${selo}</span></div>
@@ -119,7 +119,8 @@ function contaHtml(ctx, cx, c) {
   const ligado = alvoNome(ctx, c.vinculo);
   const val = ehDinheiro(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b>`
     : ehCartao(c) ? `<b class="num">${valor(c.divida, c.moeda)}</b><small>dívida${c.creditoDisponivel != null ? ` · limite livre ${valor(c.creditoDisponivel, c.moeda)} (não é dinheiro)` : ""}</small>`
-    : `<b class="num">${valor(c.saldoAtual ?? c.divida, c.moeda)}</b>`;
+    : c.tipo === "emprestimo" ? `<b class="num">${valor(c.divida ?? c.saldoAtual, c.moeda)}</b><small>dívida</small>`
+    : `<b class="num">${valor(c.saldoAtual ?? c.divida, c.moeda)}</b><small>fora da soma</small>`;
   const podeLigar = (ehDinheiro(c) || ehCartao(c)) && cx.status !== "desconectada";
   return `<li class="bc-conta">
     <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small></span>

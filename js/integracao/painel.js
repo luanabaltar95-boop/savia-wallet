@@ -102,8 +102,13 @@ export function saldoComBanco(contas, bancoId, calculado, manual = null) {
 export const resumo = (contas) => totalNosBancos(contas.filter((c) => !c.encerrada));
 
 // Organiza o que veio do Supabase para a tela
+// Ordem estável na tela: dinheiro primeiro, depois dívidas e investimentos; dentro do tipo, pelo nome
+const ORDEM_TIPO = { corrente: 0, poupanca: 1, cartao: 2, emprestimo: 3, investimento: 4 };
+export const ordenarContas = (cs) => [...cs].sort((a, b) =>
+  (ORDEM_TIPO[a.tipo] ?? 9) - (ORDEM_TIPO[b.tipo] ?? 9) || String(a.nome || "").localeCompare(String(b.nome || "")) || String(a.final || "").localeCompare(String(b.final || "")));
+
 export function montar({ conexoes = [], contas = [], passivos = [] }) {
-  const cs = contas.map(contaDoBanco);
+  const cs = ordenarContas(contas.map(contaDoBanco));
   const ps = new Map(passivos.map((p) => [p.conta_id, p]));
   return {
     conexoes: conexoes.filter((c) => c.status !== "desconectada" || cs.some((x) => x.conexao === c.id)).map((c) => ({
