@@ -1,6 +1,6 @@
 # Savia Bank Connect 001 — integração bancária (EUA, Plaid)
 
-> **Status (07/12/2026):** arquitetura **aprovada**. **B1 aprovada** (núcleo sem rede, `js/integracao/`, 40 testes). **B2 aprovada** (migração 0013 + testes de segurança; pacote seguro da 0012). **B3 aprovada (testes locais) e complementada** com os itens 4–10 (seção 15): trava de sincronização, registro da última sincronização, recuperação testada, cobertura Citi/Chase, custos, configuração e checklist de migrações. Nada publicado. **Validação no Sandbox real obrigatória antes de qualquer banco real.** Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
+> **Status (07/12/2026):** arquitetura **aprovada**. **B1 aprovada** (núcleo sem rede, `js/integracao/`, 40 testes). **B2 aprovada** (migração 0013 + testes de segurança; pacote seguro da 0012). **Ambiente de teste configurado em 09/12 (§17)**; **B3 aprovada (testes locais) e complementada** com os itens 4–10 (seção 15): trava de sincronização, registro da última sincronização, recuperação testada, cobertura Citi/Chase, custos, configuração e checklist de migrações. Nada publicado. **Validação no Sandbox real obrigatória antes de qualquer banco real.** Nenhum banco conectado, nenhuma chave pedida, nada em produção. Escopo desta fase: **só Estados Unidos** (Wise, Revolut, outras fintechs internacionais e bancos brasileiros ficam para depois, sem mudar a arquitetura).
 > Informações da Plaid conferidas na documentação oficial em 07/12/2026. Condições comerciais e cobertura mudam: conferir de novo no Dashboard antes de cada etapa.
 
 ## 0. Resumo
@@ -592,5 +592,46 @@ Comportamento:
 - **Teste:** "Simular login expirado" (só preview/demonstração) para ver a reconexão.
 
 Conferido na demonstração (perfil fictício @ana) em 390 px, 320 px e desktop: conectar, ligar a um banco existente, bloco de saldo, login expirado → reconectar, desconectar.
+
+## 17. Configuração operacional do ambiente de teste (09/12/2026)
+Feita pelo navegador, com aprovação da dona para cada passo que exigia. **Produção não foi tocada** (nem gosavia.com, nem o projeto `savia-wallet`, nem variáveis de Production na Vercel).
+
+### 17.1 Plaid
+| Item | Situação |
+|---|---|
+| Equipe | uma só: "Individual account of …" (o nome "Luana Baltar" é a entidade legal da mesma equipe) — usar esta |
+| País | Estados Unidos |
+| Login / 2FA | conta entra **com o Google** → a Plaid não mostra opções de segurança; a 2FA é a da conta Google (conferir em myaccount.google.com/security) |
+| Trial | já aparece ativo ("0/10 connections used"); ninguém pediu nem ativou; Production **não** solicitado |
+| Chaves | client_id + secret de Sandbox existem; nunca exibidos |
+| Allowed redirect URIs | preenchidos: `https://savia-wallet-git-bank-connect-001-the-pickle-open-edition-01.vercel.app/contas/bancos` e `https://gosavia.com/contas/bancos` — **salvar: pendente (clique da dona)** |
+| Perfil público do app | proposto: nome "Savia", site `https://gosavia.com/`, motivo "Savia shows your account balances, transactions and credit card details … Read-only: Savia never moves money." — **salvar: pendente**; ícone 1024×1024 e e-mail @gosavia.com recomendados antes da B6 |
+| Webhook | não precisa cadastrar: a função manda a URL em cada Link |
+
+### 17.2 Supabase de teste
+- O `savia-dev` antigo tinha sido apagado (nov/2026). A org "Luana Portifolio" é **Pro** (3º projeto seria cobrado), então foi criada a org **Savia Testes (Free, $0)** com o projeto **`savia-dev`** — ref `dfebgmzxwgltkeikfeqx`, us-east-2, Postgres 17. Opções do projeto iguais às da produção (Data API ligada, permissões automáticas no `public` como lá; RLS ligada pelas próprias migrações).
+- Migrações aplicadas pelo SQL Editor, carregadas direto do GitHub (commit `b4a4124`), com verificações:
+
+| Passo | Resultado |
+|---|---|
+| base 0001, 0003, 0005–0010 (0011 fora, como na produção) | Success |
+| `backup/0012_copia_antes` | 0 = 0, cópia fora do navegador |
+| `0012_antes` → `0012` → `0012_depois` | 6/6 → Success → **12/12** |
+| `0013_antes` → `0013` → `0013_depois` | 5/5 → Success → **12/12** (RLS nas 7 tabelas) |
+| `0014_antes` → `0014` → `0014_depois` | 3/3 → Success → **9/9** (16 funções `bank_srv_*`, nenhuma para o navegador) |
+
+- Observações do SQL Editor: avisa "operações destrutivas" (são os `drop … if exists` reexecutáveis) e, na 0013, "tabelas sem RLS" porque não enxerga o laço que liga a RLS — rodado como está e confirmado pela verificação depois.
+- **Secrets** (nomes; valores nunca exibidos): `SAVIA_BANK_PROJETO=teste`, `PLAID_ENV=sandbox`, `SAVIA_BANK_CHAVE_ATUAL=1`, `SAVIA_ORIGENS=<preview da branch>`, `SAVIA_BANK_CHAVES` (**gerada no próprio navegador com `crypto.getRandomValues`, direto no campo**), `SAVIA_HMAC_SEGREDO` (idem, para a `entrar`). `PLAID_CLIENT_ID` e `PLAID_SECRET`: **pendentes — a dona cola** (a transferência pela área de transferência não funciona no navegador do app).
+- **Funções** publicadas pelo editor do painel, a partir de `supabase/pacotes/*.js` (gerados por `scripts/empacotar_funcoes.sh`, um arquivo por função, sem importações): `banco`, `banco-webhook`, `entrar`. As três com **Verify JWT desligado** — `banco` confere a sessão no código, `banco-webhook` confere a assinatura da Plaid, `entrar` é o login (igual à produção).
+- **Auth › URL Configuration:** Site URL = preview da branch.
+
+### 17.3 Vercel
+- `SUPABASE_URL` e `SUPABASE_ANON_KEY` do `savia-dev` criadas com escopo **Preview · só a branch `bank-connect-001`**. Production, Development e as outras branches continuam sem variáveis (produção usa a configuração fixa do código; outros previews seguem em demonstração).
+
+### 17.4 Pendências para validar no Sandbox real
+1. Dona: colar `PLAID_CLIENT_ID` e `PLAID_SECRET` (Sandbox) nos secrets do `savia-dev`; salvar os redirect URIs na Plaid.
+2. Criar duas contas de teste no `savia-dev` (a dona define as senhas).
+3. Rodar `tests/bank/testar_sandbox.sh` e o fluxo pela interface no preview (Plaid Link, conectar instituição fictícia, contas, saldos, transações, cartões, sincronização, webhook, reconexão, revogação, desconexão, duplicação, isolamento).
+4. Resultados entram nesta seção.
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-09 — Bank Connect: ambiente de teste configurado (nada em produção)
+- Novo `savia-dev` (org gratuita "Savia Testes"), migrações base + 0012/0013/0014 aplicadas e validadas (12/12, 12/12, 9/9).
+- Secrets de configuração e chaves geradas no navegador; funções `banco`, `banco-webhook` e `entrar` publicadas a partir de `supabase/pacotes/` (`scripts/empacotar_funcoes.sh`).
+- Vercel: `SUPABASE_URL`/`SUPABASE_ANON_KEY` só para o preview da branch. Plaid: redirect URIs e perfil do app preparados (salvar pendente).
+
 ## 2026-12-08 — Bank Connect 001, etapa B4: interface em Bancos (branch `bank-connect-001`, só preview/demonstração)
 - Seção "Bancos conectados" em Minhas contas › Bancos: conectar (Plaid Link), ligar contas do banco a bancos/cartões já cadastrados sem duplicar, estado e última atualização, saldo do banco × calculado, reconectar, desconectar com escolha de reter ou apagar.
 - Abrir a página só lê o Supabase; Plaid só sob ação da pessoa. Não aparece em gosavia.com.

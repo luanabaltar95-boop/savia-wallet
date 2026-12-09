@@ -53,3 +53,7 @@ Não precisa de outro projeto na nuvem nem de plano pago. No seu computador:
 5. Crie usuários de teste pelo próprio app (e-mails em `http://127.0.0.1:54324`, o Inbucket local).
 
 Nesta sessão de trabalho não foi possível rodar o Supabase CLI (as imagens Docker são bloqueadas pela rede). Por isso os testes de RLS rodaram num **Postgres 16 local com a mesma estrutura do Supabase** (papéis `anon`/`authenticated`, `auth.uid()` pelo JWT) e no **PostgREST 12** (o mesmo servidor de API do Supabase). Ver `docs/SECURITY.md`.
+
+## Preview do Bank Connect (09/12/2026)
+- Branch `bank-connect-001` → Supabase de teste **`savia-dev`** (org Savia Testes, Free; ref `dfebgmzxwgltkeikfeqx`), por variáveis da Vercel com escopo só desta branch.
+- As demais branches de preview continuam em modo demonstração. Detalhes: `BANK_CONNECT.md` §17.
