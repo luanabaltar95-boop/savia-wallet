@@ -1,0 +1,788 @@
+// Savia Bank Connect — pacote da função banco, gerado por scripts/empacotar_funcoes.sh a partir de supabase/functions/banco. Não editar à mão.
+
+// supabase/functions/_bank/cripto.ts
+var b64 = (u) => btoa(String.fromCharCode(...u));
+var deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+var te = new TextEncoder();
+async function abrirCofre(chavesTexto, atualTexto) {
+  const chaves = /* @__PURE__ */ new Map();
+  for (const parte of (chavesTexto || "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    const m = /^(\d{1,4}):([A-Za-z0-9+/=]+)$/.exec(parte);
+    if (!m) throw new Error("CHAVE_FORMATO");
+    const bytes = deB64(m[2]);
+    if (bytes.length !== 32) throw new Error("CHAVE_TAMANHO");
+    const v = Number(m[1]);
+    if (v < 1 || chaves.has(v)) throw new Error("CHAVE_VERSAO");
+    chaves.set(v, await crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]));
+    bytes.fill(0);
+  }
+  const atual = Number(atualTexto);
+  if (!chaves.has(atual)) throw new Error("CHAVE_ATUAL_AUSENTE");
+  return { atual, chaves };
+}
+var contexto = (c) => te.encode(`savia-bank|v1|${c.ambiente}|${c.provedor}|${c.item}|${c.user}`);
+async function cifrar(cofre, texto2, aad) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad, tagLength: 128 }, cofre.chaves.get(cofre.atual), te.encode(texto2)));
+  return { token: b64(ct), iv: b64(iv), versao: cofre.atual };
+}
+async function decifrar(cofre, c, aad) {
+  const k = cofre.chaves.get(Number(c.versao));
+  if (!k) throw new Error("CHAVE_VERSAO_DESCONHECIDA");
+  const iv = deB64(c.iv);
+  if (iv.length !== 12) throw new Error("IV_INVALIDO");
+  try {
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: aad, tagLength: 128 }, k, deB64(c.token));
+    return new TextDecoder().decode(pt);
+  } catch {
+    throw new Error("TOKEN_INTEGRIDADE");
+  }
+}
+var precisaRecifrar = (cofre, c) => Number(c.versao) !== cofre.atual;
+
+// supabase/functions/_bank/plaid.ts
+var URL_AMBIENTE = { sandbox: "https://sandbox.plaid.com" };
+var PERMITIDOS = /* @__PURE__ */ new Set([
+  "/link/token/create",
+  "/item/public_token/exchange",
+  "/item/get",
+  "/item/remove",
+  "/item/webhook/update",
+  "/accounts/get",
+  "/accounts/balance/get",
+  "/transactions/sync",
+  "/liabilities/get",
+  "/webhook_verification_key/get",
+  "/institutions/get_by_id",
+  "/institutions/search",
+  "/sandbox/public_token/create",
+  "/sandbox/item/fire_webhook",
+  "/sandbox/item/reset_login"
+]);
+var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login"]);
+var PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] });
+var ErroPlaid = class extends Error {
+  constructor(codigo, tipo, status, requestId) {
+    super(codigo);
+    this.codigo = codigo;
+    this.tipo = tipo;
+    this.status = status;
+    this.requestId = requestId;
+  }
+};
+var ErroConfig = class extends Error {
+};
+function configPlaid(env2) {
+  const ambiente = env2("PLAID_ENV");
+  if (ambiente === "production") throw new ErroConfig("PRODUCAO_BLOQUEADA");
+  if (ambiente !== "sandbox") throw new ErroConfig("AMBIENTE_INVALIDO");
+  const clientId = env2("PLAID_CLIENT_ID"), secret = env2("PLAID_SECRET");
+  if (!/^[a-f0-9]{24}$/i.test(clientId) || secret.length < 20) throw new ErroConfig("CREDENCIAIS_AUSENTES");
+  const teste = env2("SAVIA_PLAID_URL_TESTE");
+  const url = teste && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(teste) ? teste : URL_AMBIENTE[ambiente];
+  return { ambiente, url, clientId, secret };
+}
+var tokenDoAmbiente = (token, ambiente) => typeof token === "string" && token.startsWith(`access-${ambiente}-`);
+function clientePlaid(cfg, buscar = fetch) {
+  return async (caminho, corpo, tempoMs = 2e4) => {
+    if (!PERMITIDOS.has(caminho)) throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
+    if (SO_SANDBOX.has(caminho) && cfg.ambiente !== "sandbox") throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
+    let r;
+    try {
+      r = await buscar(cfg.url + caminho, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "PLAID-CLIENT-ID": cfg.clientId, "PLAID-SECRET": cfg.secret, "Plaid-Version": "2020-09-14" },
+        body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(tempoMs)
+      });
+    } catch {
+      throw new ErroPlaid("SEM_RESPOSTA", "REDE", 0, null);
+    }
+    let dados = null;
+    try {
+      dados = await r.json();
+    } catch {
+    }
+    if (!r.ok) throw new ErroPlaid(String(dados?.error_code || "ERRO_DESCONHECIDO").slice(0, 60), String(dados?.error_type || "API_ERROR").slice(0, 40), r.status, dados?.request_id || null);
+    return dados;
+  };
+}
+
+// js/integracao/modelo.js
+var TIPOS_CONTA = ["corrente", "poupanca", "cartao", "emprestimo", "investimento", "outro"];
+var r2 = (v) => Math.round(v * 100) / 100;
+function numeroOuNulo(v) {
+  if (v === null || v === void 0 || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? r2(n) : null;
+}
+function moedaOuNula(m) {
+  const s = String(m || "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(s) ? s : null;
+}
+function dataOuNula(d) {
+  const s = String(d || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+}
+var texto = (t, max = 140) => {
+  const s = String(t ?? "").replace(/\s+/g, " ").trim();
+  return s ? s.slice(0, max) : null;
+};
+function chave(provedor, conexao, idExterno) {
+  if (!provedor || !conexao || !idExterno) throw new Error("chave externa incompleta");
+  return `${provedor}:${conexao}:${idExterno}`;
+}
+function exigir(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+function contaExterna(c) {
+  exigir(c && c.provedor && c.conexao && c.idExterno, "conta externa sem identifica\xE7\xE3o");
+  const tipo = TIPOS_CONTA.includes(c.tipo) ? c.tipo : "outro";
+  const divida = tipo === "cartao" || tipo === "emprestimo";
+  return Object.freeze({
+    provedor: c.provedor,
+    conexao: c.conexao,
+    idExterno: String(c.idExterno),
+    chave: chave(c.provedor, c.conexao, c.idExterno),
+    tipo,
+    subtipo: texto(c.subtipo, 40),
+    nome: texto(c.nome, 80),
+    final: c.final ? String(c.final).replace(/\D/g, "").slice(-4) || null : null,
+    moeda: moedaOuNula(c.moeda),
+    // dinheiro (só corrente/poupança/outro)
+    saldoAtual: divida ? null : numeroOuNulo(c.saldoAtual),
+    saldoDisponivel: divida ? null : numeroOuNulo(c.saldoDisponivel),
+    // dívida (cartão/empréstimo): valor devido, positivo
+    divida: divida ? numeroOuNulo(c.divida) : null,
+    limite: numeroOuNulo(c.limite),
+    creditoDisponivel: tipo === "cartao" ? numeroOuNulo(c.creditoDisponivel) : null,
+    saldoEm: c.saldoEm || null
+  });
+}
+function transacao(t) {
+  exigir(t && t.provedor && t.conexao && t.idExterno && t.conta, "transa\xE7\xE3o sem identifica\xE7\xE3o");
+  const valor = numeroOuNulo(t.valor);
+  exigir(valor !== null, "transa\xE7\xE3o sem valor");
+  return Object.freeze({
+    provedor: t.provedor,
+    conexao: t.conexao,
+    idExterno: String(t.idExterno),
+    chave: chave(t.provedor, t.conexao, t.idExterno),
+    conta: String(t.conta),
+    // id externo da conta
+    data: dataOuNula(t.data),
+    dataAutorizada: dataOuNula(t.dataAutorizada),
+    valor,
+    // + entrou · − saiu
+    moeda: moedaOuNula(t.moeda),
+    descricao: texto(t.descricao),
+    estabelecimento: texto(t.estabelecimento, 80),
+    categoriaProvedor: texto(t.categoriaProvedor, 60),
+    pendente: !!t.pendente,
+    // id externo da pendente que esta transação confirmou (pendente → confirmada)
+    idPendenteOrigem: t.idPendenteOrigem ? String(t.idPendenteOrigem) : null
+  });
+}
+function passivoCartao(p) {
+  exigir(p && p.provedor && p.conexao && p.conta, "passivo sem identifica\xE7\xE3o");
+  return Object.freeze({
+    provedor: p.provedor,
+    conexao: p.conexao,
+    conta: String(p.conta),
+    saldoUltimaFatura: numeroOuNulo(p.saldoUltimaFatura),
+    dataUltimaFatura: dataOuNula(p.dataUltimaFatura),
+    minimo: numeroOuNulo(p.minimo),
+    vencimento: dataOuNula(p.vencimento),
+    aprs: Array.isArray(p.aprs) ? p.aprs.map((a) => Object.freeze({ tipo: texto(a.tipo, 40), percentual: numeroOuNulo(a.percentual) })) : [],
+    ultimoPagamento: p.ultimoPagamento && (p.ultimoPagamento.valor != null || p.ultimoPagamento.data) ? Object.freeze({ valor: numeroOuNulo(p.ultimoPagamento.valor), data: dataOuNula(p.ultimoPagamento.data) }) : null,
+    emAtraso: p.emAtraso === true ? true : p.emAtraso === false ? false : null,
+    atualizadoEm: p.atualizadoEm || null
+  });
+}
+function loteSync(l) {
+  return Object.freeze({
+    conexao: l.conexao,
+    cursorAnterior: l.cursorAnterior ?? null,
+    proximoCursor: l.proximoCursor ?? null,
+    adicionadas: Object.freeze([...l.adicionadas || []]),
+    modificadas: Object.freeze([...l.modificadas || []]),
+    removidas: Object.freeze([...l.removidas || []].map(String))
+    // ids externos
+  });
+}
+
+// js/integracao/provedores/plaid.js
+var NOME = "plaid";
+var TIPO = {
+  depository: (s) => s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente",
+  credit: () => "cartao",
+  loan: () => "emprestimo",
+  investment: () => "investimento"
+};
+function conta(conexao, a) {
+  const tipo = (TIPO[a.type] || (() => "outro"))(a.subtype);
+  const b = a.balances || {};
+  const base = {
+    provedor: NOME,
+    conexao,
+    idExterno: a.account_id,
+    tipo,
+    subtipo: a.subtype,
+    nome: a.official_name || a.name,
+    final: a.mask,
+    moeda: b.iso_currency_code,
+    limite: b.limit,
+    saldoEm: b.last_updated_datetime || null
+  };
+  if (tipo === "cartao" || tipo === "emprestimo") return contaExterna({ ...base, divida: b.current, creditoDisponivel: b.available });
+  return contaExterna({ ...base, saldoAtual: b.current, saldoDisponivel: b.available });
+}
+function transacaoPlaid(conexao, t) {
+  const amount = t.amount === null || t.amount === void 0 ? null : Number(t.amount);
+  return transacao({
+    provedor: NOME,
+    conexao,
+    idExterno: t.transaction_id,
+    conta: t.account_id,
+    data: t.date,
+    dataAutorizada: t.authorized_date,
+    valor: amount === null ? null : -amount,
+    // Plaid: + saiu → Savia: − saiu
+    moeda: t.iso_currency_code,
+    descricao: t.name || t.original_description,
+    estabelecimento: t.merchant_name,
+    categoriaProvedor: t.personal_finance_category && t.personal_finance_category.primary || null,
+    pendente: t.pending,
+    idPendenteOrigem: t.pending_transaction_id
+  });
+}
+function lote(conexao, cursorAnterior, r) {
+  return loteSync({
+    conexao,
+    cursorAnterior,
+    proximoCursor: r.next_cursor,
+    adicionadas: (r.added || []).map((t) => transacaoPlaid(conexao, t)),
+    modificadas: (r.modified || []).map((t) => transacaoPlaid(conexao, t)),
+    removidas: (r.removed || []).map((x) => x.transaction_id)
+  });
+}
+function passivos(conexao, r, agora = null) {
+  const credit = r.liabilities && r.liabilities.credit || [];
+  return credit.map((c) => passivoCartao({
+    provedor: NOME,
+    conexao,
+    conta: c.account_id,
+    saldoUltimaFatura: c.last_statement_balance,
+    dataUltimaFatura: c.last_statement_issue_date,
+    minimo: c.minimum_payment_amount,
+    vencimento: c.next_payment_due_date,
+    aprs: (c.aprs || []).map((a) => ({ tipo: a.apr_type, percentual: a.apr_percentage })),
+    ultimoPagamento: { valor: c.last_payment_amount, data: c.last_payment_date },
+    emAtraso: c.is_overdue,
+    atualizadoEm: agora
+  }));
+}
+
+// supabase/functions/_bank/webhook.ts
+var IDADE_MAXIMA_S = 5 * 60;
+
+// supabase/functions/_bank/logica.ts
+var ErroBanco = class extends Error {
+  constructor(codigo) {
+    super(codigo);
+    this.codigo = codigo;
+  }
+};
+var MSG = {
+  sessao: "Entre de novo para continuar.",
+  naoEncontrada: "Conex\xE3o n\xE3o encontrada.",
+  limite: "Muitas tentativas. Tente de novo daqui a pouco.",
+  dados: "Confira os dados e tente de novo.",
+  indisponivel: "O banco n\xE3o respondeu agora. Tente de novo mais tarde.",
+  reconectar: "Este banco precisa ser reconectado.",
+  jaConectado: "Este banco j\xE1 est\xE1 conectado.",
+  ocupado: "J\xE1 estou atualizando este banco. Tente de novo em instantes.",
+  falha: "N\xE3o consegui concluir agora. Tente de novo."
+};
+var LIMITES = {
+  criar_link: { max: 10, por: "pessoa" },
+  reconectar: { max: 10, por: "conexao" },
+  reconectado: { max: 10, por: "conexao" },
+  trocar: { max: 5, por: "pessoa" },
+  contas: { max: 12, por: "conexao" },
+  sincronizar: { max: 12, por: "conexao" },
+  saldos: { max: 6, por: "conexao" },
+  passivos: { max: 12, por: "conexao" },
+  revogar: { max: 10, por: "conexao" },
+  desconectar: { max: 10, por: "conexao" },
+  sandbox_simular: { max: 5, por: "pessoa" },
+  instituicoes: { max: 5, por: "pessoa" },
+  sandbox_testar: { max: 10, por: "conexao" }
+};
+var LIMITE_PESSOA_HORA = 60;
+var ESCOPOS = ["transactions", "liabilities", "balance"];
+var PRIORIDADE = ["Citi", "Chase"];
+var SANDBOX_INSTITUICAO = "ins_109508";
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var PEDE_RECONEXAO = /* @__PURE__ */ new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ACCESS_NOT_GRANTED", "INVALID_UPDATED_USERNAME", "ITEM_LOCKED", "USER_SETUP_REQUIRED"]);
+var INDISPONIVEL = /* @__PURE__ */ new Set(["INSTITUTION_DOWN", "INSTITUTION_NOT_RESPONDING", "INSTITUTION_NOT_AVAILABLE", "INSTITUTION_NO_LONGER_SUPPORTED", "SEM_RESPOSTA"]);
+var SEM_PASSIVOS = /* @__PURE__ */ new Set(["PRODUCTS_NOT_SUPPORTED", "NO_LIABILITY_ACCOUNTS", "PRODUCT_NOT_ENABLED", "NO_ACCOUNTS"]);
+var ITEM_SUMIU = /* @__PURE__ */ new Set(["ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"]);
+var ok = (body = {}, status = 200) => ({ status, body: { ok: true, ...body } });
+var erro = (status, mensagem, codigo) => ({ status, body: { ok: false, erro: mensagem, ...codigo ? { codigo } : {} } });
+var linhaConta = (c) => ({
+  id_externo: c.idExterno,
+  tipo: c.tipo,
+  subtipo: c.subtipo,
+  nome: c.nome,
+  final: c.final,
+  moeda: c.moeda,
+  saldo_atual: c.saldoAtual,
+  saldo_disponivel: c.saldoDisponivel,
+  divida: c.divida,
+  limite: c.limite,
+  credito_disponivel: c.creditoDisponivel,
+  saldo_em: c.saldoEm
+});
+var linhaTransacao = (t) => ({
+  id_externo: t.idExterno,
+  conta: t.conta,
+  data: t.data,
+  data_autorizada: t.dataAutorizada,
+  valor: t.valor,
+  moeda: t.moeda,
+  descricao: t.descricao,
+  estabelecimento: t.estabelecimento,
+  categoria_provedor: t.categoriaProvedor,
+  pendente: t.pendente,
+  id_pendente_origem: t.idPendenteOrigem
+});
+var linhaPassivo = (p) => ({
+  conta: p.conta,
+  saldo_ultima_fatura: p.saldoUltimaFatura,
+  data_ultima_fatura: p.dataUltimaFatura,
+  minimo: p.minimo,
+  vencimento: p.vencimento,
+  aprs: p.aprs,
+  ultimo_pagamento_valor: p.ultimoPagamento?.valor ?? null,
+  ultimo_pagamento_data: p.ultimoPagamento?.data ?? null,
+  em_atraso: p.emAtraso
+});
+async function tratarPedido(authorization, corpo, d) {
+  const t0 = d.agora();
+  const acao = typeof corpo.acao === "string" ? corpo.acao : "";
+  const user = await d.usuario(authorization).catch(() => null);
+  if (!user) return erro(401, MSG.sessao);
+  if (!(acao in LIMITES)) return erro(400, MSG.dados);
+  if (acao.startsWith("sandbox_") && d.ambiente !== "sandbox") return erro(404, MSG.dados);
+  const conexaoId = corpo.conexao;
+  if (LIMITES[acao].por === "conexao" && (typeof conexaoId !== "string" || !UUID.test(conexaoId))) return erro(400, MSG.dados);
+  try {
+    if (!await d.rpc("bank_srv_limite", { p_chave: `u:${user}`, p_janela_seg: 3600, p_max: LIMITE_PESSOA_HORA })) return fim(erro(429, MSG.limite), "limite");
+    const alvo = LIMITES[acao].por === "conexao" ? `c:${conexaoId}:${acao}` : `u:${user}:${acao}`;
+    if (!await d.rpc("bank_srv_limite", { p_chave: alvo, p_janela_seg: 3600, p_max: LIMITES[acao].max })) return fim(erro(429, MSG.limite), "limite");
+    const r = await executar(acao, user, corpo, d);
+    return fim(r, r.status < 400 ? "ok" : "recusado");
+  } catch (e) {
+    return fim(traduzir(e), "erro", e);
+  }
+  function fim(r, evento, e) {
+    d.log({ fn: "banco", acao, evento, status: r.status, ...e ? { codigo: codigoDe(e) } : {}, ms: d.agora() - t0 });
+    return r;
+  }
+}
+function codigoDe(e) {
+  if (e instanceof ErroPlaid) return `PLAID_${e.codigo}`;
+  if (e instanceof ErroBanco) return `DB_${e.codigo}`;
+  if (e instanceof ErroConfig) return `CONFIG_${e.message}`;
+  if (e instanceof Error && /^[A-Z_]{3,40}$/.test(e.message)) return e.message;
+  return "INESPERADO";
+}
+function traduzir(e) {
+  if (e instanceof ErroPlaid) {
+    if (PEDE_RECONEXAO.has(e.codigo)) return erro(409, MSG.reconectar, "RECONECTAR");
+    if (INDISPONIVEL.has(e.codigo)) return erro(503, MSG.indisponivel, "INDISPONIVEL");
+    if (e.codigo === "RATE_LIMIT_EXCEEDED" || e.tipo === "RATE_LIMIT_EXCEEDED") return erro(429, MSG.limite);
+    if (e.codigo === "PRODUCT_NOT_READY") return ok({ preparando: true }, 202);
+    if (e.codigo === "INVALID_PUBLIC_TOKEN") return erro(400, MSG.dados);
+    return erro(502, MSG.falha);
+  }
+  if (e instanceof ErroBanco) {
+    if (e.codigo === "P0002") return erro(404, MSG.naoEncontrada);
+    if (e.codigo === "40001" || e.codigo === "55P03") return erro(409, MSG.ocupado, "OCUPADO");
+    if (e.codigo === "23505") return erro(409, MSG.jaConectado, "JA_CONECTADO");
+  }
+  if (e instanceof TravaPerdida) return erro(409, MSG.ocupado, "OCUPADO");
+  if (e instanceof Error && e.message === "TOKEN_INTEGRIDADE") return erro(500, MSG.falha);
+  return erro(500, MSG.falha);
+}
+async function executar(acao, user, corpo, d) {
+  switch (acao) {
+    case "criar_link":
+      return criarLink(user, null, d);
+    case "trocar":
+      return trocar(user, corpo, d);
+    case "instituicoes": {
+      const lista = [];
+      for (const busca of PRIORIDADE) {
+        const r = await d.plaid("/institutions/search", { query: busca, products: ["transactions"], country_codes: ["US"], options: { include_optional_metadata: false } });
+        for (const i of (r.institutions || []).slice(0, 3)) {
+          const produtos = Array.isArray(i.products) ? i.products : [];
+          lista.push({ busca, id: i.institution_id, nome: i.name, oauth: !!i.oauth, transacoes: produtos.includes("transactions"), cartoes: produtos.includes("liabilities") });
+        }
+      }
+      return ok({ instituicoes: lista });
+    }
+    case "sandbox_simular": {
+      const pt = await d.plaid("/sandbox/public_token/create", {
+        institution_id: SANDBOX_INSTITUICAO,
+        initial_products: [...PRODUTOS.obrigatorios, ...PRODUTOS.opcionais],
+        options: { webhook: d.webhookUrl }
+      });
+      return trocar(user, { public_token: pt.public_token, instituicao_nome: "First Platypus Bank (Sandbox)" }, d);
+    }
+  }
+  const cx = await d.rpc("bank_srv_conexao", { p_conexao: corpo.conexao, p_user: user });
+  if (!cx || cx.status === "desconectada") return erro(404, MSG.naoEncontrada);
+  if (cx.ambiente !== d.ambiente) return erro(409, MSG.falha, "AMBIENTE");
+  if (acao === "desconectar" || acao === "revogar") return desconectar(cx, user, acao === "desconectar" && corpo.apagar === true, d);
+  if (cx.status === "desconectando" || cx.status === "revogada" || !cx.token) return erro(409, MSG.reconectar, "RECONECTAR");
+  const token = await abrirToken(cx, user, d);
+  const voltar = cx.status === "indisponivel" && ["contas", "saldos", "passivos", "sincronizar"].includes(acao);
+  if (voltar) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: "atualizando", p_erro: null });
+  try {
+    const r = await acaoComToken(acao, cx, token, corpo, d);
+    if (voltar && r.status < 400) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: "ativa", p_erro: null });
+    return r;
+  } catch (e) {
+    await registrarFalha(cx, e, d);
+    throw e;
+  }
+}
+async function acaoComToken(acao, cx, token, corpo, d) {
+  switch (acao) {
+    case "reconectar":
+      return criarLink(cx.user_id, token, d);
+    case "reconectado": {
+      const item = await d.plaid("/item/get", { access_token: token });
+      if (item?.item?.error) return erro(409, MSG.reconectar, "RECONECTAR");
+      await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: "ativa", p_erro: null });
+      return ok();
+    }
+    case "contas":
+      return ok({ contas: await salvarContas(cx, token, d) });
+    case "saldos":
+      return ok({ contas: await salvarContas(cx, token, d, true) });
+    case "passivos":
+      return ok({ passivos: await salvarPassivos(cx, token, d) });
+    case "sincronizar": {
+      const r = await sincronizarComTrava(cx, token, d);
+      return r ? ok(r) : ok({ emAndamento: true }, 202);
+    }
+    case "sandbox_testar": {
+      if (corpo.teste === "webhook") await d.plaid("/sandbox/item/fire_webhook", { access_token: token, webhook_code: "SYNC_UPDATES_AVAILABLE" });
+      else if (corpo.teste === "reset_login") await d.plaid("/sandbox/item/reset_login", { access_token: token });
+      else return erro(400, MSG.dados);
+      return ok();
+    }
+  }
+  return erro(400, MSG.dados);
+}
+async function registrarFalha(cx, e, d) {
+  if (!(e instanceof ErroPlaid)) return;
+  const status = PEDE_RECONEXAO.has(e.codigo) ? "reconectar" : INDISPONIVEL.has(e.codigo) ? "indisponivel" : null;
+  if (status) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: status, p_erro: e.codigo }).catch(() => {
+  });
+}
+async function criarLink(user, tokenUpdate, d) {
+  const base = {
+    client_name: "Savia",
+    language: "en",
+    country_codes: ["US"],
+    user: { client_user_id: user },
+    webhook: d.webhookUrl,
+    ...d.redirectUri ? { redirect_uri: d.redirectUri } : {}
+  };
+  const pedido = tokenUpdate ? { ...base, access_token: tokenUpdate } : { ...base, products: PRODUTOS.obrigatorios, optional_products: PRODUTOS.opcionais, transactions: { days_requested: 90 } };
+  const r = await d.plaid("/link/token/create", pedido);
+  return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo" });
+}
+async function trocar(user, corpo, d) {
+  const pub = corpo.public_token;
+  if (typeof pub !== "string" || !pub.startsWith(`public-${d.ambiente}-`) || pub.length > 200) return erro(400, MSG.dados);
+  const nome = typeof corpo.instituicao_nome === "string" ? corpo.instituicao_nome.slice(0, 80) : null;
+  if (typeof corpo.instituicao_id === "string" && await d.rpc("bank_srv_conexao_viva", { p_user: user, p_instituicao: corpo.instituicao_id })) {
+    return erro(409, MSG.jaConectado, "JA_CONECTADO");
+  }
+  const tr = await d.plaid("/item/public_token/exchange", { public_token: pub });
+  const token = tr.access_token, item = tr.item_id;
+  if (!tokenDoAmbiente(token, d.ambiente) || typeof item !== "string") throw new Error("AMBIENTE_TOKEN");
+  let cxId = null;
+  try {
+    const info = await d.plaid("/item/get", { access_token: token });
+    const instituicao = info?.item?.institution_id || "desconhecida";
+    if (await d.rpc("bank_srv_conexao_viva", { p_user: user, p_instituicao: instituicao })) {
+      await d.plaid("/item/remove", { access_token: token }).catch(() => {
+      });
+      return erro(409, MSG.jaConectado, "JA_CONECTADO");
+    }
+    const c = await cifrar(d.cofre, token, contexto({ ambiente: d.ambiente, provedor: "plaid", item, user }));
+    cxId = await d.rpc("bank_srv_registrar_conexao", {
+      p_user: user,
+      p_ambiente: d.ambiente,
+      p_item: item,
+      p_instituicao: instituicao,
+      p_instituicao_nome: nome,
+      p_escopos: ESCOPOS,
+      p_token: c.token,
+      p_iv: c.iv,
+      p_chave_versao: c.versao
+    });
+  } catch (e) {
+    if (!cxId) await d.plaid("/item/remove", { access_token: token }).catch(() => {
+    });
+    throw e;
+  }
+  const cx = { id: cxId, item, user_id: user };
+  const contas = await salvarContas(cx, token, d);
+  const extras = {};
+  try {
+    extras.transacoes = await sincronizarComTrava({ ...cx, cursor: null }, token, d) ?? { emAndamento: true };
+  } catch (e) {
+    extras.transacoes = { adiado: codigoDe(e) };
+  }
+  try {
+    extras.passivos = await salvarPassivos(cx, token, d);
+  } catch (e) {
+    extras.passivos = { adiado: codigoDe(e) };
+  }
+  return ok({ conexao: cxId, contas, ...extras }, 201);
+}
+async function abrirToken(cx, user, d) {
+  const cif = { token: cx.token, iv: cx.iv, versao: cx.chave_versao };
+  const aad = contexto({ ambiente: cx.ambiente, provedor: cx.provedor, item: cx.item, user });
+  const token = await decifrar(d.cofre, cif, aad);
+  if (!tokenDoAmbiente(token, d.ambiente)) throw new Error("AMBIENTE_TOKEN");
+  if (precisaRecifrar(d.cofre, cif)) {
+    const novo = await cifrar(d.cofre, token, aad);
+    await d.rpc("bank_srv_trocar_segredo", { p_conexao: cx.id, p_versao_antiga: cif.versao, p_token: novo.token, p_iv: novo.iv, p_chave_versao: novo.versao }).catch(() => {
+    });
+  }
+  return token;
+}
+async function salvarContas(cx, token, d, agora = false) {
+  const r = agora ? await d.plaid("/accounts/balance/get", { access_token: token }, 45e3) : await d.plaid("/accounts/get", { access_token: token });
+  const linhas = (r.accounts || []).map((a) => linhaConta(conta(cx.id, a)));
+  return await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: linhas });
+}
+async function salvarPassivos(cx, token, d) {
+  try {
+    const r = await d.plaid("/liabilities/get", { access_token: token });
+    const linhas = passivos(cx.id, r, new Date(d.agora()).toISOString()).map(linhaPassivo);
+    return linhas.length ? await d.rpc("bank_srv_salvar_passivos", { p_conexao: cx.id, p_passivos: linhas }) : 0;
+  } catch (e) {
+    if (e instanceof ErroPlaid && SEM_PASSIVOS.has(e.codigo)) return 0;
+    throw e;
+  }
+}
+var PAGINAS_MAX = 50;
+var TRAVA_SEGUNDOS = 120;
+var ORCAMENTO_MS = 9e4;
+var TravaPerdida = class extends Error {
+  constructor() {
+    super("TRAVA_PERDIDA");
+  }
+};
+async function sincronizar(cx, token, d, trava) {
+  const inicial = cx.cursor || null;
+  const inicio = d.agora();
+  const renovar = async () => {
+    if (d.agora() - inicio > ORCAMENTO_MS * (trava.segundos / TRAVA_SEGUNDOS)) throw new TravaPerdida();
+    if (!await d.rpc("bank_srv_renovar", { p_chave: trava.chave, p_dono: trava.dono, p_segundos: trava.segundos })) throw new TravaPerdida();
+  };
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    let cursor = inicial, contas = null;
+    const r = { added: [], modified: [], removed: [] };
+    try {
+      for (let p = 0; ; p++) {
+        if (p >= PAGINAS_MAX) throw new Error("PAGINAS_DEMAIS");
+        await renovar();
+        const pg = await d.plaid("/transactions/sync", { access_token: token, count: 500, ...cursor ? { cursor } : {} });
+        r.added.push(...pg.added || []);
+        r.modified.push(...pg.modified || []);
+        r.removed.push(...pg.removed || []);
+        if (Array.isArray(pg.accounts)) contas = pg.accounts;
+        cursor = pg.next_cursor || cursor;
+        if (!pg.has_more) break;
+      }
+    } catch (e) {
+      if (e instanceof ErroPlaid && e.codigo === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION") continue;
+      throw e;
+    }
+    const semMudanca = cursor === inicial && !r.added.length && !r.modified.length && !r.removed.length;
+    if (!contas && !semMudanca) {
+      await renovar();
+      contas = (await d.plaid("/accounts/get", { access_token: token })).accounts || [];
+    }
+    const lote2 = lote(cx.id, inicial, { ...r, next_cursor: cursor });
+    await renovar();
+    const res = await d.rpc("bank_srv_gravar_sync", {
+      p_chave: trava.chave,
+      p_dono: trava.dono,
+      p_inicio: new Date(inicio).toISOString(),
+      p_conexao: cx.id,
+      p_contas: (contas || []).map((a) => linhaConta(conta(cx.id, a))),
+      p_cursor_anterior: inicial,
+      p_proximo_cursor: semMudanca ? inicial : lote2.proximoCursor,
+      p_adicionadas: lote2.adicionadas.map(linhaTransacao),
+      p_modificadas: lote2.modificadas.map(linhaTransacao),
+      p_removidas: lote2.removidas
+    });
+    if (res?.semMudanca) return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
+    return { novas: res?.novas ?? 0, alteradas: res?.alteradas ?? 0, removidas: res?.removidas ?? 0, revisar: res?.revisar ?? 0, reenvio: res?.aplicado === false };
+  }
+  throw new ErroPlaid("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "TRANSACTIONS_ERROR", 400, null);
+}
+async function sincronizarComTrava(cx, token, d) {
+  const segundos = d.travaSegundos ?? TRAVA_SEGUNDOS;
+  const chave2 = `sync:${cx.id}`;
+  const dono = await d.rpc("bank_srv_trava", { p_chave: chave2, p_segundos: segundos });
+  if (!dono) return null;
+  const trava = { chave: chave2, dono, segundos };
+  const soltar = () => d.rpc("bank_srv_soltar", { p_chave: chave2, p_dono: dono, p_segundos: segundos });
+  const soltarTudo = async () => {
+    for (let i = 0; i < 3 && await soltar(); i++) ;
+  };
+  try {
+    let total = { novas: 0, alteradas: 0, removidas: 0, revisar: 0 };
+    for (let volta = 0; volta < 3; volta++) {
+      const atual = await d.rpc("bank_srv_conexao", { p_conexao: cx.id });
+      if (!atual || !["ativa", "atualizando", "reconectar", "indisponivel"].includes(atual.status)) break;
+      const r = await sincronizar({ ...cx, cursor: atual.cursor }, token, d, trava);
+      for (const k of ["novas", "alteradas", "removidas", "revisar"]) total[k] += Number(r[k] || 0);
+      total = { ...r, ...Object.fromEntries(["novas", "alteradas", "removidas", "revisar"].map((k) => [k, total[k]])), voltas: volta + 1 };
+      if (!await soltar()) return total;
+    }
+    await soltarTudo();
+    return total;
+  } catch (e) {
+    await soltarTudo().catch(() => {
+    });
+    throw e;
+  }
+}
+async function revogarNaPlaid(token, d) {
+  try {
+    await d.plaid("/item/remove", { access_token: token });
+  } catch (e) {
+    if (!(e instanceof ErroPlaid && ITEM_SUMIU.has(e.codigo))) return false;
+  }
+  try {
+    await d.plaid("/item/get", { access_token: token });
+    return false;
+  } catch (e) {
+    return e instanceof ErroPlaid && ITEM_SUMIU.has(e.codigo);
+  }
+}
+async function desconectar(cx, user, apagar, d) {
+  const antes = await d.rpc("bank_srv_desconectar", { p_conexao: cx.id, p_user: user, p_apagar: apagar });
+  if (antes === "revogada" || !cx.token) {
+    await d.rpc("bank_srv_finalizar_desconexao", { p_conexao: cx.id });
+    return ok({ desconectada: true, dadosApagados: apagar });
+  }
+  const token = await abrirToken(cx, user, d);
+  if (!await revogarNaPlaid(token, d)) return erro(502, MSG.falha, "REVOGACAO_PENDENTE");
+  await d.rpc("bank_srv_finalizar_desconexao", { p_conexao: cx.id });
+  return ok({ desconectada: true, dadosApagados: apagar, revogadaNaPlaid: true });
+}
+
+// supabase/functions/_bank/servidor.ts
+var env = (k) => Deno.env.get(k) || "";
+var auth = (k) => k.startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {};
+var pronto = null;
+function dependencias(fn) {
+  return pronto ??= montar(fn);
+}
+async function montar(fn) {
+  if (env("SAVIA_BANK_PROJETO") !== "teste") throw new ErroConfig(env("SAVIA_BANK_PROJETO") === "producao" ? "PRODUCAO_BLOQUEADA" : "PROJETO_INDEFINIDO");
+  const cfg = configPlaid(env);
+  const BASE = env("SUPABASE_URL").replace(/\/$/, "");
+  const REST = env("SAVIA_REST_URL") || `${BASE}/rest/v1`;
+  const AUTH = env("SAVIA_AUTH_URL") || `${BASE}/auth/v1`;
+  const ANON = env("SAVIA_ANON_KEY") || env("SUPABASE_ANON_KEY");
+  const SERVICO = env("SAVIA_SERVICE_KEY") || env("SUPABASE_SERVICE_ROLE_KEY");
+  if (!BASE || !ANON || !SERVICO) throw new ErroConfig("SUPABASE_AUSENTE");
+  const cofre = await abrirCofre(env("SAVIA_BANK_CHAVES"), env("SAVIA_BANK_CHAVE_ATUAL"));
+  const redirect = env("SAVIA_BANK_REDIRECT_URI");
+  return {
+    ambiente: cfg.ambiente,
+    plaid: clientePlaid(cfg),
+    cofre,
+    rpc: rpcServico(REST, SERVICO),
+    async usuario(authorization) {
+      if (!authorization || !/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(authorization)) return null;
+      const r = await fetch(`${AUTH}/user`, { headers: { apikey: ANON, Authorization: authorization } });
+      if (!r.ok) {
+        await r.body?.cancel();
+        return null;
+      }
+      const u = await r.json();
+      return typeof u?.id === "string" ? u.id : null;
+    },
+    webhookUrl: env("SAVIA_BANK_WEBHOOK_URL") || `${BASE}/functions/v1/banco-webhook`,
+    redirectUri: /^https:\/\/[a-z0-9.-]+(\/[\w\/-]*)?$/i.test(redirect) ? redirect : null,
+    log: (e) => console.log(JSON.stringify({ ...e, fn })),
+    agora: () => Date.now()
+  };
+}
+function rpcServico(rest, servico) {
+  return async (nome, args) => {
+    const r = await fetch(`${rest}/rpc/${nome}`, {
+      method: "POST",
+      headers: { apikey: servico, ...auth(servico), "Content-Type": "application/json" },
+      body: JSON.stringify(args)
+    });
+    const t = await r.text();
+    let j = null;
+    try {
+      j = t ? JSON.parse(t) : null;
+    } catch {
+    }
+    if (!r.ok) throw new ErroBanco(typeof j?.code === "string" && /^[A-Z0-9]{5}$/.test(j.code) ? j.code : `HTTP${r.status}`);
+    return j;
+  };
+}
+
+// supabase/functions/banco/index.ts
+var ORIGENS = env("SAVIA_ORIGENS").split(",").map((s) => s.trim()).filter(Boolean);
+var cors = (o) => ({
+  "Access-Control-Allow-Origin": o && ORIGENS.includes(o) ? o : ORIGENS[0] || "null",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin"
+});
+Deno.serve(async (req) => {
+  const origem = req.headers.get("origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origem) });
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...cors(origem), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  if (req.method !== "POST") return json(405, { ok: false, erro: "M\xE9todo n\xE3o permitido." });
+  if (!ORIGENS.length || origem && !ORIGENS.includes(origem)) return json(403, { ok: false, erro: "Origem n\xE3o autorizada." });
+  let d;
+  try {
+    d = await dependencias("banco");
+  } catch (e) {
+    console.log(JSON.stringify({ fn: "banco", evento: "configuracao", codigo: e instanceof Error ? e.message.slice(0, 40) : "?" }));
+    return json(503, { ok: false, erro: "Conex\xE3o com bancos indispon\xEDvel agora." });
+  }
+  const texto2 = await req.text();
+  if (texto2.length > 16 * 1024) return json(413, { ok: false, erro: "Confira os dados e tente de novo." });
+  let corpo;
+  try {
+    corpo = JSON.parse(texto2);
+    if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw 0;
+  } catch {
+    return json(400, { ok: false, erro: "Confira os dados e tente de novo." });
+  }
+  const r = await tratarPedido(req.headers.get("authorization"), corpo, d);
+  return json(r.status, r.body);
+});

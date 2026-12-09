@@ -133,6 +133,57 @@ Feito em `evolucao-002-pagamentos`: débito automático em conta, agendado, paga
 - Futuro: página pública em `/` ("Sua vida, florescendo." · Começar minha jornada · Entrar); SVG fiel do logo, se aprovado.
 - **Mascotes (futuro):** escolher o companheiro (gato, cachorro, raposa, coelho, capivara, tartaruga), aparência e nome; acompanhar a evolução; acessórios ligados a conquistas reais. Personagens originais com nostalgia de jogos de aventura e criaturas colecionáveis dos anos 2000; avaliar pixel art e cel shading. O gatinho atual continua. O mascote nunca sofre por dívidas ou atrasos.
 
+## Evoluções registradas em 09/12/2026 (não implementadas — requisitos e arquitetura)
+
+### R1. Reserva de proteção financeira (por conta bancária)
+**Objetivo:** proteger, em cada conta, o dinheiro que já tem destino antes que pareça livre: pagamentos em processamento, débitos automáticos próximos e uma margem mínima de segurança.
+
+**Camadas (sempre separadas na tela e no cálculo):**
+| Camada | O que é | Fonte |
+|---|---|---|
+| Saldo bancário | o que o banco informa (ou o calculado a partir da última conferência) | `saldo.saldoAtual` / Bank Connect (`bank_contas.saldo_atual`) |
+| Saldo comprometido | processando + agendados + débitos automáticos que vencem até o próximo pagamento | `saldo.saindoDaConta` (PE-003) + plano (`debito` nos itens) |
+| Reserva de proteção | margem mínima escolhida pela pessoa para aquela conta (valor fixo ou % ), opcional | configuração da conta (futuro: `bancos[].protecao`) |
+| Dinheiro livre | saldo − comprometido − reserva (nunca negativo na apresentação; o negativo vira aviso) | calculado |
+
+**Regras:**
+- A reserva é **contábil**: não bloqueia nada no banco; é uma camada de leitura.
+- **Sem dupla contabilização** — cada valor comprometido entra uma vez, pela chave do compromisso (`<item>@<ciclo>`):
+  - pagamento processando registrado por mim;
+  - a mesma cobrança vista como **pendente** no banco e ligada pela conciliação (B5: `conciliacoes[].alvo` aponta para o mesmo pagamento);
+  - o débito automático do plano.
+  Se o saldo do banco já é o **disponível** (Plaid `available`, que desconta pendentes), a pendente ligada não é descontada de novo.
+- Reserva nunca vira despesa e não entra no plano do ciclo (o plano distribui o dinheiro previsto; a reserva protege o saldo).
+- Começa desligada; ligar é decisão da pessoa, por conta.
+
+**Preparado na B5:** a conciliação guarda o elo pendente do banco ↔ pagamento processando (mesma chave), e as camadas de saldo vêm de uma função só (`saldo.saindoDaConta`), para a reserva somar por cima sem recontar.
+
+### R2. Simulador de futuro financeiro
+**Objetivo:** responder "quanto preciso aumentar a renda ou reduzir despesas para chegar a um objetivo numa data", com os dados que já estão na carteira.
+
+**Caso de teste (primeira usuária; valores arredondados, fictícios no repositório):** dívida de ~5 dígitos, renda variável, custo de moradia menor a partir de um mês, financiamento do carro terminando no meio do ano, e o desejo de quitar ~2 meses antes. Os valores reais ficam na carteira, nunca no Git.
+
+**Requisitos:**
+- Entradas do cenário:
+  - data-alvo;
+  - objetivo (quitar dívidas, juntar valor);
+  - mudanças futuras com data de início (custo que cai, parcela que termina, renda nova);
+  - renda variável como média/mínimo.
+- Saídas:
+  - meta de renda **mensal e semanal**;
+  - corte de despesas equivalente;
+  - data projetada de quitação;
+  - juros economizados em relação ao plano atual;
+  - comparação lado a lado entre cenários.
+- Honestidade: estimativa marcada como estimativa; APR desconhecido = "falta dado", não zero.
+- **Simular não muda nada:** o cenário roda sobre uma cópia; só "Aplicar ao meu plano" grava (com Desfazer).
+
+**Arquitetura:**
+- Função pura `simular(seed, state, cenario)` (futuro `js/goals/simulador.js`) que clona o estado, aplica as mudanças com data e reusa `plan.projetar` / `plan.serieAtaque` / Goal Engine.
+- Meta de renda por busca binária no piso semanal até a data-alvo fechar.
+- Mudanças futuras viram itens com `desde`/`ate` (o plano já entende).
+- Nada no servidor.
+
 ## Próximo
 1. **Futuras automáticas:** distribuir o valor pelas semanas até a data conforme a folga de cada semana; avisar quanto falta e sugerir extra.
 2. **Carteira familiar:** tabela `wallet_workspaces` + `wallet_membros (papel: dono|editor|leitor)`; objetivos com `workspace_id`; RLS por membro.

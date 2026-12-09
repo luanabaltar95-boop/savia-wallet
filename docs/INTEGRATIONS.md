@@ -1,5 +1,7 @@
 # Integration Hub — integrações externas
 
+> **Bancos dos EUA:** proposta concreta com a Plaid em `BANK_CONNECT.md` (ainda não implementada).
+>
 > **Status: só arquitetura.** Nenhuma integração existe, nenhum fornecedor foi escolhido ou contratado e nenhuma credencial foi pedida. Os nomes de instituições, bureaus e programas abaixo são **exemplos de interesse**, não integrações disponíveis, aprovadas ou confirmadas. A disponibilidade de cada API, o custo e as regras de cada país precisam ser verificados quando a etapa começar.
 
 ## 1. Objetivo

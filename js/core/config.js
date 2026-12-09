@@ -53,7 +53,8 @@ export function cobrancasNoCartao(state, cartao, agora = Date.now()) {
 }
 
 export function saldoAtual(state, cartao) {
-  const v = movsDoCartao(state, cartao).reduce((a, m) => a + (m.tipo === "compra" ? 1 : -1) * Number(m.valor || 0), 0);
+  // Compra e pagamento devolvido aumentam a dívida; pagamento diminui
+  const v = movsDoCartao(state, cartao).reduce((a, m) => a + (m.tipo === "compra" || m.tipo === "devolucao" ? 1 : -1) * Number(m.valor || 0), 0);
   const cob = cobrancasNoCartao(state, cartao).reduce((a, c) => a + c.valor, 0);
   return Math.max(0, Math.round((cartao.saldo + v + cob) * 100) / 100);
 }

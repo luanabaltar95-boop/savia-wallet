@@ -5,7 +5,12 @@
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
 node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
 node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
+node tests/integracao.test.mjs
+node tests/bancoConectado.test.mjs   # Bank Connect B4: regras da interface (10)   # Bank Connect B1: núcleo de integração sem rede (40)
 node tests/ciclo.test.mjs   # ciclo, no plano / atenção / próximos / anteriores (10)
+node tests/movimentos.test.mjs   # B5: tipos de movimento — estorno não é devolução (15)
+node tests/conciliacaoB5.test.mjs   # B5: banco → decisão → carteira → desfazer (12)
+node tests/planoFlexivel.test.mjs   # PE-003: mover entre ciclos, antecipar, substituir, processando, devolvido, Bank Connect (20)
 ```
 
 ## 2. App no navegador (modo demonstração)
@@ -20,12 +25,15 @@ Precisa de `psql` e um Postgres 15+ local (sem Docker):
 ```
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres bash tests/rls/rodar.sh
 ```
-Cria o banco `savia_rls`, simula o Supabase (`tests/rls/00_supabase_shim.sql`), aplica todas as migrações **duas vezes** (precisam ser reexecutáveis) e roda `tests/rls/10_isolamento.sql` com os usuários fictícios A, B e C. Cada linha imprime `OK` ou `FALHA`.
+Cria o banco `savia_rls`, simula o Supabase (`tests/rls/00_supabase_shim.sql`), aplica todas as migrações **duas vezes** (precisam ser reexecutáveis) e roda `tests/rls/10_isolamento.sql` (usuários fictícios A, B e C), `20_sincronizacao.sql` (0012) e `30_bank.sql` (Bank Connect, 70 verificações com dois usuários independentes, anônimo e servidor).
+
+Ensaios de migração (banco separado, parecido com a produção): `bash tests/rls/ensaio_0012.sh` (cópia, antes/depois, app antigo e novo, dois aparelhos, reversão, restauração) e `bash tests/rls/ensaio_0013.sh`. Cada linha imprime `OK` ou `FALHA`.
 
 ## 4. Pela API (como o app faz)
 Com o banco acima, suba o PostgREST (binário em github.com/PostgREST/postgrest/releases) com `db-anon-role = "anon"`, `jwt-secret` igual ao de `tests/rls/api.py` e rode:
 ```
 python3 tests/rls/api.py
+python3 tests/rls/bank_api.py   # Bank Connect: usuários X e Y, tokens, anônimo
 ```
 Gera tokens de A, B e anônimo e tenta ler, alterar, excluir e criar dados do outro pela API REST.
 
@@ -37,6 +45,8 @@ PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/auth.t
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/sessoes.test.py       # 14 (token de 5 s)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/login_0010.test.py    # 22 (concorrência, privacidade, gatilho, HMAC, compatibilidade)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/tmp/tools python3 tests/e2e/correcao_0009.test.py # 0009 × app publicado
+deno test supabase/functions/_bank/unidade.test.ts                                          # Bank Connect: cifragem, webhook, travas (7)
+bash tests/bank/funcoes.sh   # Bank Connect: ponta a ponta com banco local + Plaid simulada (19); DENO=… POSTGREST=…
 deno test supabase/functions/entrar/logica.test.ts                                              # lógica da função (14)
 ```
 `tests/e2e/subir.sh [0009|0010|0011]` sobe a pilha até a migração escolhida.
@@ -88,6 +98,12 @@ node tests/mesclar.test.mjs   # junção em três vias (12)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/sincronizacao.test.py   # 17
 ```
 Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da versão publicada durante uma pendência, sair com e sem pendência, e banco sem a 0012. `subir.sh` aceita `PULAR="0011"` para subir até a 0012 sem a 0011 (como a produção). `auth.test.py` e `sessoes.test.py` precisam da caixa falsa: `python3 tests/e2e/smtp.py &`.
+
+## 11b2. PE-003 na Hoje (modo demonstração)
+```
+python3 tests/ui/b5.test.py      # B5: Conferir movimentos em demonstração (17); capturas em /tmp/b5
+python3 tests/ui/pe003.test.py   # atenção recolhida, Organizar entre ciclos, processando, devolvido, semana fechada, 320/390/desktop (36); capturas em /tmp/pe003
+```
 
 ## 11c. Redesign mobile (modo demonstração)
 ```

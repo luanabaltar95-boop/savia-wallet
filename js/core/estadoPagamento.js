@@ -1,0 +1,89 @@
+// =========================================================
+// ESTADOS DE PAGAMENTO — sem estado paralelo: tudo sai de state.pagos[iso][id]
+// e de state.devolucoes (core/devolucoes.js).
+//   planejado     sem registro (o plano reserva dinheiro para ela)
+//   agendado      registro com agendado:true e data futura
+//   processando   registro com agendado:true e data que já chegou: informei que paguei,
+//                 o banco ainda não debitou. Conta como comprometido no plano, não sai do
+//                 saldo do banco (saldo.saindoDaConta) e não pode ser usado de novo
+//   reservado     dinheiro separado para um compromisso (não é pagamento)
+//   pago          saiu da conta (confirmado; saiuEm quando veio de "processando")
+//   devolvido     o pagamento voltou (total ou em parte); o original fica no histórico
+// Ponte com o Bank Connect (B5): as transações normalizadas da B1
+// ({ chave, pendente, idPendenteOrigem, valor, data }) mudam o MESMO registro, com a
+// chave guardada para não aplicar duas vezes (mesma regra de idempotência de operacoes.js).
+// =========================================================
+import { devolvidoDe, registrarDevolucao } from "./devolucoes.js";
+
+const n = (v) => Number(v) || 0;
+const r2 = (v) => Math.round(v * 100) / 100;
+const hojeISO = (agora = Date.now()) => new Date(agora).toISOString().slice(0, 10);
+const reg = (state, iso, id) => { const p = ((state.pagos || {})[iso] || {})[id]; return p && typeof p === "object" ? p : p === true ? {} : null; };
+
+export function estadoPagamento(state, iso, id, hoje = hojeISO()) {
+  const p = reg(state, iso, id);
+  if (!p) return { estado: "planejado" };
+  if (p.reserva) return { estado: "reservado", valor: n(p.valor) };
+  const devolvido = devolvidoDe(state, iso, id);
+  const valor = n(p.valor);
+  if (devolvido > 0.005) return { estado: devolvido >= valor - 0.005 ? "devolvido" : "devolvido_parcial", valor, devolvido, efetivo: r2(valor - devolvido) };
+  // Informado como feito (ou pendente no banco) é processando; com data futura e sem essa marca, agendado
+  if (p.agendado === true) return { estado: !p.processando && p.data && p.data > hoje ? "agendado" : "processando", valor, data: p.data || null };
+  return { estado: "pago", valor, data: p.data || null };
+}
+
+export const ROTULO = Object.freeze({
+  planejado: ["A pagar", ""], agendado: ["Agendada", "lilac"], processando: ["Processando", "lilac"],
+  reservado: ["Reservado", "ok"], pago: ["Paga", "ok"], devolvido: ["Devolvido", "terra"], devolvido_parcial: ["Devolvido em parte", "terra"],
+});
+
+// Confirmar que saiu: o débito aparece no saldo a partir de agora (ou da data do banco)
+export function confirmarSaida(state, iso, id, quando = Date.now()) {
+  const p = reg(state, iso, id);
+  if (!p || p.agendado !== true) return false;
+  state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, agendado: false, saiuEm: quando } };
+  return true;
+}
+
+// Registro novo de pagamento "processando" (a folha de pagar usa o mesmo formato)
+export const comoProcessando = (registro) => ({ ...registro, agendado: true, processando: true });
+
+// Pendente removida pelo banco sem confirmar: NADA muda sozinho (o pagamento continua processando,
+// visível, até a pessoa decidir: manter, foi cancelado → devolução motivo "cancelado", ou já saiu).
+export const aposRemocaoPendente = (state, iso, id) => ({ aplicado: false, estado: estadoPagamento(state, iso, id).estado, perguntar: ["manter_processando", "foi_cancelado", "ja_saiu"] });
+
+// ---------------------------------------------------------
+// Bank Connect (B5) — transação do banco ligada a um pagamento do plano.
+// pendente → processando · confirmada → pago (sem descontar de novo) ·
+// pagamento devolvido CONFIRMADO pela pessoa → devolvido. Qualquer outro crédito: nada.
+// Devolve { aplicado, estado } ; aplicar a mesma transação duas vezes não muda nada.
+// ---------------------------------------------------------
+export function aplicarTransacao(state, { iso, id, nome, banco, conta, isoRegistro, destino = "proximo", isoDestino }, t) {
+  if (!t || !t.chave) return { aplicado: false, erro: "SEM_CHAVE" };
+  const p = reg(state, iso, id);
+  const chaves = (p && p.transacoes) || [];
+  if (chaves.includes(t.chave)) return { aplicado: false, repetida: true, estado: estadoPagamento(state, iso, id).estado };
+  const valor = r2(Math.abs(n(t.valor)));
+  const ts = t.data ? Date.parse(`${t.data}T12:00:00Z`) : Date.now();
+  // Crédito ligado a um pagamento: só vira devolução quando a transação foi classificada como
+  // pagamento devolvido (integracao/movimentos.js) E a pessoa confirmou. Reembolso, estorno
+  // comercial, transferência revertida ou pendente removida NUNCA restauram a obrigação.
+  if (n(t.valor) > 0 || t.tipo === "pagamento_cartao_devolvido") {
+    if (t.tipo !== "pagamento_cartao_devolvido" || t.confirmado !== true) return { aplicado: false, erro: "NAO_E_DEVOLUCAO", estado: p ? estadoPagamento(state, iso, id).estado : "planejado" };
+    if (!p) return { aplicado: false, erro: "SEM_PAGAMENTO" };
+    const r = registrarDevolucao(state, { iso, item: id, valor, motivo: t.motivo || "recusado", voltou: t.voltou !== false && n(t.valor) > 0, destino, isoDestino: isoDestino || isoRegistro, isoRegistro, conta, nome, transacao: t }, ts);
+    if (!r.ok) return { aplicado: false, erro: r.erro };
+    state.pagos[iso] = { ...state.pagos[iso], [id]: { ...reg(state, iso, id), transacoes: [...chaves, t.chave] } };
+    return { aplicado: !r.repetida, estado: estadoPagamento(state, iso, id).estado };
+  }
+  const base = p || { valor, juros: 0, data: t.data || hojeISO(ts), quitado: true, banco: banco || null, ts, nome: nome || id };
+  const origem = { fonte: "integracao", chave: t.chave };
+  if (t.pendente) {
+    state.pagos = { ...(state.pagos || {}), [iso]: { ...((state.pagos || {})[iso] || {}), [id]: { ...comoProcessando(base), origem, transacoes: [...chaves, t.chave] } } };
+  } else {
+    // Confirmada: se já estava processando (pela pendente ou por mim), só confirma; não cria outro
+    const novo = { ...base, agendado: false, saiuEm: base.agendado === true || !p ? ts : base.saiuEm, origem, transacoes: [...chaves, t.chave] };
+    state.pagos = { ...(state.pagos || {}), [iso]: { ...((state.pagos || {})[iso] || {}), [id]: novo } };
+  }
+  return { aplicado: true, estado: estadoPagamento(state, iso, id).estado };
+}

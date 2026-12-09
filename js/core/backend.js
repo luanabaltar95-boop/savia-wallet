@@ -376,5 +376,7 @@ export function restaurarDemo() {
   return true;
 }
 export const usandoMock = ehDemo;
+// Cliente do Supabase (sessão da pessoa) para módulos que leem as próprias tabelas com RLS — ex.: Bank Connect
+export const clienteSupabase = () => (ehDemo() ? null : cliente());
 export const configurado = () => ehDemo() || !!AMBIENTE.key;
 export const backend = ehDemo() ? mock : real;
