@@ -55,6 +55,7 @@ function folhaCartao(ctx, sim) {
   const movs = movsDoCartao(state, c);
   const compras = movs.filter((m) => m.tipo === "compra").reduce((a, m) => a + n(m.valor), 0);
   const pagos = movs.filter((m) => m.tipo === "pagamento").reduce((a, m) => a + n(m.valor), 0);
+  const devolvidos = movs.filter((m) => m.tipo === "devolucao").reduce((a, m) => a + n(m.valor), 0);
   const banco = c.debito && contasCorrentes(state).find((b) => b.id === c.debito);
   const linha = (rot, v, cls = "") => `<div class="${cls}"><dt>${rot}</dt><dd>${v}</dd></div>`;
   const jurosMes = (c.saldo * n(c.apr)) / 1200;
@@ -68,6 +69,7 @@ function folhaCartao(ctx, sim) {
       ${linha("Fatura informada", `${money(c.saldoInformado, true)}${c.saldoEm ? ` <small>em ${shortDate(new Date(c.saldoEm))}</small>` : ""}`)}
       ${pagos ? linha("Pagamentos depois", `− ${money(pagos, true)}`) : ""}
       ${compras ? linha("Compras depois", `+ ${money(compras, true)}`) : ""}
+      ${devolvidos ? linha("Pagamentos devolvidos", `+ ${money(devolvidos, true)}`) : ""}
       ${linha("Pagamento mínimo", c.minimo ? money(c.minimo, true) : `<span class="pend">falta dado</span>`)}
       ${linha("Vencimento", c.dia ? `dia ${c.dia}` : "—")}
       ${linha("Juros ao ano", n(c.apr) ? `${pct(c.apr)} <small>≈ ${money(jurosMes, true)}/mês</small>` : `<span class="pend">falta dado</span>`)}

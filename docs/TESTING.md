@@ -8,6 +8,7 @@ node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
 node tests/integracao.test.mjs
 node tests/bancoConectado.test.mjs   # Bank Connect B4: regras da interface (10)   # Bank Connect B1: núcleo de integração sem rede (40)
 node tests/ciclo.test.mjs   # ciclo, no plano / atenção / próximos / anteriores (10)
+node tests/planoFlexivel.test.mjs   # PE-003: mover entre ciclos, antecipar, substituir, processando, devolvido, Bank Connect (20)
 ```
 
 ## 2. App no navegador (modo demonstração)
@@ -95,6 +96,11 @@ node tests/mesclar.test.mjs   # junção em três vias (12)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/sincronizacao.test.py   # 17
 ```
 Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da versão publicada durante uma pendência, sair com e sem pendência, e banco sem a 0012. `subir.sh` aceita `PULAR="0011"` para subir até a 0012 sem a 0011 (como a produção). `auth.test.py` e `sessoes.test.py` precisam da caixa falsa: `python3 tests/e2e/smtp.py &`.
+
+## 11b2. PE-003 na Hoje (modo demonstração)
+```
+python3 tests/ui/pe003.test.py   # atenção recolhida, Organizar entre ciclos, processando, devolvido, semana fechada, 320/390/desktop (36); capturas em /tmp/pe003
+```
 
 ## 11c. Redesign mobile (modo demonstração)
 ```

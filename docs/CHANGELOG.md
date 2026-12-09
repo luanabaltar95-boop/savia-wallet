@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-09 — Product Experience 003: planejamento flexível e pagamentos devolvidos (branch `product-experience-003`)
+- Hoje: "Precisa de atenção" recolhida por padrão, com a quantidade e os urgentes (vence em até 2 dias) visíveis fechada; passar uma conta para depois não apaga o risco.
+- Organizar: tocar numa conta abre "para onde vai" (pagar primeiro, próximo ciclo, ciclos posteriores, trocar por outra, posição); arrastar ~500 ms até "próximo ciclo"; "Fora do plano" com adiadas, pendências e contas dos próximos 2 ciclos para trazer; Desfazer em toda mudança; Restaurar sugestões.
+- Pagamento processando ("Ainda processando" ao pagar): comprometido no plano, o banco continua mostrando o dinheiro, "ainda vai sair" no topo; "Saiu da conta" desconta uma vez só.
+- Pagamento devolvido (total ou parte), com motivo e destino (neste ciclo, próximo — sugerido —, organizar depois); funciona em semana fechada sem reabrir; desfazer.
+- Pronto para a B5 do Bank Connect (pendente/confirmada/estorno com chave idempotente), sem implementar a B5.
+- Testes: 20 de regras + 36 de interface; suites existentes passando (2 testes ajustados à regra nova de atenção).
+
 ## 2026-12-09 — Bank Connect: validação real no Sandbox da Plaid (preview + savia-dev; nada em produção)
 - Plaid Link real (Citibank via OAuth de teste), contas, saldos, 78 transações, cartões com mínimo/vencimento/APRs, empréstimos, 9 webhooks assinados, sincronização sem duplicar e sob trava, reconexão em modo atualização, desconexão com token apagado após a Plaid confirmar, isolamento @teste1 × @teste2 — tudo aprovado (BANK_CONNECT §18).
 - Correções achadas no teste: empréstimos marcados como dívida, investimentos "fora da soma", ordem estável das contas, selo longo quebrando linha.
