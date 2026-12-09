@@ -67,9 +67,11 @@ var PERMITIDOS = /* @__PURE__ */ new Set([
   "/institutions/search",
   "/sandbox/public_token/create",
   "/sandbox/item/fire_webhook",
-  "/sandbox/item/reset_login"
+  "/sandbox/item/reset_login",
+  "/sandbox/transactions/create",
+  "/transactions/refresh"
 ]);
-var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login"]);
+var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login", "/sandbox/transactions/create", "/transactions/refresh"]);
 var PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] });
 var ErroPlaid = class extends Error {
   constructor(codigo, tipo, status, requestId) {
@@ -223,8 +225,9 @@ function loteSync(l) {
 
 // js/integracao/provedores/plaid.js
 var NOME = "plaid";
+var RESTRITOS = Object.freeze(["hsa", "fsa", "health reimbursement arrangement"]);
 var TIPO = {
-  depository: (s) => s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente",
+  depository: (s) => RESTRITOS.includes(String(s || "").toLowerCase()) ? "outro" : s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente",
   credit: () => "cartao",
   loan: () => "emprestimo",
   investment: () => "investimento"
@@ -277,8 +280,24 @@ function lote(conexao, cursorAnterior, r) {
   });
 }
 function passivos(conexao, r, agora = null) {
-  const credit = r.liabilities && r.liabilities.credit || [];
-  return credit.map((c) => passivoCartao({
+  const l = r.liabilities || {};
+  const credit = l.credit || [];
+  const emprestimo = (x, juros) => passivoCartao({
+    provedor: NOME,
+    conexao,
+    conta: x.account_id,
+    saldoUltimaFatura: null,
+    dataUltimaFatura: null,
+    minimo: x.minimum_payment_amount ?? x.next_monthly_payment ?? null,
+    vencimento: x.next_payment_due_date ?? null,
+    aprs: juros != null ? [{ tipo: x.interest_rate && x.interest_rate.type ? `juros_${x.interest_rate.type}` : "juros", percentual: juros }] : [],
+    ultimoPagamento: { valor: x.last_payment_amount ?? null, data: x.last_payment_date ?? null },
+    emAtraso: x.is_overdue ?? (x.past_due_amount != null ? Number(x.past_due_amount) > 0 : null),
+    atualizadoEm: agora
+  });
+  const estudantil = (l.student || []).map((x) => emprestimo(x, x.interest_rate_percentage ?? null));
+  const imobiliario = (l.mortgage || []).map((x) => emprestimo(x, x.interest_rate ? x.interest_rate.percentage ?? null : null));
+  return [...credit.map((c) => passivoCartao({
     provedor: NOME,
     conexao,
     conta: c.account_id,
@@ -290,7 +309,7 @@ function passivos(conexao, r, agora = null) {
     ultimoPagamento: { valor: c.last_payment_amount, data: c.last_payment_date },
     emAtraso: c.is_overdue,
     atualizadoEm: agora
-  }));
+  })), ...estudantil, ...imobiliario];
 }
 
 // supabase/functions/_bank/webhook.ts

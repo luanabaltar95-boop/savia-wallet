@@ -98,6 +98,15 @@ export class PlaidSimulada {
         return resp(200, { institutions: cat.filter((i) => i.name.toLowerCase().includes(String(corpo.query).toLowerCase())), request_id: "r" });
       }
       case "/sandbox/item/fire_webhook": case "/sandbox/item/reset_login": return resp(200, { webhook_fired: true, reset_login: true, request_id: "r" });
+      case "/sandbox/transactions/create": {
+        const lista = Array.isArray(corpo.transactions) ? corpo.transactions : [];
+        if (!lista.length || lista.length > 10) return erro("INVALID_FIELD");
+        const added = lista.map((t: any, i: number) => ({ transaction_id: `sbx-${Date.now()}-${i}`, account_id: t.account_id || item!.contas[0].account_id, amount: t.amount, iso_currency_code: t.iso_currency_code || "USD",
+          date: t.date_posted, authorized_date: t.date_transacted, name: t.description, merchant_name: null, pending: false, pending_transaction_id: null, personal_finance_category: null }));
+        item!.paginas.push({ added, modified: [], removed: [] });
+        return resp(200, { request_id: "r" });
+      }
+      case "/transactions/refresh": return resp(200, { request_id: "r" });
     }
     return erro("NOT_FOUND", "INVALID_REQUEST", 404);
   }

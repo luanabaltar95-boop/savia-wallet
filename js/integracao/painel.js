@@ -41,7 +41,7 @@ export function haQuanto(iso, agoraMs = Date.now()) {
 const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
 export function contaDoBanco(l) {
   return {
-    id: l.id, conexao: l.conexao_id, idExterno: l.id_externo, tipo: l.tipo, nome: l.nome || null, final: l.final || null,
+    id: l.id, conexao: l.conexao_id, idExterno: l.id_externo, tipo: l.tipo, subtipo: l.subtipo || null, nome: l.nome || null, final: l.final || null,
     moeda: l.moeda || null, saldoAtual: num(l.saldo_atual), saldoDisponivel: num(l.saldo_disponivel), divida: num(l.divida),
     limite: num(l.limite), creditoDisponivel: num(l.credito_disponivel), saldoEm: l.saldo_em || null,
     vinculo: l.vinculo_tipo && l.vinculo_id ? { tipo: l.vinculo_tipo, id: l.vinculo_id } : null, encerrada: !!l.encerrada_em,
@@ -107,17 +107,21 @@ const ORDEM_TIPO = { corrente: 0, poupanca: 1, cartao: 2, emprestimo: 3, investi
 export const ordenarContas = (cs) => [...cs].sort((a, b) =>
   (ORDEM_TIPO[a.tipo] ?? 9) - (ORDEM_TIPO[b.tipo] ?? 9) || String(a.nome || "").localeCompare(String(b.nome || "")) || String(a.final || "").localeCompare(String(b.final || "")));
 
-export function montar({ conexoes = [], contas = [], passivos = [], transacoes = [] }) {
+// Dinheiro restrito (HSA/FSA): nunca é dinheiro livre nem entra na soma
+export const ehRestrito = (c) => ["hsa", "fsa", "health reimbursement arrangement"].includes(String(c.subtipo || "").toLowerCase());
+
+export function montar({ conexoes = [], contas = [], passivos = [], transacoes = [], regras = [] }) {
   const cs = ordenarContas(contas.map(contaDoBanco));
   const ps = new Map(passivos.map((p) => [p.conta_id, p]));
   return {
     conexoes: conexoes.filter((c) => c.status !== "desconectada" || cs.some((x) => x.conexao === c.id)).map((c) => ({
       id: c.id, nome: c.instituicao_nome || c.instituicao_id || "Banco", status: c.status, estado: estadoDe(c.status),
-      ultimaSync: c.ultima_sync || null, ambiente: c.ambiente || null, erro: c.erro_codigo || null,
+      ultimaSync: c.ultima_sync || null, ambiente: c.ambiente || null, erro: c.erro_codigo || null, criadaEm: c.criada_em || null,
       contas: cs.filter((x) => x.conexao === c.id),
     })),
     contas: cs,
     linhasTx: transacoes, // B5: linhas de bank_transacoes (integracao/contexto.js normaliza)
+    regrasLinhas: regras, // B5.1: bank_regras (contexto.regraDaLinha)
     passivo: (contaId) => ps.get(contaId) || null,
   };
 }

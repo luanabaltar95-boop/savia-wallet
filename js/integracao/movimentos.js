@@ -13,6 +13,11 @@
 //   transacao_cancelada         transação confirmada que o banco removeu
 //   pendente_removida           pendente que sumiu sem virar confirmada (cancelada, expirada…)
 //   transferencia_revertida     uma transferência entre minhas contas voltou
+//   assinatura_no_cartao        cobrança de uma assinatura que já cadastrei "cobrada no cartão"
+//                               (a Savia já conta essa cobrança no cartão): só liga, sem 2ª despesa
+//   juros_taxas                 juros, multa ou tarifa (despesa que aumenta a dívida do cartão / sai da conta)
+//   ja_registrado               débito de um pagamento ou gasto que eu já registrei à mão: só liga
+//                               (protege a primeira conexão de uma carteira antiga contra duplicação)
 //
 // REGRA DE OURO: nenhuma dívida é restaurada sozinha. Só "pagamento_cartao_devolvido",
 // CONFIRMADO pela pessoa, gera a operação registrar_devolucao. Remoção e estorno nunca geram.
@@ -23,7 +28,9 @@ import { operacao } from "./operacoes.js";
 export const TIPOS_MOVIMENTO = Object.freeze([
   "pagamento_processando", "pagamento_confirmado", "pagamento_cartao_devolvido", "reembolso_compra",
   "estorno_comercial", "transacao_cancelada", "pendente_removida", "transferencia_revertida",
+  "assinatura_no_cartao", "juros_taxas", "ja_registrado",
 ]);
+const JUROS = /\b(interest\s+charge|finance\s+charge|late\s+(fee|charge)|annual\s+fee|overdraft|nsf\s+fee|service\s+(fee|charge)|monthly\s+maintenance|juros|multa|tarifa|anuidade)\b/i;
 
 // Sinais na descrição ou na categoria da Plaid (personal_finance_category)
 const DEVOLUCAO = /\b(return(ed)?\s+(payment|pmt|item)|payment\s+(return(ed)?|reversal|reversed)|nsf|insufficient\s+funds|returned\s+ach|reversal\s+of\s+payment|pmt\s+rev)\b/i;
@@ -104,7 +111,11 @@ export function classificarMovimento(tx, ctx = {}) {
         motivo: `parece que o pagamento de ${p.nome} foi devolvido. Só registro se eu confirmar`,
         operacoes: [operacao("registrar_devolucao", { alvo, valor: Math.abs(tx.valor), data: tx.data, voltou: vinc.tipo !== "cartao" && tx.valor > 0 }, tx)] });
     }
-    return decisao(tx, { tipo: "pagamento_cartao_devolvido", nivel: "confirmar", alvo: null, motivo: "o banco fala em pagamento devolvido, mas não achei o pagamento correspondente" });
+    // Mais antigo que 15 dias (ou valor diferente): não sugiro sozinha, mas deixo escolher (até 90 dias)
+    const antigos = direcaoOk ? pagamentos.filter((x) => (vinc.tipo === "cartao" ? x.cartao === vinc.id : daConta(x)) && ["pago", "processando", "devolvido_parcial"].includes(x.estado) && perto(x.data, 90))
+      .sort((a, b) => Math.abs(Math.abs(tx.valor) - a.valor) - Math.abs(Math.abs(tx.valor) - b.valor)).slice(0, 5) : [];
+    return decisao(tx, { tipo: "pagamento_cartao_devolvido", nivel: "confirmar", alvo: null, candidatosPagamento: antigos.map((x) => ({ iso: x.iso, id: x.id, nome: x.nome, valor: x.valor, data: x.data })),
+      motivo: antigos.length ? "o banco fala em pagamento devolvido: escolho qual pagamento foi" : "o banco fala em pagamento devolvido, mas não achei o pagamento correspondente" });
   }
 
   // ---- Transferência entre minhas contas que voltou ----
@@ -129,6 +140,39 @@ export function classificarMovimento(tx, ctx = {}) {
       return decisao(tx, { tipo, nivel: compra ? "sugerida" : "confirmar", alvo, compra: compra ? compra.chave : null,
         motivo: compra ? `reembolso da compra em ${compra.estabelecimento || compra.descricao}${vinc.tipo === "cartao" ? ": a dívida do cartão diminui" : ""}` : "crédito do comerciante sem compra correspondente: não é renda",
         operacoes: [operacao("registrar_reembolso", { alvo, valor: tx.valor, data: tx.data, compra: compra ? compra.chave : null }, tx)] });
+    }
+  }
+
+  if (tx.valor < 0) {
+    // Assinatura cadastrada como "cobrada no cartão": a Savia já conta a cobrança — só ligo
+    if (vinc.tipo === "cartao") {
+      const ass = (ctx.assinaturas || []).filter((a) => a.cartao === vinc.id && igualValor(tx.valor, a.valor) && perto(a.data, 5));
+      const porNome = ass.filter((a) => nomeBase(a.nome) && texto(tx).toLowerCase().includes(nomeBase(a.nome).split(" ")[0]));
+      const a = porNome.length === 1 ? porNome[0] : ass.length === 1 ? ass[0] : null;
+      if (a) {
+        const alvo = { tipo: "assinatura", id: a.id, periodo: a.periodo };
+        return decisao(tx, { tipo: "assinatura_no_cartao", nivel: "sugerida", alvo, motivo: `é ${a.nome}, que já cobro neste cartão: não vira outra despesa`,
+          operacoes: [operacao("reconhecer_assinatura", { alvo, valor: Math.abs(tx.valor), data: tx.data }, tx)] });
+      }
+    }
+    // Juros, multa ou tarifa: despesa (e dívida, se for no cartão), separada das compras
+    if (JUROS.test(sinal) || cat.includes("INTEREST") || cat.includes("BANK_FEES")) {
+      const alvo = vinc.tipo === "cartao" ? { tipo: "cartao", id: vinc.id } : { tipo: "banco", id: vinc.id };
+      return decisao(tx, { tipo: "juros_taxas", nivel: "sugerida", alvo, motivo: vinc.tipo === "cartao" ? "juros ou tarifa do cartão: aumenta a dívida" : "tarifa ou juros da conta",
+        operacoes: [operacao(vinc.tipo === "cartao" ? "registrar_compra_cartao" : "registrar_gasto", { alvo, valor: Math.abs(tx.valor), data: tx.data, descricao: tx.descricao || "Juros/tarifa", categoria: "juros" }, tx)] });
+    }
+    // Já registrei à mão (pagamento marcado ou gasto): só ligo, sem contar de novo
+    const jaPago = pagamentos.filter((p) => p.estado === "pago" && !(p.transacoes || []).length && daConta(p) && igualValor(tx.valor, p.valor) && perto(p.data, 5));
+    if (jaPago.length === 1) {
+      const alvo = { tipo: "conta", id: jaPago[0].id, periodo: jaPago[0].iso };
+      return decisao(tx, { tipo: "ja_registrado", nivel: "sugerida", alvo, motivo: `é o pagamento de ${jaPago[0].nome} que já registrei: só ligo, sem contar de novo`,
+        operacoes: [operacao("ligar_pagamento", { alvo, valor: Math.abs(tx.valor), data: tx.data }, tx)] });
+    }
+    const jaGasto = (ctx.gastos || []).filter((g) => !g.transacao && g.conta === vinc.id && igualValor(tx.valor, g.valor) && perto(g.data, 3));
+    if (jaGasto.length === 1) {
+      const alvo = { tipo: "gasto", id: jaGasto[0].id };
+      return decisao(tx, { tipo: "ja_registrado", nivel: "sugerida", alvo, motivo: `é o gasto "${jaGasto[0].desc || "gasto"}" que já registrei: só ligo`,
+        operacoes: [operacao("ligar_gasto", { alvo, valor: Math.abs(tx.valor), data: tx.data }, tx)] });
     }
   }
 

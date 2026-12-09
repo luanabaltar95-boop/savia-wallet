@@ -15,8 +15,11 @@ const PERMITIDOS = new Set([
   "/accounts/get", "/accounts/balance/get", "/transactions/sync", "/liabilities/get",
   "/webhook_verification_key/get", "/institutions/get_by_id", "/institutions/search",
   "/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login",
+  "/sandbox/transactions/create", "/transactions/refresh",
 ]);
-const SO_SANDBOX = new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login"]);
+// B5.1: /sandbox/transactions/create e /transactions/refresh só existem para TESTE no Sandbox
+// (refresh é cobrado em produção e nunca é usado lá).
+const SO_SANDBOX = new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login", "/sandbox/transactions/create", "/transactions/refresh"]);
 export const PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] }); // Balance não é produto do Link
 
 // Custo futuro (fora do Sandbox, que é sempre grátis). Conferido em plaid.com/docs/account/billing (12/2026).

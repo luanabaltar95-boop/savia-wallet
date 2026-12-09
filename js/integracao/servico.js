@@ -14,22 +14,25 @@ export const demonstracao = () => AMBIENTE.nome === "demo";
 
 const MSG_FALHA = "Não consegui concluir agora. Tente de novo.";
 const COLUNAS_TX = "id,conta_id,conexao_id,id_externo,id_pendente_origem,data,valor,moeda,descricao,estabelecimento,categoria_provedor,pendente,removida_em,motivo_remocao,revisar";
-const COLUNAS_CONTA = "id,conexao_id,id_externo,tipo,nome,final,moeda,saldo_atual,saldo_disponivel,divida,limite,credito_disponivel,saldo_em,vinculo_tipo,vinculo_id,encerrada_em";
+const COLUNAS_REGRA = "id,conta_id,tipo,alvo_id,valor,tolerancia,moeda,janela_antes,janela_depois,descricao_contem,ativa,versao,autorizada_em,desativada_em,criada_em";
+const COLUNAS_CONTA = "id,conexao_id,id_externo,tipo,subtipo,nome,final,moeda,saldo_atual,saldo_disponivel,divida,limite,credito_disponivel,saldo_em,vinculo_tipo,vinculo_id,encerrada_em";
 
 const real = {
   async carregar() {
     const c = await clienteSupabase();
     const desde = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-    const [cx, ct, ps, tx] = await Promise.all([
-      c.from("bank_conexoes").select("id,instituicao_id,instituicao_nome,status,ultima_sync,ambiente,erro_codigo").order("criada_em"),
+    const [cx, ct, ps, tx, rg] = await Promise.all([
+      c.from("bank_conexoes").select("id,instituicao_id,instituicao_nome,status,ultima_sync,ambiente,erro_codigo,criada_em").order("criada_em"),
       c.from("bank_contas").select(COLUNAS_CONTA).order("criada_em"),
       c.from("bank_passivos").select("conta_id,saldo_ultima_fatura,minimo,vencimento,aprs,em_atraso,atualizado_em"),
       // B5: movimentos dos últimos 90 dias (só leitura, RLS); nunca chama a Plaid
       c.from("bank_transacoes").select(COLUNAS_TX).gte("data", desde).order("data", { ascending: false }).limit(500),
+      // B5.1: regras que EU autorizei (só as minhas, RLS)
+      c.from("bank_regras").select(COLUNAS_REGRA).order("criada_em"),
     ]);
     const erro = cx.error || ct.error || ps.error || tx.error;
     if (erro) throw new Error("LER");
-    return { conexoes: cx.data || [], contas: ct.data || [], passivos: ps.data || [], transacoes: tx.data || [] };
+    return { conexoes: cx.data || [], contas: ct.data || [], passivos: ps.data || [], transacoes: tx.data || [], regras: rg.error ? [] : rg.data || [] };
   },
   async acao(acao, dados = {}) {
     const c = await clienteSupabase();
@@ -43,7 +46,26 @@ const real = {
   async registrarConciliacao(linha, tipo, alvo, operacoes) {
     const c = await clienteSupabase();
     const { data, error } = await c.rpc("bank_conciliar", { p_transacao: linha, p_tipo: tipo, p_alvo_tipo: alvo ? alvo.tipo : null, p_alvo_id: alvo ? String(alvo.id) : null, p_periodo: alvo && alvo.periodo ? alvo.periodo : null, p_operacoes: operacoes || [] });
-    return error ? { ok: false, codigo: error.code || null } : { ok: true, id: data };
+    if (!error) return { ok: true, id: data };
+    // Já existe (nova tentativa depois de uma falha, ou outro aparelho): adota o registro existente
+    if (error.code === "23505") {
+      const r = await c.from("bank_conciliacoes").select("id,tipo").eq("transacao_id", linha).is("desfeita_em", null).limit(1);
+      const x = r.data && r.data[0];
+      if (x) return { ok: true, id: x.id, jaExistia: true, tipoExistente: x.tipo };
+    }
+    return { ok: false, codigo: error.code || null };
+  },
+  // B5.1: regra automática — só com autorização explícita (p_autorizo), sempre reversível
+  async criarRegra(r) {
+    const c = await clienteSupabase();
+    const { data, error } = await c.rpc("bank_criar_regra", { p_conta: r.conta, p_tipo: r.tipo, p_alvo: r.alvo, p_valor: r.valor, p_tolerancia: r.tolerancia, p_moeda: r.moeda,
+      p_antes: r.antes ?? 3, p_depois: r.depois ?? 3, p_descricao: r.descricao, p_autorizo: r.autorizo === true });
+    return error ? { ok: false } : { ok: true, id: data };
+  },
+  async ativarRegra(id, ativa) {
+    const c = await clienteSupabase();
+    const { error } = await c.rpc("bank_ativar_regra", { p_id: id, p_ativa: !!ativa });
+    return { ok: !error };
   },
   async desfazerConciliacaoServidor(id) {
     const c = await clienteSupabase();
@@ -60,7 +82,7 @@ const real = {
 
 // ---------- Demonstração: tudo fictício, só neste navegador ----------
 const chaveDemo = async () => `savia-wallet:bank-demo:${(await backend.sessao())?.usuario || "anon"}`;
-const VAZIO = () => ({ conexoes: [], contas: [], passivos: [], transacoes: [] });
+const VAZIO = () => ({ conexoes: [], contas: [], passivos: [], transacoes: [], regras: [] });
 const lerDemo = async () => { try { return { ...VAZIO(), ...(JSON.parse(localStorage.getItem(await chaveDemo()) || "null") || {}) }; } catch { return VAZIO(); } };
 const gravarDemo = async (d) => { try { localStorage.setItem(await chaveDemo(), JSON.stringify(d)); } catch { /* nada */ } };
 const agora = () => new Date().toISOString();
@@ -76,7 +98,7 @@ const demo = {
       case "criar_link": case "reconectar": return { ok: true, status: 200, demonstracao: true };
       case "sandbox_simular": case "trocar": {
         if (d.conexoes.some((c) => c.instituicao_id === "ins_demo" && !["desconectada", "revogada"].includes(c.status))) return { ok: false, status: 409, erro: "Este banco já está conectado.", codigo: "JA_CONECTADO" };
-        const c = { id: id(), instituicao_id: "ins_demo", instituicao_nome: "Banco de Teste (demonstração)", status: "ativa", ultima_sync: agora(), ambiente: "sandbox", erro_codigo: null };
+        const c = { id: id(), instituicao_id: "ins_demo", instituicao_nome: "Banco de Teste (demonstração)", status: "ativa", ultima_sync: agora(), ambiente: "sandbox", erro_codigo: null, criada_em: new Date(Date.now() - 30 * 864e5).toISOString() };
         d.conexoes.push(c);
         const conta = (x) => ({ id: id(), conexao_id: c.id, vinculo_tipo: null, vinculo_id: null, encerrada_em: null, saldo_em: agora(), moeda: "USD",
           saldo_atual: null, saldo_disponivel: null, divida: null, limite: null, credito_disponivel: null, ...x });
@@ -112,6 +134,20 @@ const demo = {
     return { ok: false, status: 404, erro: "Conexão não encontrada." };
   },
   async registrarConciliacao() { return { ok: true, id: null, demonstracao: true }; },
+  async criarRegra(r) {
+    if (r.autorizo !== true) return { ok: false };
+    const d = await lerDemo();
+    const nova = { id: id(), conta_id: r.conta, tipo: r.tipo, alvo_id: r.alvo, valor: r.valor, tolerancia: r.tolerancia, moeda: r.moeda, janela_antes: r.antes ?? 3, janela_depois: r.depois ?? 3,
+      descricao_contem: r.descricao ? String(r.descricao).toLowerCase() : null, ativa: true, versao: 1, autorizada_em: agora(), desativada_em: null, criada_em: agora() };
+    d.regras = [...(d.regras || []), nova]; await gravarDemo(d);
+    return { ok: true, id: nova.id };
+  },
+  async ativarRegra(rid, ativa) {
+    const d = await lerDemo();
+    d.regras = (d.regras || []).map((x) => (x.id === rid ? { ...x, ativa: !!ativa, versao: x.versao + 1, desativada_em: ativa ? null : agora() } : x));
+    await gravarDemo(d);
+    return { ok: true };
+  },
   async desfazerConciliacaoServidor() { return { ok: true }; },
   async vincular(contaId, tipo, alvo) {
     const d = await lerDemo();

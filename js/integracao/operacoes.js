@@ -20,6 +20,10 @@ export const TIPOS_OPERACAO = Object.freeze([
   "registrar_devolucao",     // pagamento devolvido (SÓ com confirmação da pessoa)
   "registrar_reembolso",     // reembolso/estorno do comerciante: reduz dívida do cartão ou entra como reembolso (não é renda)
   "reverter_transferencia",  // transferência entre minhas contas que voltou
+  "reconhecer_assinatura",   // cobrança de assinatura já contada no cartão: só liga (sem 2ª despesa)
+  "ligar_pagamento",         // débito de um pagamento que já registrei à mão: só liga
+  "ligar_gasto",             // débito de um gasto que já registrei à mão: só liga
+  "somar_entrada",           // segunda parte de uma entrada já confirmada (entrada parcial)
 ]);
 
 const INVERSA = {
@@ -35,6 +39,10 @@ const INVERSA = {
   registrar_devolucao: "desfazer_devolucao",
   registrar_reembolso: "remover_reembolso",
   reverter_transferencia: "restaurar_transferencia",
+  reconhecer_assinatura: "desfazer_reconhecimento",
+  ligar_pagamento: "desligar_pagamento",
+  ligar_gasto: "desligar_gasto",
+  somar_entrada: "subtrair_entrada",
 };
 
 export function operacao(tipo, dados, transacao) {

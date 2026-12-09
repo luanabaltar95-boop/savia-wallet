@@ -407,6 +407,29 @@ Deno.test({ name: "28. desconexão só apaga o token quando a Plaid confirma a r
   igual(await q(`select count(*) from bank_privado.segredos where conexao_id = '${cxN}'`), "0", "token local apagado");
 } });
 
+Deno.test({ name: "29. B5.1 (só Sandbox): transações de teste por cenário fixo; texto livre e valor fora do limite recusados; Y não usa a conexão de X", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  // conexão nova com o usuário dinâmico da Plaid (outra instituição de teste)
+  const n0 = plaid.chamadas.length;
+  const nova = await pedir("x", { acao: "sandbox_simular", dinamico: true });
+  verdade(nova.status < 300, "conectou o dinâmico");
+  const pt = plaid.chamadas.slice(n0).find((x) => x.caminho === "/sandbox/public_token/create")!;
+  igual([pt.corpo.institution_id, pt.corpo.options.override_username], ["ins_109511", "user_transactions_dynamic"], "usuário dinâmico");
+  const cxD = String(nova.body.conexao);
+  const antes = plaid.chamadas.length;
+  const r = await pedir("x", { acao: "sandbox_transacoes", conexao: cxD, transacoes: [{ cenario: "devolvido", valor: 120, diasAtras: 1 }, { cenario: "reembolso", valor: 30 }] });
+  igual([r.status, r.body.criadas], [200, 2], "criadas");
+  const c = plaid.chamadas.slice(antes).find((x) => x.caminho === "/sandbox/transactions/create")!;
+  igual(c.corpo.transactions.map((t: any) => [t.amount, t.description]), [[-120, "RETURNED PAYMENT SAVIA TESTE"], [-30, "SAVIA TESTE LOJA REFUND"]], "cenários fixos, sinal da Plaid");
+  igual((await pedir("x", { acao: "sandbox_transacoes", conexao: cxD, transacoes: [{ cenario: "<script>", valor: 1 }] })).status, 400, "cenário desconhecido");
+  igual((await pedir("x", { acao: "sandbox_transacoes", conexao: cxD, transacoes: [{ cenario: "compra", valor: 999999 }] })).status, 400, "valor fora do limite");
+  igual((await pedir("y", { acao: "sandbox_transacoes", conexao: cxD, transacoes: [{ cenario: "compra", valor: 1 }] })).status, 404, "Y não alcança X");
+  igual((await pedir("x", { acao: "sandbox_refresh", conexao: cxD })).status, 200, "refresh");
+  // a sincronização traz as transações criadas (devolvido entra como crédito)
+  await pedir("x", { acao: "sincronizar", conexao: cxD });
+  igual(await q(`select string_agg(valor::text, ',' order by valor) from bank_transacoes where conexao_id = '${cxD}' and descricao like '%SAVIA TESTE%'`), "30.00,120.00", "chegaram pela sincronização");
+} });
+
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {
   const tudo = logs.join("\n");
   verdade(logs.length > 30, "houve logs");

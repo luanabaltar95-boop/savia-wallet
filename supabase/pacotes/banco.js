@@ -57,9 +57,11 @@ var PERMITIDOS = /* @__PURE__ */ new Set([
   "/institutions/search",
   "/sandbox/public_token/create",
   "/sandbox/item/fire_webhook",
-  "/sandbox/item/reset_login"
+  "/sandbox/item/reset_login",
+  "/sandbox/transactions/create",
+  "/transactions/refresh"
 ]);
-var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login"]);
+var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login", "/sandbox/transactions/create", "/transactions/refresh"]);
 var PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] });
 var ErroPlaid = class extends Error {
   constructor(codigo, tipo, status, requestId) {
@@ -213,8 +215,9 @@ function loteSync(l) {
 
 // js/integracao/provedores/plaid.js
 var NOME = "plaid";
+var RESTRITOS = Object.freeze(["hsa", "fsa", "health reimbursement arrangement"]);
 var TIPO = {
-  depository: (s) => s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente",
+  depository: (s) => RESTRITOS.includes(String(s || "").toLowerCase()) ? "outro" : s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente",
   credit: () => "cartao",
   loan: () => "emprestimo",
   investment: () => "investimento"
@@ -267,8 +270,24 @@ function lote(conexao, cursorAnterior, r) {
   });
 }
 function passivos(conexao, r, agora = null) {
-  const credit = r.liabilities && r.liabilities.credit || [];
-  return credit.map((c) => passivoCartao({
+  const l = r.liabilities || {};
+  const credit = l.credit || [];
+  const emprestimo = (x, juros) => passivoCartao({
+    provedor: NOME,
+    conexao,
+    conta: x.account_id,
+    saldoUltimaFatura: null,
+    dataUltimaFatura: null,
+    minimo: x.minimum_payment_amount ?? x.next_monthly_payment ?? null,
+    vencimento: x.next_payment_due_date ?? null,
+    aprs: juros != null ? [{ tipo: x.interest_rate && x.interest_rate.type ? `juros_${x.interest_rate.type}` : "juros", percentual: juros }] : [],
+    ultimoPagamento: { valor: x.last_payment_amount ?? null, data: x.last_payment_date ?? null },
+    emAtraso: x.is_overdue ?? (x.past_due_amount != null ? Number(x.past_due_amount) > 0 : null),
+    atualizadoEm: agora
+  });
+  const estudantil = (l.student || []).map((x) => emprestimo(x, x.interest_rate_percentage ?? null));
+  const imobiliario = (l.mortgage || []).map((x) => emprestimo(x, x.interest_rate ? x.interest_rate.percentage ?? null : null));
+  return [...credit.map((c) => passivoCartao({
     provedor: NOME,
     conexao,
     conta: c.account_id,
@@ -280,7 +299,7 @@ function passivos(conexao, r, agora = null) {
     ultimoPagamento: { valor: c.last_payment_amount, data: c.last_payment_date },
     emAtraso: c.is_overdue,
     atualizadoEm: agora
-  }));
+  })), ...estudantil, ...imobiliario];
 }
 
 // supabase/functions/_bank/webhook.ts
@@ -316,6 +335,8 @@ var LIMITES = {
   revogar: { max: 10, por: "conexao" },
   desconectar: { max: 10, por: "conexao" },
   sandbox_simular: { max: 5, por: "pessoa" },
+  sandbox_transacoes: { max: 10, por: "conexao" },
+  sandbox_refresh: { max: 10, por: "conexao" },
   instituicoes: { max: 5, por: "pessoa" },
   sandbox_testar: { max: 10, por: "conexao" }
 };
@@ -323,6 +344,15 @@ var LIMITE_PESSOA_HORA = 60;
 var ESCOPOS = ["transactions", "liabilities", "balance"];
 var PRIORIDADE = ["Citi", "Chase"];
 var SANDBOX_INSTITUICAO = "ins_109508";
+var SANDBOX_DINAMICO = { instituicao: "ins_109511", nome: "Tartan Bank (Sandbox din\xE2mico)", usuario: "user_transactions_dynamic" };
+var CENARIOS_SANDBOX = {
+  compra: { descricao: "SAVIA TESTE LOJA", sinal: 1 },
+  pagamento: { descricao: "SAVIA TESTE CONTA", sinal: 1 },
+  devolvido: { descricao: "RETURNED PAYMENT SAVIA TESTE", sinal: -1 },
+  reembolso: { descricao: "SAVIA TESTE LOJA REFUND", sinal: -1 },
+  transferencia_revertida: { descricao: "TRANSFER REVERSAL SAVIA TESTE", sinal: -1 },
+  juros: { descricao: "INTEREST CHARGE SAVIA TESTE", sinal: 1 }
+};
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var PEDE_RECONEXAO = /* @__PURE__ */ new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ACCESS_NOT_GRANTED", "INVALID_UPDATED_USERNAME", "ITEM_LOCKED", "USER_SETUP_REQUIRED"]);
 var INDISPONIVEL = /* @__PURE__ */ new Set(["INSTITUTION_DOWN", "INSTITUTION_NOT_RESPONDING", "INSTITUTION_NOT_AVAILABLE", "INSTITUTION_NO_LONGER_SUPPORTED", "SEM_RESPOSTA"]);
@@ -434,12 +464,13 @@ async function executar(acao, user, corpo, d) {
       return ok({ instituicoes: lista });
     }
     case "sandbox_simular": {
+      const dinamico = corpo.dinamico === true;
       const pt = await d.plaid("/sandbox/public_token/create", {
-        institution_id: SANDBOX_INSTITUICAO,
+        institution_id: dinamico ? SANDBOX_DINAMICO.instituicao : SANDBOX_INSTITUICAO,
         initial_products: [...PRODUTOS.obrigatorios, ...PRODUTOS.opcionais],
-        options: { webhook: d.webhookUrl }
+        options: dinamico ? { webhook: d.webhookUrl, override_username: SANDBOX_DINAMICO.usuario, override_password: "pass_good" } : { webhook: d.webhookUrl }
       });
-      return trocar(user, { public_token: pt.public_token, instituicao_nome: "First Platypus Bank (Sandbox)" }, d);
+      return trocar(user, { public_token: pt.public_token, instituicao_nome: dinamico ? SANDBOX_DINAMICO.nome : "First Platypus Bank (Sandbox)" }, d);
     }
   }
   const cx = await d.rpc("bank_srv_conexao", { p_conexao: corpo.conexao, p_user: user });
@@ -483,6 +514,29 @@ async function acaoComToken(acao, cx, token, corpo, d) {
       if (corpo.teste === "webhook") await d.plaid("/sandbox/item/fire_webhook", { access_token: token, webhook_code: "SYNC_UPDATES_AVAILABLE" });
       else if (corpo.teste === "reset_login") await d.plaid("/sandbox/item/reset_login", { access_token: token });
       else return erro(400, MSG.dados);
+      return ok();
+    }
+    // B5.1 (só Sandbox): movimentos de teste reais da Plaid. Cenário fixo, valor limitado, conta da conexão.
+    case "sandbox_transacoes": {
+      const lista = Array.isArray(corpo.transacoes) ? corpo.transacoes.slice(0, 10) : [];
+      if (!lista.length) return erro(400, MSG.dados);
+      const hoje = new Date(d.agora()).toISOString().slice(0, 10);
+      const transactions = [];
+      for (const t of lista) {
+        const c = CENARIOS_SANDBOX[String(t.cenario)];
+        const valor = Number(t.valor);
+        const dias = Math.max(0, Math.min(60, Math.floor(Number(t.diasAtras) || 0)));
+        if (!c || !Number.isFinite(valor) || valor <= 0 || valor > 5e3) return erro(400, MSG.dados);
+        const data = new Date(d.agora() - dias * 864e5).toISOString().slice(0, 10);
+        const tx = { date_transacted: data, date_posted: data > hoje ? hoje : data, amount: Math.round(valor * 100) / 100 * c.sinal, description: c.descricao, iso_currency_code: "USD" };
+        if (typeof t.conta === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(t.conta)) tx.account_id = t.conta;
+        transactions.push(tx);
+      }
+      await d.plaid("/sandbox/transactions/create", { access_token: token, transactions });
+      return ok({ criadas: transactions.length });
+    }
+    case "sandbox_refresh": {
+      await d.plaid("/transactions/refresh", { access_token: token });
       return ok();
     }
   }

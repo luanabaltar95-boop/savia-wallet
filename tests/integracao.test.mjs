@@ -205,10 +205,20 @@ t("a conciliação não altera nada do que recebe (previsões, plano, armazém)"
 });
 
 console.log("\n== Automação (nível 2: regras autorizadas) ==");
-const regraSal = () => R.criarRegra({ id: "r1", tipo: "entrada", conta: "acc-chk", alvo: { id: "sal" }, valor: 1100, moeda: "USD", autorizadaPelaPessoa: true, criadaEm: "2026-12-07" });
+const regraSal = () => R.criarRegra({ id: "r1", tipo: "entrada", conta: "acc-chk", alvo: { id: "sal" }, valor: 1100, moeda: "USD", descricaoContem: "payroll", autorizadaPelaPessoa: true, criadaEm: "2026-12-07" });
 t("regra exige autorização explícita", () => {
   lanca(() => R.criarRegra({ id: "r", tipo: "entrada", conta: "acc-chk", alvo: { id: "sal" }, valor: 1100, moeda: "USD" }));
-  eq(R.propostaDeRegra(T(salario), C.decidir(T(salario), ctx())).autorizadaPelaPessoa, false);
+  // B5.1: só propõe com histórico (2 confirmações do mesmo alvo pela mesma conta) e com descrição
+  const dec = C.decidir(T(salario), ctx());
+  eq(R.propostaDeRegra(T(salario), dec, []), null);
+  const hist = [{ tx: T({ ...salario, transaction_id: "h1", date: "2026-11-27" }), alvo: dec.alvo }, { tx: T({ ...salario, transaction_id: "h2", date: "2026-12-04", amount: -1105 }), alvo: dec.alvo }];
+  const p = R.propostaDeRegra(T(salario), dec, hist);
+  eq([p.autorizadaPelaPessoa, p.descricaoContem, p.vezes], [false, "empresa teste", 2]);
+  sim(p.tolerancia >= 5, `tolerância ${p.tolerancia}`);
+});
+t("regra sem descrição: nunca automatiza só pelo valor", () => {
+  const soValor = R.criarRegra({ id: "r0", tipo: "entrada", conta: "acc-chk", alvo: { id: "sal" }, valor: 1100, moeda: "USD", autorizadaPelaPessoa: true });
+  sim(C.decidir(T(salario), ctx({ regras: [soValor] })).nivel !== "automatica");
 });
 t("salário de US$ 1.100 no Citi: com regra, concilia sozinho (com a regra no registro)", () => {
   const d = C.decidir(T(salario), ctx({ regras: [regraSal()] }));
@@ -233,7 +243,7 @@ t("regra desativada para; reativada volta (reversível)", () => {
 t("regra não automatiza: pendente, moeda diferente, valor fora, duas regras", () => {
   eq(C.decidir(T({ ...salario, pending: true }), ctx({ regras: [regraSal()] })).nivel, "aguardar");
   eq(C.decidir(T({ ...salario, amount: -1300 }), ctx({ regras: [regraSal()] })).nivel !== "automatica", true);
-  const outra = R.criarRegra({ id: "r2", tipo: "entrada", conta: "acc-chk", alvo: { id: "sal" }, valor: 1100.5, moeda: "USD", autorizadaPelaPessoa: true });
+  const outra = R.criarRegra({ id: "r2", tipo: "entrada", conta: "acc-chk", alvo: { id: "sal" }, valor: 1100.5, moeda: "USD", descricaoContem: "empresa", autorizadaPelaPessoa: true });
   eq(C.decidir(T(salario), ctx({ regras: [regraSal(), outra] })).nivel, "confirmar");
 });
 

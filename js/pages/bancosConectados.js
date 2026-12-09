@@ -12,11 +12,11 @@
 // =========================================================
 import { esc, toast, menuLinha } from "../components/ui.js";
 import { money } from "../core/format.js";
-import { parte } from "../core/config.js";
+import { parte, saldoAtual as saldoDoCartao } from "../core/config.js";
 import { saldoBanco, salvarSaldo } from "../core/bancos.js";
 import { ICO } from "../components/icones.js";
 import { disponivel, demonstracao, servico } from "../integracao/servico.js";
-import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, resumo } from "../integracao/painel.js";
+import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, ehRestrito, resumo } from "../integracao/painel.js";
 import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
 import { aplicarAutomaticas } from "./conferirMovimentos.js";
 
@@ -118,15 +118,35 @@ function alvoNome(ctx, v) {
   return parte(ctx.state, "cartoes").find((x) => x.id === v.id)?.nome || "cartão removido";
 }
 
+// Dívida do cartão segundo o banco × calculada pela Savia: nunca troco sozinha, só mostro para revisar
+function difCartao(ctx, c) {
+  if (!ehCartao(c) || !c.vinculo || c.vinculo.tipo !== "cartao" || c.divida == null) return "";
+  const k = parte(ctx.state, "cartoes").find((x) => x.id === c.vinculo.id);
+  if (!k) return "";
+  const savia = saldoDoCartao(ctx.state, k);
+  const dif = Math.round((Number(c.divida) - savia) * 100) / 100;
+  return Math.abs(dif) >= 1 ? `<p class="bc-aviso">Para revisar: a Savia calcula ${valor(savia)} de dívida; o banco diz ${valor(c.divida, c.moeda)} (diferença ${valor(Math.abs(dif))}). Não troco sozinha: se o banco estiver certo, ajusto o saldo do cartão.</p>` : "";
+}
+
+// Empréstimo: só o que a instituição informou; o que faltar, completo à mão
+function detalheEmprestimo(ctx, c) {
+  if (c.tipo !== "emprestimo") return "";
+  const p = est(ctx).dados.passivo(c.id);
+  const juros = p && Array.isArray(p.aprs) && p.aprs[0] && p.aprs[0].percentual != null ? `${p.aprs[0].percentual}% a.a.` : null;
+  const partes = [p && p.minimo != null ? `parcela ${valor(p.minimo, c.moeda)}` : null, p && p.vencimento ? `vence ${p.vencimento.split("-").reverse().slice(0, 2).join("/")}` : null, juros ? `juros ${juros}` : null].filter(Boolean);
+  return `<small class="bc-sub">${partes.length ? esc(partes.join(" · ")) : "O banco não informou parcela, vencimento nem juros"}${partes.length < 3 ? " · o que faltar, completo à mão em Dívidas" : ""}</small>`;
+}
+
 function contaHtml(ctx, cx, c) {
   const ligado = alvoNome(ctx, c.vinculo);
   const val = ehDinheiro(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b>`
     : ehCartao(c) ? `<b class="num">${valor(c.divida, c.moeda)}</b><small>dívida${c.creditoDisponivel != null ? ` · limite livre ${valor(c.creditoDisponivel, c.moeda)} (não é dinheiro)` : ""}</small>`
     : c.tipo === "emprestimo" ? `<b class="num">${valor(c.divida ?? c.saldoAtual, c.moeda)}</b><small>dívida</small>`
+    : ehRestrito(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b><small>restrito a saúde (${esc(String(c.subtipo).toUpperCase())}) · fora da soma</small>`
     : `<b class="num">${valor(c.saldoAtual ?? c.divida, c.moeda)}</b><small>fora da soma</small>`;
   const podeLigar = (ehDinheiro(c) || ehCartao(c)) && cx.status !== "desconectada";
   return `<li class="bc-conta">
-    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small></span>
+    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(ehRestrito(c) ? "Conta de saúde (HSA/FSA)" : TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small>${detalheEmprestimo(ctx, c)}${difCartao(ctx, c)}</span>
     <span class="bc-val">${val}</span>
     ${podeLigar ? `<button type="button" class="link" data-bc-ligar="${esc(c.id)}">${ligado ? "trocar" : "ligar"}</button>` : ""}
   </li>`;

@@ -38,9 +38,29 @@ export const desativarRegra = (regra, em = null) => Object.freeze({ ...regra, at
 export const reativarRegra = (regra) => Object.freeze({ ...regra, ativa: true, desativadaEm: null, versao: regra.versao + 1 });
 
 // Sugere uma regra a partir de uma conciliação confirmada (a pessoa ainda precisa autorizar)
-export function propostaDeRegra(tx, decisao) {
+// Critérios: instituição/conta, moeda, descrição, valor (com tolerância), data (janela) e recorrência:
+// só propõe depois de eu confirmar o MESMO compromisso pela MESMA conta pelo menos `minimo` vezes.
+// historico: [{ tx, alvo }] das minhas conferências (não desfeitas)
+export function propostaDeRegra(tx, decisao, historico = [], { minimo = 2 } = {}) {
   if (!decisao.alvo || !["entrada", "conta"].includes(decisao.alvo.tipo)) return null;
-  return { tipo: decisao.alvo.tipo, conta: tx.conta, alvo: { id: decisao.alvo.id }, valor: Math.abs(tx.valor), moeda: tx.moeda, autorizadaPelaPessoa: false };
+  if (tx.pendente || !tx.moeda) return null;
+  const trecho = trechoDescricao(tx);
+  if (!trecho) return null;
+  const iguais = historico.filter((h) => h.alvo && h.alvo.tipo === decisao.alvo.tipo && h.alvo.id === decisao.alvo.id && h.tx && h.tx.conta === tx.conta && h.tx.moeda === tx.moeda
+    && String(`${h.tx.descricao || ""} ${h.tx.estabelecimento || ""}`).toLowerCase().includes(trecho));
+  if (iguais.length < minimo) return null;
+  const valores = iguais.map((h) => Math.abs(h.tx.valor));
+  const media = r2(valores.reduce((a, b) => a + b, 0) / valores.length);
+  const variacao = Math.max(...valores) - Math.min(...valores);
+  return { tipo: decisao.alvo.tipo, conta: tx.conta, alvo: { id: decisao.alvo.id }, valor: media, tolerancia: r2(Math.max(1, media * 0.01, variacao)), moeda: tx.moeda,
+    descricaoContem: trecho, vezes: iguais.length, autorizadaPelaPessoa: false };
+}
+
+// Trecho estável da descrição (sem números, datas e códigos)
+export function trechoDescricao(tx) {
+  const s = String(tx.estabelecimento || tx.descricao || "").toLowerCase().replace(/[0-9#*/\\-]+/g, " ").replace(/\s+/g, " ").trim();
+  const p = s.split(" ").filter((w) => w.length >= 3).slice(0, 2).join(" ");
+  return p.length >= 3 ? p.slice(0, 60) : null;
 }
 
 // → { decisao } quando automatiza; { aviso } quando uma regra casaria mas não é seguro; {} caso contrário
@@ -52,6 +72,8 @@ export function avaliarRegras(tx, regras, ctx) {
     (r.tipo === "entrada" ? tx.valor > 0 : tx.valor < 0) &&
     (!r.descricaoContem || String(tx.descricao || "").toLowerCase().includes(r.descricaoContem) || String(tx.estabelecimento || "").toLowerCase().includes(r.descricaoContem)));
   if (!casam.length) return {};
+  // Nunca só pelo valor: regra sem trecho da descrição não automatiza (vira sugestão comum)
+  if (casam.every((r) => !r.descricaoContem)) return { aviso: "regra sem descrição: não automatizo só pelo valor" };
   if (casam.length > 1) return { aviso: "mais de uma regra serve para este movimento" };
   const r = casam[0];
   const lista = r.tipo === "entrada" ? ctx.entradas || [] : ctx.contas || [];

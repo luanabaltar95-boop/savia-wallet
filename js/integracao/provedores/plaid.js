@@ -16,8 +16,11 @@ import { contaExterna, transacao, passivoCartao, loteSync } from "../modelo.js";
 
 export const NOME = "plaid";
 
+// HSA/FSA (dinheiro restrito a saúde) nunca entra como dinheiro livre: vira "outro" (fora da soma),
+// com o subtipo preservado para a tela mostrar "restrito".
+export const RESTRITOS = Object.freeze(["hsa", "fsa", "health reimbursement arrangement"]);
 const TIPO = {
-  depository: (s) => (s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente"),
+  depository: (s) => (RESTRITOS.includes(String(s || "").toLowerCase()) ? "outro" : s === "savings" || s === "money market" || s === "cd" ? "poupanca" : "corrente"),
   credit: () => "cartao",
   loan: () => "emprestimo",
   investment: () => "investimento",
@@ -59,15 +62,27 @@ export function lote(conexao, cursorAnterior, r) {
   });
 }
 
-// Resposta de /liabilities/get → passivos de cartão
+// Resposta de /liabilities/get → passivos de cartão e de empréstimo (estudantil, imobiliário).
+// Só o que a instituição informa: campo ausente fica null (a pessoa completa à mão).
 export function passivos(conexao, r, agora = null) {
-  const credit = (r.liabilities && r.liabilities.credit) || [];
-  return credit.map((c) => passivoCartao({
+  const l = r.liabilities || {};
+  const credit = l.credit || [];
+  const emprestimo = (x, juros) => passivoCartao({
+    provedor: NOME, conexao, conta: x.account_id,
+    saldoUltimaFatura: null, dataUltimaFatura: null,
+    minimo: x.minimum_payment_amount ?? x.next_monthly_payment ?? null, vencimento: x.next_payment_due_date ?? null,
+    aprs: juros != null ? [{ tipo: x.interest_rate && x.interest_rate.type ? `juros_${x.interest_rate.type}` : "juros", percentual: juros }] : [],
+    ultimoPagamento: { valor: x.last_payment_amount ?? null, data: x.last_payment_date ?? null },
+    emAtraso: x.is_overdue ?? (x.past_due_amount != null ? Number(x.past_due_amount) > 0 : null), atualizadoEm: agora,
+  });
+  const estudantil = (l.student || []).map((x) => emprestimo(x, x.interest_rate_percentage ?? null));
+  const imobiliario = (l.mortgage || []).map((x) => emprestimo(x, x.interest_rate ? x.interest_rate.percentage ?? null : null));
+  return [...credit.map((c) => passivoCartao({
     provedor: NOME, conexao, conta: c.account_id,
     saldoUltimaFatura: c.last_statement_balance, dataUltimaFatura: c.last_statement_issue_date,
     minimo: c.minimum_payment_amount, vencimento: c.next_payment_due_date,
     aprs: (c.aprs || []).map((a) => ({ tipo: a.apr_type, percentual: a.apr_percentage })),
     ultimoPagamento: { valor: c.last_payment_amount, data: c.last_payment_date },
     emAtraso: c.is_overdue, atualizadoEm: agora,
-  }));
+  })), ...estudantil, ...imobiliario];
 }
