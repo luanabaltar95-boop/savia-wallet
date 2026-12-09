@@ -1,0 +1,97 @@
+// =========================================================
+// BANK CONNECT — acesso aos dados (B4).
+//  · Ler: tabelas bank_* do Supabase com a sessão da pessoa (RLS: só as próprias linhas).
+//    Abrir a página NUNCA chama a Plaid (custo e privacidade): só lê o que já foi sincronizado.
+//  · Agir: função `banco` (servidor), que confere a sessão, o dono e o ambiente.
+//  · Disponível só em PREVIEW (Supabase de teste + Plaid Sandbox) e DEMONSTRAÇÃO (dados fictícios).
+//    No domínio oficial (produção) a conexão com bancos não aparece até a B6, com aprovação.
+// =========================================================
+import { AMBIENTE } from "../config/ambiente.js";
+import { clienteSupabase, backend } from "../core/backend.js";
+
+export const disponivel = () => AMBIENTE.nome === "preview" || AMBIENTE.nome === "demo";
+export const demonstracao = () => AMBIENTE.nome === "demo";
+
+const MSG_FALHA = "Não consegui concluir agora. Tente de novo.";
+const COLUNAS_CONTA = "id,conexao_id,id_externo,tipo,nome,final,moeda,saldo_atual,saldo_disponivel,divida,limite,credito_disponivel,saldo_em,vinculo_tipo,vinculo_id,encerrada_em";
+
+const real = {
+  async carregar() {
+    const c = await clienteSupabase();
+    const [cx, ct, ps] = await Promise.all([
+      c.from("bank_conexoes").select("id,instituicao_id,instituicao_nome,status,ultima_sync,ambiente,erro_codigo").order("criada_em"),
+      c.from("bank_contas").select(COLUNAS_CONTA).order("criada_em"),
+      c.from("bank_passivos").select("conta_id,saldo_ultima_fatura,minimo,vencimento,aprs,em_atraso,atualizado_em"),
+    ]);
+    const erro = cx.error || ct.error || ps.error;
+    if (erro) throw new Error("LER");
+    return { conexoes: cx.data || [], contas: ct.data || [], passivos: ps.data || [] };
+  },
+  async acao(acao, dados = {}) {
+    const c = await clienteSupabase();
+    const { data, error } = await c.functions.invoke("banco", { body: { acao, ...dados } });
+    if (!error) return { status: 200, ...(data || {}) };
+    let corpo = null;
+    try { corpo = await error.context?.json?.(); } catch { corpo = null; }
+    return { ok: false, status: error.context?.status || 0, erro: corpo?.erro || MSG_FALHA, codigo: corpo?.codigo || null };
+  },
+  async vincular(contaId, tipo, id) {
+    const c = await clienteSupabase();
+    const { error } = await c.rpc("bank_vincular_conta", { p_conta: contaId, p_tipo: tipo, p_id: id });
+    if (error) return { ok: false, erro: error.code === "23505" ? "Esse item já está ligado a outra conta do banco." : MSG_FALHA };
+    return { ok: true };
+  },
+};
+
+// ---------- Demonstração: tudo fictício, só neste navegador ----------
+const chaveDemo = async () => `savia-wallet:bank-demo:${(await backend.sessao())?.usuario || "anon"}`;
+const lerDemo = async () => { try { return JSON.parse(localStorage.getItem(await chaveDemo()) || "null") || { conexoes: [], contas: [], passivos: [] }; } catch { return { conexoes: [], contas: [], passivos: [] }; } };
+const gravarDemo = async (d) => { try { localStorage.setItem(await chaveDemo(), JSON.stringify(d)); } catch { /* nada */ } };
+const agora = () => new Date().toISOString();
+const id = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+
+const demo = {
+  async carregar() { return lerDemo(); },
+  async acao(acao, dados = {}) {
+    const d = await lerDemo();
+    const cx = d.conexoes.find((c) => c.id === dados.conexao);
+    const pronto = async (extra = {}) => { await gravarDemo(d); return { ok: true, status: 200, ...extra }; };
+    switch (acao) {
+      case "criar_link": case "reconectar": return { ok: true, status: 200, demonstracao: true };
+      case "sandbox_simular": case "trocar": {
+        if (d.conexoes.some((c) => c.instituicao_id === "ins_demo" && !["desconectada", "revogada"].includes(c.status))) return { ok: false, status: 409, erro: "Este banco já está conectado.", codigo: "JA_CONECTADO" };
+        const c = { id: id(), instituicao_id: "ins_demo", instituicao_nome: "Banco de Teste (demonstração)", status: "ativa", ultima_sync: agora(), ambiente: "sandbox", erro_codigo: null };
+        d.conexoes.push(c);
+        const conta = (x) => ({ id: id(), conexao_id: c.id, vinculo_tipo: null, vinculo_id: null, encerrada_em: null, saldo_em: agora(), moeda: "USD",
+          saldo_atual: null, saldo_disponivel: null, divida: null, limite: null, credito_disponivel: null, ...x });
+        const cc = conta({ id_externo: "demo-cc", tipo: "cartao", nome: "Cartão de Teste", final: "3333", divida: 410, limite: 2000, credito_disponivel: 1590 });
+        d.contas.push(conta({ id_externo: "demo-chk", tipo: "corrente", nome: "Conta Corrente de Teste", final: "0000", saldo_atual: 1250.4, saldo_disponivel: 1200.4 }),
+          conta({ id_externo: "demo-sav", tipo: "poupanca", nome: "Poupança de Teste", final: "1111" }), cc);
+        d.passivos.push({ conta_id: cc.id, saldo_ultima_fatura: 410, minimo: 25, vencimento: new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10), aprs: [], em_atraso: false });
+        return pronto({ conexao: c.id, contas: 3 });
+      }
+      case "reconectado": if (!cx) break; cx.status = "ativa"; cx.erro_codigo = null; return pronto();
+      case "sincronizar": case "saldos": case "contas": case "passivos":
+        if (!cx) break;
+        if (cx.status === "reconectar") return { ok: false, status: 409, erro: "Este banco precisa ser reconectado.", codigo: "RECONECTAR" };
+        cx.ultima_sync = agora(); cx.status = "ativa"; return pronto({ semMudanca: true });
+      case "sandbox_testar": if (!cx) break; cx.status = "reconectar"; cx.erro_codigo = "ITEM_LOGIN_REQUIRED"; return pronto();
+      case "revogar": case "desconectar":
+        if (!cx) break;
+        cx.status = "desconectada";
+        if (dados.apagar) { const ids = d.contas.filter((x) => x.conexao_id === cx.id).map((x) => x.id); d.contas = d.contas.filter((x) => x.conexao_id !== cx.id); d.passivos = d.passivos.filter((p) => !ids.includes(p.conta_id)); }
+        return pronto({ desconectada: true, revogadaNaPlaid: true });
+      case "instituicoes": return { ok: true, status: 200, instituicoes: [] };
+    }
+    return { ok: false, status: 404, erro: "Conexão não encontrada." };
+  },
+  async vincular(contaId, tipo, alvo) {
+    const d = await lerDemo();
+    if (tipo && d.contas.some((x) => x.id !== contaId && x.vinculo_tipo === tipo && x.vinculo_id === alvo && !x.encerrada_em)) return { ok: false, erro: "Esse item já está ligado a outra conta do banco." };
+    d.contas = d.contas.map((x) => (x.id === contaId ? { ...x, vinculo_tipo: tipo, vinculo_id: tipo ? alvo : null } : x));
+    await gravarDemo(d);
+    return { ok: true };
+  },
+};
+
+export const servico = () => (demonstracao() ? demo : real);

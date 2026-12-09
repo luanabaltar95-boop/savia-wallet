@@ -279,7 +279,7 @@ Princípio: **o banco informa, a pessoa decide.** Nada é marcado como pago só 
 | **B1** ✅ | núcleo sem rede (`js/integracao/`): modelo normalizado, provedor Plaid (só conversão), catálogo de provedores, sincronização idempotente, saldos, conciliação, regras (nível 2), auditoria, operações; 40 testes | não | **aprovada** |
 | **B2** ✅ | migração 0013 + 70 testes no banco + 27 pela API (dois usuários fictícios) + pacote seguro da 0012 (ensaio 28/28) | não | **aprovada**; dona aplica no teste |
 | **B3** ✅ | funções `banco` e `banco-webhook` (só Sandbox) + migração 0014; testes ponta a ponta com banco local e Plaid simulada; roteiro de validação no Sandbox real; complemento dos itens 4–10 (§15) | Sandbox | **aprovada (local)**; complemento aguardando revisão; dona publica no teste e valida no Sandbox real |
-| **B4** | Bancos: Conectar banco, vincular, estados, última atualização, desconectar; Sandbox no preview | Sandbox | preview |
+| **B4** ✅ | Bancos: conectar, ligar a bancos/cartões já cadastrados sem duplicar, estados, última atualização, saldo do banco × calculado, reconectar, desconectar (§16) | Sandbox / demonstração | **feita — aguardando revisão**; validar no preview (etapa 10) |
 | **B5** | Conferir movimentos + Hoje (entradas confirmadas, pagamentos, transferências, cartões) | Sandbox | preview |
 | **B6** | revisão de segurança + suite de integridade + 0012 confirmada → aprovação → Trial → **conectar Citi (1 Item)** → validar → Chase | **sim** | dona, a cada passo |
 | **B7** | expansão (Capital One, Amex, BoA, …) conforme cobertura | sim | dona |
@@ -567,5 +567,30 @@ Reversão, na ordem inversa e só se necessário: `rollback/0014_reverter` → `
 2. 0012 em produção (com autorização).
 3. Tela (B4/B5) validada em Sandbox.
 4. Aprovação específica para Production (B6), Citi primeiro.
+
+## 16. Resultado da B4 — interface (08/12/2026)
+Dentro de **Minhas contas › Bancos**, abaixo da lista de bancos. **Só aparece no preview (Plaid Sandbox) e na demonstração (dados fictícios); em gosavia.com não aparece** até a B6, com aprovação.
+
+| Arquivo | Papel |
+|---|---|
+| `js/integracao/painel.js` | regras puras: estado da conexão, "atualizado há…", sugestão de ligação, saldo do banco × calculado, soma |
+| `js/integracao/servico.js` | lê `bank_*` do Supabase (RLS) e chama a função `banco`; modo demonstração 100% fictício no navegador |
+| `js/integracao/plaidLink.js` | carrega o Plaid Link só ao conectar/reconectar; retoma o Link na volta do OAuth (`oauth_state_id`) |
+| `js/pages/bancosConectados.js` | seção "Bancos conectados", folhas de ligar, gerenciar e desconectar, marca na lista e bloco de saldo na folha do banco |
+| `styles/components.css` (`.bc-*`) | estilos com os tokens da marca Savia |
+| `tests/bancoConectado.test.mjs` | 10 testes das regras |
+
+Comportamento:
+- **Abrir a página só lê o Supabase.** A Plaid é chamada apenas em Conectar, Atualizar agora, Saldo agora, Reconectar e Desconectar.
+- **Conectar** abre o Plaid Link (a senha é digitada na tela do banco/Plaid). No preview também há "Usar o banco de teste da Plaid sem abrir o Link".
+- **Ligar sem duplicar:** cada conta do banco pode ser ligada a um banco ou cartão **já cadastrado**. A Savia sugere (mesmo final, mesmo banco, mesmo tipo) e só recomenda quando há um único candidato claro; a pessoa confirma. Item já ligado a outra conta não é oferecido, e o banco recusa duplicidade. Ligar não cria nada, não muda saldo e não apaga nada.
+- **Não conectados continuam manuais:** a lista de bancos, o "Atualizar saldo", transferências e extrato seguem iguais.
+- **Saldos:** na folha de um banco ligado, "O banco diz" e "Calculado pela Savia" lado a lado, com a diferença. "Usar o saldo do banco" é o mesmo "Atualizar saldo" de sempre (saldo + data + histórico) — **nunca uma despesa**. Saldo não informado aparece como "—" e fica fora da soma, com aviso.
+- **Cartões:** dívida segundo o banco e "limite livre (não é dinheiro)"; fora da soma de "nos bancos".
+- **Estados:** Conectado · Atualizando · Precisa reconectar (com botão) · Banco fora do ar agora · Desconectando · Acesso encerrado pelo banco · Desconectado; sempre com "atualizado há…".
+- **Desconectar:** escolha entre manter o histórico ou apagar os dados do banco; a carteira não muda.
+- **Teste:** "Simular login expirado" (só preview/demonstração) para ver a reconexão.
+
+Conferido na demonstração (perfil fictício @ana) em 390 px, 320 px e desktop: conectar, ligar a um banco existente, bloco de saldo, login expirado → reconectar, desconectar.
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.

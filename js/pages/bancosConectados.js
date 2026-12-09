@@ -1,0 +1,287 @@
+// =========================================================
+// BANCOS CONECTADOS (B4) — dentro de Minhas contas › Bancos.
+//  · Só em PREVIEW (Plaid Sandbox) e DEMONSTRAÇÃO (dados fictícios). Em gosavia.com não aparece.
+//  · Abrir a página só LÊ o que já está no Supabase; a Plaid só é chamada quando a pessoa toca
+//    em "Conectar", "Atualizar", "Saldo agora", "Reconectar" ou "Desconectar".
+//  · Conta do banco pode ser LIGADA a um banco/cartão já cadastrado (sugestão, a pessoa confirma).
+//    Ligar não cria nada, não muda saldo e não duplica: cada item da carteira liga a uma conta só.
+//  · Bancos e cartões não ligados continuam 100% manuais, como hoje.
+//  · Saldo do banco aparece ao lado do calculado; diferença nunca vira despesa
+//    ("Usar o saldo do banco" é o mesmo "Atualizar saldo" de sempre).
+//  · Crédito disponível do cartão é mostrado como limite, nunca como dinheiro.
+// =========================================================
+import { esc, toast, menuLinha } from "../components/ui.js";
+import { money } from "../core/format.js";
+import { parte } from "../core/config.js";
+import { saldoBanco, salvarSaldo } from "../core/bancos.js";
+import { ICO } from "../components/icones.js";
+import { disponivel, demonstracao, servico } from "../integracao/servico.js";
+import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, resumo } from "../integracao/painel.js";
+import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
+
+const TIPO_TXT = { corrente: "Conta corrente", poupanca: "Poupança", cartao: "Cartão de crédito", emprestimo: "Empréstimo", investimento: "Investimento", outro: "Conta" };
+const valor = (v, moeda) => (v == null ? "—" : `${v < 0 ? "− " : ""}${moeda && moeda !== "USD" ? `${moeda} ` : ""}${money(Math.abs(v), true)}`);
+const nomeConta = (c) => `${esc(c.nome || TIPO_TXT[c.tipo] || "Conta")}${c.final ? ` •••• ${esc(c.final)}` : ""}`;
+
+const est = (ctx) => (ctx.bank ??= { dados: null, carregando: false, erro: false, ocupado: null, folha: null, oauthVisto: false });
+
+// ---------- Carregar (só Supabase; nunca Plaid) ----------
+export async function carregarBancos(ctx, forcar = false) {
+  const b = est(ctx);
+  if (!disponivel() || b.carregando || (b.dados && !forcar)) return;
+  b.carregando = true; b.erro = false;
+  try { b.dados = montar(await servico().carregar()); } catch { b.erro = true; }
+  b.carregando = false;
+  ctx.rerender();
+  // Volta do OAuth do banco: reabre o Link pendente desta aba
+  if (!b.oauthVisto) {
+    b.oauthVisto = true;
+    const p = linkPendente();
+    if (p) await concluirLink(ctx, p, await abrirLink(p));
+  }
+}
+
+// ---------- Marcas na lista manual ----------
+export function marcaConectado(ctx, bancoId) {
+  const d = est(ctx).dados;
+  const ext = d && contaLigada(d.contas, "banco", bancoId);
+  if (!ext) return "";
+  const cx = d.conexoes.find((c) => c.id === ext.conexao);
+  return ` · <span class="bc-marca ${cx?.estado.tom || ""}">${cx && cx.status !== "ativa" ? esc(cx.estado.rotulo) : `conectado, ${haQuanto(cx?.ultimaSync)}`}</span>`;
+}
+
+// Bloco dentro da folha do banco: o que o banco diz × o que a Savia calcula
+export function blocoSaldoBanco(ctx, banco) {
+  const d = est(ctx).dados;
+  if (!d) return "";
+  const s = saldoComBanco(d.contas, banco.id, saldoBanco(ctx.state, banco));
+  if (!s.ext) return "";
+  const cx = d.conexoes.find((c) => c.id === s.ext.conexao);
+  if (!s.banco) return `<div class="bc-bloco"><p class="hint">Ligado a ${nomeConta(s.ext)} (${esc(cx?.nome || "banco")}). O banco ainda não informou o saldo; continuo com o calculado.</p></div>`;
+  const dif = s.diferenca;
+  return `<div class="bc-bloco" aria-label="Saldo segundo o banco">
+    <p class="bc-linha"><span>O banco diz</span><b class="num">${valor(s.banco.valor, s.banco.moeda)}</b></p>
+    <p class="bc-sub">${esc(cx?.nome || "Banco")} · ${haQuanto(s.banco.em || cx?.ultimaSync)}</p>
+    ${s.calculado ? `<p class="bc-linha"><span>Calculado pela Savia</span><b class="num">${valor(s.calculado.valor)}</b></p>` : ""}
+    ${dif != null && Math.abs(dif) >= 0.005 ? `<p class="bc-sub">Diferença de ${valor(Math.abs(dif))}. Não vira gasto: se o banco estiver certo, uso o saldo dele.</p>
+      <button type="button" class="btn block" data-bc-usar="${esc(banco.id)}" data-valor="${s.banco.valor}">Usar o saldo do banco</button>` : s.calculado ? `<p class="bc-sub">Bate com o calculado.</p>` : ""}
+  </div>`;
+}
+
+// ---------- Seção principal ----------
+export function secaoConexoesHtml(ctx) {
+  if (!disponivel()) return "";
+  const b = est(ctx);
+  const selo = demonstracao() ? "Demonstração · dados fictícios" : "Teste · Plaid Sandbox";
+  let corpo;
+  if (!b.dados && b.erro) corpo = `<p class="hint">Não consegui ler as conexões agora. <button type="button" class="link" data-bc-recarregar>Tentar de novo</button></p>`;
+  else if (!b.dados) corpo = `<p class="hint" aria-live="polite">Carregando…</p>`;
+  else {
+    const { conexoes, contas } = b.dados;
+    const tot = resumo(contas);
+    corpo = `${conexoes.some((c) => c.contas.some((x) => !x.vinculo && (ehDinheiro(x) || ehCartao(x)))) ? `<p class="bc-dica">Toque em “ligar” para juntar cada conta do banco ao banco ou cartão que já cadastrei. Nada é duplicado.</p>` : ""}
+      ${conexoes.length ? `<ul class="bc-lista">${conexoes.map((cx) => conexaoHtml(ctx, cx)).join("")}</ul>` : `<p class="hint">Conecto um banco para o saldo e os movimentos chegarem sozinhos. Bancos que não conectar continuam do jeito de hoje.</p>`}
+      ${conexoes.length && (tot.conhecidas || tot.faltando.length) ? `<p class="bc-sub">Nos bancos conectados: <b class="num">${tot.total == null ? "—" : valor(tot.total)}</b>${tot.completo ? "" : " · algum saldo ainda não informado (fora da soma)"}${tot.multiplasMoedas ? " · moedas diferentes" : ""}. Cartões ficam fora: são dívida.</p>` : ""}`;
+  }
+  return `<section class="card bc-card" aria-labelledby="bc-tit">
+    <div class="bc-topo"><h2 id="bc-tit">${ICO.banco}<span>Bancos conectados</span></h2><span class="chip plan">${selo}</span></div>
+    ${corpo}
+    <button class="btn primary add-btn" type="button" data-bc-conectar ${b.ocupado ? "disabled" : ""}>${b.ocupado === "conectar" ? "Conectando…" : "+ Conectar banco"}</button>
+    ${!demonstracao() ? `<button type="button" class="link bc-teste" data-bc-teste ${b.ocupado ? "disabled" : ""}>Usar o banco de teste da Plaid sem abrir o Link</button>` : ""}
+    <p class="bc-nota">Só leitura: a Savia não move dinheiro. A senha do banco é digitada na tela do banco, nunca aqui.</p>
+  </section>
+  ${folhaHtml(ctx)}`;
+}
+
+function conexaoHtml(ctx, cx) {
+  const b = est(ctx);
+  const ocup = b.ocupado === cx.id;
+  return `<li class="bc-cx">
+    <div class="bc-cx-topo">
+      <span class="bk-ava" style="--c:var(--green)" aria-hidden="true">${esc((cx.nome || "?").charAt(0).toUpperCase())}</span>
+      <span class="bk-txt"><b>${esc(cx.nome)}</b><small><span class="chip ${cx.estado.tom === "ok" ? "ok" : cx.estado.tom === "atencao" ? "part" : ""}">${esc(cx.estado.rotulo)}</span> ${haQuanto(cx.ultimaSync)}</small></span>
+      <button type="button" class="btn icon" data-bc-gerir="${esc(cx.id)}" aria-label="Gerenciar ${esc(cx.nome)}">⋯</button>
+    </div>
+    ${cx.estado.acao === "reconectar" ? `<p class="bc-aviso">O login neste banco expirou. Reconecto para voltar a atualizar; nada do que já veio se perde.</p>
+      <button type="button" class="btn block" data-bc-reconectar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Abrindo…" : "Reconectar"}</button>` : ""}
+    ${cx.contas.length ? `<ul class="bc-contas">${cx.contas.map((c) => contaHtml(ctx, cx, c)).join("")}</ul>` : ""}
+    ${cx.estado.acao === "atualizar" ? `<button type="button" class="btn block" data-bc-atualizar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Atualizando…" : "Atualizar agora"}</button>` : ""}
+  </li>`;
+}
+
+function alvoNome(ctx, v) {
+  if (!v) return null;
+  if (v.tipo === "banco") return (ctx.state.bancos || []).find((x) => x.id === v.id)?.banco || "banco removido";
+  return parte(ctx.state, "cartoes").find((x) => x.id === v.id)?.nome || "cartão removido";
+}
+
+function contaHtml(ctx, cx, c) {
+  const ligado = alvoNome(ctx, c.vinculo);
+  const val = ehDinheiro(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b>`
+    : ehCartao(c) ? `<b class="num">${valor(c.divida, c.moeda)}</b><small>dívida${c.creditoDisponivel != null ? ` · limite livre ${valor(c.creditoDisponivel, c.moeda)} (não é dinheiro)` : ""}</small>`
+    : `<b class="num">${valor(c.saldoAtual ?? c.divida, c.moeda)}</b>`;
+  const podeLigar = (ehDinheiro(c) || ehCartao(c)) && cx.status !== "desconectada";
+  return `<li class="bc-conta">
+    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small></span>
+    <span class="bc-val">${val}</span>
+    ${podeLigar ? `<button type="button" class="link" data-bc-ligar="${esc(c.id)}">${ligado ? "trocar" : "ligar"}</button>` : ""}
+  </li>`;
+}
+
+// ---------- Folhas (bottom sheets) ----------
+function folhaHtml(ctx) {
+  const b = est(ctx), f = b.folha;
+  if (!f || !b.dados) return "";
+  if (f.tipo === "ligar") {
+    const c = b.dados.contas.find((x) => x.id === f.conta);
+    if (!c) return "";
+    const cx = b.dados.conexoes.find((x) => x.id === c.conexao);
+    const opcoes = sugestoes(c, { bancos: ctx.state.bancos || [], cartoes: parte(ctx.state, "cartoes") }, cx?.nome || "", b.dados.contas);
+    const atual = c.vinculo ? `${c.vinculo.tipo}:${c.vinculo.id}` : "";
+    const marcado = (v) => (f.escolha ?? (atual || (opcoes.find((o) => o.recomendado) ? `${opcoes.find((o) => o.recomendado).tipo}:${opcoes.find((o) => o.recomendado).id}` : ""))) === v;
+    const oq = ehCartao(c) ? "cartão" : "banco";
+    return `<div class="sheet-backdrop"><div class="sheet" id="bc-sheet" role="dialog" aria-modal="true" aria-labelledby="bc-sheet-tit">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="bc-sheet-topo"><div><h2 id="bc-sheet-tit">Ligar ${nomeConta(c)}</h2><small>${esc(cx?.nome || "")}</small></div>
+        <button type="button" class="btn icon" data-bc-fechar aria-label="Fechar">✕</button></div>
+      <p class="hint">Escolho o ${oq} que já cadastrei. Ligar não cria nada novo, não muda o saldo e não apaga nada.</p>
+      <fieldset class="bc-opcoes"><legend class="sr-only">${oq === "cartão" ? "Cartões" : "Bancos"} cadastrados</legend>
+        ${opcoes.length ? opcoes.map((o) => `<label class="bc-opcao"><input type="radio" name="bc-alvo" value="${esc(`${o.tipo}:${o.id}`)}" ${marcado(`${o.tipo}:${o.id}`) ? "checked" : ""}>
+          <span><b>${esc(o.nome)}</b>${o.recomendado ? ' <span class="chip ok">sugerido</span>' : ""}${o.motivo ? `<small>${esc(o.motivo)}</small>` : ""}</span></label>`).join("")
+          : `<p class="hint">Nenhum ${oq} livre para ligar. Posso cadastrar um em "+ ${oq === "cartão" ? "Cartão" : "Banco"}" e voltar aqui.</p>`}
+        <label class="bc-opcao"><input type="radio" name="bc-alvo" value="" ${marcado("") ? "checked" : ""}><span><b>Não ligar</b><small>Fica só como informação do banco</small></span></label>
+      </fieldset>
+      <p class="erro-campo" id="bc-erro" role="alert"></p>
+      <button class="btn primary block" type="button" data-bc-salvar-ligacao="${esc(c.id)}">Salvar</button>
+    </div></div>`;
+  }
+  if (f.tipo === "conexao" || f.tipo === "desconectar") {
+    const cx = b.dados.conexoes.find((x) => x.id === f.conexao);
+    if (!cx) return "";
+    const ativo = !["desconectada"].includes(cx.status);
+    const topo = `<div class="sheet-grip" aria-hidden="true"></div>
+      <div class="bc-sheet-topo"><div><h2 id="bc-sheet-tit">${esc(cx.nome)}</h2><small>${esc(cx.estado.rotulo)} · ${haQuanto(cx.ultimaSync)}</small></div>
+        <button type="button" class="btn icon" data-bc-fechar aria-label="Fechar">✕</button></div>`;
+    if (f.tipo === "desconectar") return `<div class="sheet-backdrop"><div class="sheet" id="bc-sheet" role="dialog" aria-modal="true" aria-labelledby="bc-sheet-tit">${topo}
+      <p>Desconectar encerra o acesso da Savia a este banco (na Plaid também) e apaga a chave de acesso. Minha carteira não muda.</p>
+      <fieldset class="bc-opcoes"><legend>O que faço com o que já veio deste banco?</legend>
+        <label class="bc-opcao"><input type="radio" name="bc-apagar" value="nao" checked><span><b>Manter o histórico</b><small>Saldos e movimentos já trazidos ficam para consulta</small></span></label>
+        <label class="bc-opcao"><input type="radio" name="bc-apagar" value="sim"><span><b>Apagar os dados deste banco</b><small>Contas, movimentos e cartões trazidos. Não dá para desfazer.</small></span></label>
+      </fieldset>
+      <button class="btn primary block perigo" type="button" data-bc-confirmar-desc="${esc(cx.id)}" ${b.ocupado ? "disabled" : ""}>${b.ocupado === cx.id ? "Desconectando…" : "Desconectar"}</button>
+      <button class="btn block" type="button" data-bc-fechar>Cancelar</button>
+    </div></div>`;
+    return `<div class="sheet-backdrop"><div class="sheet" id="bc-sheet" role="dialog" aria-modal="true" aria-labelledby="bc-sheet-tit">${topo}
+      <ul class="menu-lista">
+        ${ativo && cx.estado.acao === "atualizar" ? menuLinha({ attrs: `data-bc-atualizar="${esc(cx.id)}"`, icon: ICO.transferir, nome: "Atualizar agora", info: "movimentos e saldos" })
+          + menuLinha({ attrs: `data-bc-saldo="${esc(cx.id)}"`, icon: ICO.banco, nome: "Saldo agora", info: "consulta na hora" }) : ""}
+        ${ativo && cx.status !== "desconectando" ? menuLinha({ attrs: `data-bc-reconectar="${esc(cx.id)}"`, icon: ICO.banco, nome: "Reconectar" }) : ""}
+        ${ativo && cx.status === "ativa" ? menuLinha({ attrs: `data-bc-simular="${esc(cx.id)}"`, icon: ICO.gasto, nome: "Simular login expirado", info: "só no teste" }) : ""}
+        ${ativo ? menuLinha({ attrs: `data-bc-desconectar="${esc(cx.id)}"`, icon: ICO.banco, nome: "Desconectar" }) : ""}
+      </ul>
+    </div></div>`;
+  }
+  return "";
+}
+
+// ---------- Ações ----------
+async function rodar(ctx, chave, fn) {
+  const b = est(ctx);
+  if (b.ocupado) return;
+  b.ocupado = chave; ctx.rerender();
+  try { await fn(); } catch { toast("Não consegui concluir agora. Tente de novo."); }
+  b.ocupado = null;
+  await carregarBancos(ctx, true);
+}
+
+const aviso = (r) => toast(r.erro || "Não consegui concluir agora. Tente de novo.");
+
+async function concluirLink(ctx, pedido, l) {
+  const b = est(ctx);
+  if (!l.ok) { toast(l.codigo ? "O banco não concluiu a conexão. Tente de novo." : "Conexão cancelada."); return; }
+  const s = servico();
+  const r = pedido.modo === "reconectar"
+    ? await s.acao("reconectado", { conexao: pedido.conexao })
+    : await s.acao("trocar", { public_token: l.publicToken, instituicao_id: l.instituicao?.id, instituicao_nome: l.instituicao?.nome });
+  if (r.ok === false) aviso(r);
+  else toast(pedido.modo === "reconectar" ? "Banco reconectado" : "Banco conectado");
+  b.ocupado = null;
+  await carregarBancos(ctx, true);
+}
+
+async function conectar(ctx, automatico = false) {
+  const s = servico();
+  if (demonstracao() || automatico) {
+    const r = await s.acao("sandbox_simular");
+    if (r.ok === false) aviso(r); else toast("Banco de teste conectado");
+    return;
+  }
+  const r = await s.acao("criar_link");
+  if (r.ok === false || !r.link_token) return aviso(r);
+  const pedido = { token: r.link_token, modo: "novo" };
+  await concluirLink(ctx, pedido, await abrirLink(pedido));
+}
+
+async function reconectar(ctx, conexao) {
+  const s = servico();
+  if (demonstracao()) { const r = await s.acao("reconectado", { conexao }); if (r.ok === false) aviso(r); else toast("Banco reconectado"); return; }
+  const r = await s.acao("reconectar", { conexao });
+  if (r.ok === false || !r.link_token) return aviso(r);
+  const pedido = { token: r.link_token, modo: "reconectar", conexao };
+  await concluirLink(ctx, pedido, await abrirLink(pedido));
+}
+
+export function bindBancosConectados(root, ctx) {
+  if (!disponivel()) return;
+  const b = est(ctx);
+  if (!b.dados && !b.carregando && !b.erro) carregarBancos(ctx);
+  const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => (el.onclick = () => fn(el)));
+  const fechar = () => { b.folha = null; ctx.rerender(); };
+  on("[data-bc-recarregar]", () => { b.erro = false; carregarBancos(ctx, true); });
+  on("[data-bc-conectar]", () => rodar(ctx, "conectar", () => conectar(ctx)));
+  on("[data-bc-teste]", () => rodar(ctx, "conectar", () => conectar(ctx, true)));
+  on("[data-bc-gerir]", (el) => { b.folha = { tipo: "conexao", conexao: el.dataset.bcGerir }; ctx.rerender(); root.ownerDocument.querySelector("#bc-sheet [data-bc-fechar]")?.focus(); });
+  on("[data-bc-fechar]", fechar);
+  on("[data-bc-atualizar]", (el) => { b.folha = null; rodar(ctx, el.dataset.bcAtualizar, async () => {
+    const r = await servico().acao("sincronizar", { conexao: el.dataset.bcAtualizar });
+    if (r.ok === false) aviso(r); else toast(r.emAndamento ? "Já estava atualizando; termina em instantes." : r.novas ? `${r.novas} movimento${r.novas > 1 ? "s" : ""} novo${r.novas > 1 ? "s" : ""}` : "Tudo em dia");
+  }); });
+  on("[data-bc-saldo]", (el) => { b.folha = null; rodar(ctx, el.dataset.bcSaldo, async () => {
+    const r = await servico().acao("saldos", { conexao: el.dataset.bcSaldo });
+    if (r.ok === false) aviso(r); else toast("Saldo atualizado com o banco");
+  }); });
+  on("[data-bc-reconectar]", (el) => { b.folha = null; rodar(ctx, el.dataset.bcReconectar, () => reconectar(ctx, el.dataset.bcReconectar)); });
+  on("[data-bc-simular]", (el) => { b.folha = null; rodar(ctx, el.dataset.bcSimular, async () => {
+    const r = await servico().acao("sandbox_testar", { conexao: el.dataset.bcSimular, teste: "reset_login" });
+    if (r.ok === false) return aviso(r);
+    if (!demonstracao()) await servico().acao("sincronizar", { conexao: el.dataset.bcSimular }); // a Plaid só acusa o login expirado na próxima consulta
+    toast("Login expirado (teste). Use “Reconectar”.");
+  }); });
+  on("[data-bc-desconectar]", (el) => { b.folha = { tipo: "desconectar", conexao: el.dataset.bcDesconectar }; ctx.rerender(); });
+  on("[data-bc-confirmar-desc]", (el) => {
+    const apagar = root.ownerDocument.querySelector('input[name="bc-apagar"]:checked')?.value === "sim";
+    const conexao = el.dataset.bcConfirmarDesc;
+    b.folha = null;
+    rodar(ctx, conexao, async () => {
+      const r = await servico().acao("desconectar", { conexao, apagar });
+      if (r.ok === false) aviso(r); else toast(apagar ? "Banco desconectado e dados apagados" : "Banco desconectado. O histórico ficou.");
+    });
+  });
+  on("[data-bc-ligar]", (el) => { b.folha = { tipo: "ligar", conta: el.dataset.bcLigar }; ctx.rerender(); root.ownerDocument.querySelector('#bc-sheet input[name="bc-alvo"]')?.focus(); });
+  on("[data-bc-salvar-ligacao]", async (el) => {
+    const v = root.ownerDocument.querySelector('input[name="bc-alvo"]:checked')?.value ?? "";
+    const [tipo, ...resto] = v ? v.split(":") : [null];
+    const r = await servico().vincular(el.dataset.bcSalvarLigacao, tipo || null, tipo ? resto.join(":") : null);
+    if (!r.ok) { const e = root.ownerDocument.querySelector("#bc-erro"); if (e) e.textContent = r.erro; return; }
+    b.folha = null; toast(tipo ? "Conta ligada" : "Conta sem ligação");
+    await carregarBancos(ctx, true);
+  });
+  on("[data-bc-usar]", (el) => {
+    const banco = (ctx.state.bancos || []).find((x) => x.id === el.dataset.bcUsar);
+    const v = Number(el.dataset.valor);
+    if (!banco || !Number.isFinite(v)) return;
+    salvarSaldo(ctx.state, banco, v); // o mesmo "Atualizar saldo": saldo + data + histórico, sem despesa
+    ctx.bancoMenu = null; ctx.persist(); ctx.rerender();
+    toast("Saldo atualizado com o valor do banco");
+  });
+}

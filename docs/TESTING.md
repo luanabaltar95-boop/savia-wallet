@@ -5,7 +5,8 @@
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
 node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
 node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
-node tests/integracao.test.mjs   # Bank Connect B1: núcleo de integração sem rede (40)
+node tests/integracao.test.mjs
+node tests/bancoConectado.test.mjs   # Bank Connect B4: regras da interface (10)   # Bank Connect B1: núcleo de integração sem rede (40)
 node tests/ciclo.test.mjs   # ciclo, no plano / atenção / próximos / anteriores (10)
 ```
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-08 — Bank Connect 001, etapa B4: interface em Bancos (branch `bank-connect-001`, só preview/demonstração)
+- Seção "Bancos conectados" em Minhas contas › Bancos: conectar (Plaid Link), ligar contas do banco a bancos/cartões já cadastrados sem duplicar, estado e última atualização, saldo do banco × calculado, reconectar, desconectar com escolha de reter ou apagar.
+- Abrir a página só lê o Supabase; Plaid só sob ação da pessoa. Não aparece em gosavia.com.
+- Modo demonstração com dados fictícios; testes das regras (10) e conferência visual em 320/390 px e desktop.
+
 ## 2026-12-08 — Bank Connect: trava com dono e revogação confirmada (branch `bank-connect-001`, nada aplicado)
 - Trava de sincronização com dono, renovada a cada página; contas + transações + cursor gravados numa só transação que confere a trava. Sincronização que perdeu a trava não grava nada nem solta a de outra; saldo mais novo não é trocado por um mais velho.
 - Desconexão só apaga o token depois de confirmar na Plaid que o acesso foi revogado; aviso de revogação pelo banco também remove o acesso na Plaid.

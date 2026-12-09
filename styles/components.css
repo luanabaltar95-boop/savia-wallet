@@ -727,3 +727,42 @@ label.check { display: flex; gap: var(--s2); align-items: flex-start; margin: va
 .login > .btn.block { width: 100%; margin-top: var(--s2); }
 .sub-titulo { font-size: var(--t-sm); font-weight: 600; margin: 0 0 var(--s2); color: var(--ink-2); }
 #form-email { border-top: 1px solid var(--line, #e6e6e6); padding-top: var(--s4); }
+
+/* ---------- Bancos conectados (Bank Connect, B4) ----------
+   Seção em Minhas contas › Bancos; só em preview/demonstração. */
+.bc-card { display: grid; gap: var(--s2); }
+.bc-topo { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.bc-topo h2 { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--t-md); }
+.bc-topo h2 svg { width: 20px; height: 20px; }
+.bc-lista, .bc-contas { list-style: none; margin: 0; padding: 0; }
+.bc-cx { padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.bc-cx:first-child { border-top: 0; }
+.bc-cx-topo { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); }
+.bc-cx-topo .bk-txt small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.bc-contas { margin: var(--s2) 0 0; }
+@media (min-width: 600px) { .bc-contas { margin-left: calc(40px + var(--s3)); } }
+.bc-conta { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "txt val" "acao acao"; gap: 2px var(--s2); padding: var(--s2) 0; border-top: 1px dashed var(--line); }
+.bc-conta .bk-txt { grid-area: txt; min-width: 0; }
+.bc-conta .bk-txt b { overflow-wrap: anywhere; }
+.bc-conta .bc-val { grid-area: val; text-align: right; display: grid; justify-items: end; }
+.bc-conta .bc-val small { font-size: var(--t-xs); color: var(--ink-2); max-width: 24ch; text-align: right; }
+.bc-conta .link { grid-area: acao; justify-self: start; }
+.bc-aviso { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--amber-soft); color: var(--amber-ink); font-size: var(--t-sm); }
+.bc-sub, .bc-nota { margin: 0; font-size: var(--t-xs); color: var(--ink-2); }
+.bc-teste { justify-self: center; font-size: var(--t-sm); }
+.bc-marca { font-weight: 600; color: var(--green-ink); }
+.bc-marca.atencao { color: var(--amber-ink); }
+.bc-bloco { margin: var(--s3) 0; padding: var(--s3); border-radius: var(--r-md); background: var(--surface-2); display: grid; gap: var(--s1); }
+.bc-linha { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.bc-opcoes { border: 0; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s2); }
+.bc-opcoes legend { font-weight: 600; margin-bottom: var(--s2); }
+.bc-opcao { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--s2); align-items: start; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; min-height: 44px; }
+.bc-opcao:has(input:checked) { border-color: var(--green); background: var(--green-soft); }
+.bc-opcao input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--green); }
+.bc-opcao span { display: grid; gap: 2px; }
+.bc-opcao small { color: var(--ink-2); font-size: var(--t-xs); }
+.btn.perigo { background: var(--terra); border-color: var(--terra); color: #fff; }
+.bc-sheet-topo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s3); margin-bottom: var(--s2); }
+.bc-sheet-topo h2 { margin: 0; font-size: var(--t-lg); overflow-wrap: anywhere; }
+.bc-sheet-topo small { color: var(--ink-2); font-size: var(--t-sm); }
+.bc-dica { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--green-soft); color: var(--green-ink); font-size: var(--t-sm); }
