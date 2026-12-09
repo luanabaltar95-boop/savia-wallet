@@ -739,15 +739,29 @@ Abrir a página continua **sem chamar a Plaid**: lê `bank_transacoes` (90 dias,
 | `tests/movimentos.test.mjs` (tipos de movimento) | 15/15 |
 | `tests/conciliacaoB5.test.mjs` (banco → decisão → carteira → desfazer) | 12/12 |
 | `tests/planoFlexivel.test.mjs` (PE-003 + ponte corrigida) | 20/20 |
-| Regras do app (todas as `tests/*.test.mjs`) | todas passando |
+| Regras do app (todas as `tests/*.test.mjs`) | 232/232 |
 | RLS (`rodar.sh`, inclui `31_b5.sql`) | 141/141 |
 | Ensaio 0015 | 8/8 |
 | Funções (unidade / ponta a ponta) | 7/7 · 28/28 |
 | API | 11/11 · 41/41 |
-| Interface: `b5` · `pe003` · `hoje` · `pagamentos` · `saldo` · acessibilidade · redesign · fase3–5 · rotas | 17 · 36 · 36 · 32 · 18 · 56 · 29 · 40/31/31 · 44 |
+| Interface: `b5` · `pe003` · `hoje` · `pagamentos` · `saldo` · acessibilidade · redesign · fase3–5 · rotas | 17 · 36 · 36 · 32 · 18 · 56 · 29 · 40/31/31 · 44 (370 no total) |
 
 ### 19.5 Validação no Sandbox real
-VALIDACAO_SANDBOX_B5
+Preview da branch + `savia-dev` + Plaid **Sandbox**, com **@teste2**. O login foi feito pela dona; a conexão usou "banco de teste sem abrir o Link", sem senha e sem vaga do Trial.
+
+| Passo | Resultado |
+|---|---|
+| Migração 0015 no `savia-dev` | antes 3/3 → aplicada → depois 8/8 |
+| Conectar First Platypus (Sandbox) e ligar a conta corrente ao "Banco Exemplo" | ✅ 50 movimentos reais do Sandbox em "Conferir movimentos" |
+| **Achado 1:** movimentos de contas não ligadas viravam uma pergunta cada (50) | corrigido: ficam de fora, só a contagem ("32 movimentos de contas que não liguei ficam de fora"). Restam 18 da conta ligada |
+| **Achado 2:** crédito sem previsão só tinha "ignorar" | corrigido: "É reembolso" (reduz o gasto; nunca vira renda) |
+| **Achado 3:** "ignorar" não ia para o histórico do servidor | corrigido: fica como `ignorada` |
+| Registrar gasto (Starbucks $4,33) | gasto na conta ligada, histórico no servidor (`gasto`) |
+| É reembolso (United Airlines +$500) | gasto −$500 (reembolso), renda intacta, histórico `reembolso_compra` |
+| Desfazer o reembolso | sai da carteira; no servidor fica marcado como desfeito (histórico preservado) |
+| Hoje | link discreto "15 movimentos do banco para conferir" |
+
+Pendente → processando → confirmada, pagamento devolvido e pendente removida não acontecem com o usuário padrão do Sandbox (não há pendentes nem devoluções). Esses caminhos estão cobertos pelos testes locais: `conciliacaoB5`, `movimentos`, `31_b5.sql` e o gatilho de herança no banco. O Sandbox dinâmico (`user_transactions_dynamic`) pode ser usado depois, sem custo.
 
 ### 19.6 Checklist de segurança para a B6 (nada disso feito; cada item pede aprovação)
 **Antes de qualquer banco real**

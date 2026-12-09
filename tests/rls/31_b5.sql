@@ -14,10 +14,10 @@ end $$;
 create or replace function pg_temp.recusa(cmd text, nome text) returns void language plpgsql as $$
 begin execute cmd; perform pg_temp.ok(false, nome); exception when others then perform pg_temp.ok(true, nome); end $$;
 
-\set C '''c3c3c3c3-0000-4000-8000-0000000000c3'''
-\set D '''d4d4d4d4-0000-4000-8000-0000000000d4'''
+\set C '''e5e5e5e5-0000-4000-8000-0000000000e5'''
+\set D '''f6f6f6f6-0000-4000-8000-0000000000f6'''
 reset role;
-insert into auth.users (id, email) values (:C, 'banco-c@teste.local'), (:D, 'banco-d@teste.local') on conflict (id) do nothing;
+insert into auth.users (id, email) values (:C, 'banco-e@teste.local'), (:D, 'banco-f@teste.local') on conflict (id) do nothing;
 select pg_temp.como(null, 'service_role');
 create temp table i5 (nome text primary key, id uuid);
 grant all on i5 to public;
@@ -30,7 +30,7 @@ select bank_privado.aplicar_lote((select id from i5 where nome = 'cxC'), null, '
 insert into i5 select 'pend', id from bank_transacoes where id_externo = 'c-pend';
 reset role;
 
-select pg_temp.como('c3c3c3c3-0000-4000-8000-0000000000c3', 'authenticated');
+select pg_temp.como('e5e5e5e5-0000-4000-8000-0000000000e5', 'authenticated');
 select pg_temp.recusa(format('select bank_conciliar(%L, ''pagamento_conta'', ''conta'', ''net'', ''2026-12-11'', ''{}'')', (select id from i5 where nome = 'pend')), 'Pendente não vira pagamento antes de o banco confirmar');
 select pg_temp.recusa(format('select bank_conciliar(%L, ''pagamento_cartao_devolvido'', ''conta'', ''net'', ''2026-12-11'', ''{}'')', (select id from i5 where nome = 'pend')), 'Pendente não vira devolução');
 insert into i5 select 'ligacao', bank_conciliar((select id from i5 where nome = 'pend'), 'pagamento_processando', 'conta', 'net', '2026-12-11', array['plaid:item-C:c-pend>marcar_processando>conta:net@2026-12-11']);
@@ -46,7 +46,7 @@ select pg_temp.como(null, 'service_role');
 select bank_privado.aplicar_lote((select id from i5 where nome = 'cxC'), 'cC1', 'cC2',
   '[{"id_externo":"c-conf","conta":"c-chk","data":"2026-12-15","valor":-55,"moeda":"USD","descricao":"INTERNET","id_pendente_origem":"c-pend"}]', '[]', '{}');
 reset role;
-select pg_temp.como('c3c3c3c3-0000-4000-8000-0000000000c3', 'authenticated');
+select pg_temp.como('e5e5e5e5-0000-4000-8000-0000000000e5', 'authenticated');
 select pg_temp.ok((select tipo from bank_conciliacoes where transacao_id = (select id from bank_transacoes where id_externo = 'c-conf') and desfeita_em is null) = 'pagamento_confirmado'
   and (select count(*) from bank_conciliacoes where alvo_id = 'net' and desfeita_em is null) = 1, 'Confirmada herda a ligação: vira pagamento confirmado, um registro só');
 select pg_temp.recusa(format('select bank_conciliar(%L, ''pagamento_conta'', ''conta'', ''net'', ''2026-12-11'', ''{}'')', (select id from bank_transacoes where id_externo = 'c-conf')), 'Não concilia a confirmada de novo (sem duplicar)');
@@ -54,7 +54,7 @@ select pg_temp.ok((select motivo_remocao from bank_transacoes where id_externo =
 reset role;
 
 -- Outro usuário não alcança nada de C
-select pg_temp.como('d4d4d4d4-0000-4000-8000-0000000000d4', 'authenticated');
+select pg_temp.como('f6f6f6f6-0000-4000-8000-0000000000f6', 'authenticated');
 select pg_temp.ok((select count(*) from bank_conciliacoes) = 0 and (select count(*) from bank_transacoes) = 0, 'D não vê conciliações nem transações de C');
 select pg_temp.recusa(format('select bank_conciliar(%L, ''reembolso_compra'', null, null, null, ''{}'')', (select id from bank_transacoes where id_externo = 'c-ref')), 'D não concilia transação de C');
 select pg_temp.recusa(format('select bank_desfazer_conciliacao(%L)', (select id from i5 where nome = 'ligacao')), 'D não desfaz conciliação de C');
