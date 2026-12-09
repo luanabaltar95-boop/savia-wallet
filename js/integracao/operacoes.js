@@ -13,6 +13,13 @@ export const TIPOS_OPERACAO = Object.freeze([
   "registrar_compra_cartao", // compra que aumenta a dívida do cartão
   "registrar_transferencia", // entre minhas contas (inclui pagamento de fatura)
   "atualizar_saldo",         // saldo informado pelo banco + data (nunca despesa)
+  // PE-003 + B5 (estados de pagamento e movimentos que não são despesa nova)
+  "marcar_processando",      // débito pendente de uma conta do plano: comprometido, ainda no banco
+  "ligar_pendente",          // pendente do banco = pagamento que eu já informei como processando
+  "confirmar_saida",         // o débito confirmou: processando → pago (sem descontar de novo)
+  "registrar_devolucao",     // pagamento devolvido (SÓ com confirmação da pessoa)
+  "registrar_reembolso",     // reembolso/estorno do comerciante: reduz dívida do cartão ou entra como reembolso (não é renda)
+  "reverter_transferencia",  // transferência entre minhas contas que voltou
 ]);
 
 const INVERSA = {
@@ -22,6 +29,12 @@ const INVERSA = {
   registrar_compra_cartao: "remover_compra_cartao",
   registrar_transferencia: "remover_transferencia",
   atualizar_saldo: "voltar_saldo",
+  marcar_processando: "desmarcar_processando",
+  ligar_pendente: "desligar_pendente",
+  confirmar_saida: "voltar_processando",
+  registrar_devolucao: "desfazer_devolucao",
+  registrar_reembolso: "remover_reembolso",
+  reverter_transferencia: "restaurar_transferencia",
 };
 
 export function operacao(tipo, dados, transacao) {

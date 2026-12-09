@@ -48,9 +48,14 @@ export function confirmarSaida(state, iso, id, quando = Date.now()) {
 // Registro novo de pagamento "processando" (a folha de pagar usa o mesmo formato)
 export const comoProcessando = (registro) => ({ ...registro, agendado: true, processando: true });
 
+// Pendente removida pelo banco sem confirmar: NADA muda sozinho (o pagamento continua processando,
+// visível, até a pessoa decidir: manter, foi cancelado → devolução motivo "cancelado", ou já saiu).
+export const aposRemocaoPendente = (state, iso, id) => ({ aplicado: false, estado: estadoPagamento(state, iso, id).estado, perguntar: ["manter_processando", "foi_cancelado", "ja_saiu"] });
+
 // ---------------------------------------------------------
 // Bank Connect (B5) — transação do banco ligada a um pagamento do plano.
-// pendente → processando · confirmada → pago (sem descontar de novo) · estorno → devolvido.
+// pendente → processando · confirmada → pago (sem descontar de novo) ·
+// pagamento devolvido CONFIRMADO pela pessoa → devolvido. Qualquer outro crédito: nada.
 // Devolve { aplicado, estado } ; aplicar a mesma transação duas vezes não muda nada.
 // ---------------------------------------------------------
 export function aplicarTransacao(state, { iso, id, nome, banco, conta, isoRegistro, destino = "proximo", isoDestino }, t) {
@@ -60,10 +65,13 @@ export function aplicarTransacao(state, { iso, id, nome, banco, conta, isoRegist
   if (chaves.includes(t.chave)) return { aplicado: false, repetida: true, estado: estadoPagamento(state, iso, id).estado };
   const valor = r2(Math.abs(n(t.valor)));
   const ts = t.data ? Date.parse(`${t.data}T12:00:00Z`) : Date.now();
-  // Estorno (entrou dinheiro ligado a um pagamento): devolução com evidência
-  if (n(t.valor) > 0) {
+  // Crédito ligado a um pagamento: só vira devolução quando a transação foi classificada como
+  // pagamento devolvido (integracao/movimentos.js) E a pessoa confirmou. Reembolso, estorno
+  // comercial, transferência revertida ou pendente removida NUNCA restauram a obrigação.
+  if (n(t.valor) > 0 || t.tipo === "pagamento_cartao_devolvido") {
+    if (t.tipo !== "pagamento_cartao_devolvido" || t.confirmado !== true) return { aplicado: false, erro: "NAO_E_DEVOLUCAO", estado: p ? estadoPagamento(state, iso, id).estado : "planejado" };
     if (!p) return { aplicado: false, erro: "SEM_PAGAMENTO" };
-    const r = registrarDevolucao(state, { iso, item: id, valor, motivo: "recusado", voltou: true, destino, isoDestino: isoDestino || isoRegistro, isoRegistro, conta, nome, transacao: t }, ts);
+    const r = registrarDevolucao(state, { iso, item: id, valor, motivo: t.motivo || "recusado", voltou: t.voltou !== false && n(t.valor) > 0, destino, isoDestino: isoDestino || isoRegistro, isoRegistro, conta, nome, transacao: t }, ts);
     if (!r.ok) return { aplicado: false, erro: r.erro };
     state.pagos[iso] = { ...state.pagos[iso], [id]: { ...reg(state, iso, id), transacoes: [...chaves, t.chave] } };
     return { aplicado: !r.repetida, estado: estadoPagamento(state, iso, id).estado };
