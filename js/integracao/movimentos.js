@@ -60,7 +60,7 @@ export function classificarMovimento(tx, ctx = {}) {
       motivo: lig ? "o banco removeu um movimento já conciliado: confira antes de mudar qualquer coisa" : "movimento removido pelo banco",
       acoes: lig ? ["manter", "desfazer_conciliacao"] : [] });
   }
-  if (!vinc) return decisao(tx, { tipo: null, nivel: "confirmar", motivo: "conta do banco ainda não ligada a uma conta da Savia" });
+  if (!vinc) return decisao(tx, { tipo: "conta_nao_vinculada", nivel: "confirmar", motivo: "conta do banco ainda não ligada a uma conta da Savia" });
 
   const sinal = texto(tx), cat = String(tx.categoriaProvedor || "").toUpperCase();
   const daConta = (p) => (vinc.tipo === "cartao" ? p.cartao === vinc.id : (p.banco || null) === vinc.id || (!p.banco && vinc.principal));

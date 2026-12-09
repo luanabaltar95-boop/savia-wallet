@@ -191,5 +191,15 @@ t("falha no meio de uma decisão não deixa nada pela metade", () => {
   eq(retrato(st), antes, "tudo ou nada");
 });
 
+t("conta do banco que não liguei: fica de fora (contagem), sem pergunta por movimento", () => {
+  const st = carteira();
+  invalidate(st);
+  const linhas = [linha("acc-sav", -10, "2026-12-12"), linha("acc-sav", 20, "2026-12-12")];
+  const txs = linhas.map(CX.transacaoDaLinha);
+  const ctx = CX.contextoCarteira(getSeed(st), st, { contas: CONTAS, transacoes: txs }, AGORA);
+  const g = CX.agrupar(txs.map((x) => CX.decidirMovimento(st, x, ctx)));
+  eq([g.semLigacao.length, g.perguntas.length, g.sugeridas.length], [2, 0, 0]);
+});
+
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);
