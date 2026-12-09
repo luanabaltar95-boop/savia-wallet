@@ -13,7 +13,7 @@ import { esc, toast } from "../components/ui.js";
 import { money, diaMes } from "../core/format.js";
 import { fromISO, toISO, semanaAberta, pagamentoSeguinte } from "../core/calendar.js";
 import { invalidate } from "../core/plan.js";
-import { aplicarDecisao, ignorar, desfazerConciliacao } from "../core/conciliar.js";
+import { aplicarDecisao, desfazerConciliacao } from "../core/conciliar.js";
 import { confirmarSaida } from "../core/estadoPagamento.js";
 import { registrarDevolucao } from "../core/devolucoes.js";
 import { operacao } from "../integracao/operacoes.js";
@@ -72,7 +72,7 @@ async function aplicar(ctx, dec, extra = {}, { silencioso = false } = {}) {
 }
 const MSG = { entrada: "Entrada confirmada", pagamento_conta: "Conta marcada como paga", pagamento_confirmado: "Saiu da conta ✓", pagamento_processando: "Processando: dinheiro reservado",
   compra_cartao: "Compra registrada no cartão", gasto: "Gasto registrado", pagamento_fatura: "Pagamento da fatura registrado", transferencia_interna: "Transferência registrada",
-  reembolso_compra: "Reembolso registrado", estorno_comercial: "Estorno registrado", transferencia_revertida: "Transferência desfeita", pagamento_cartao_devolvido: "Devolução registrada", ignorada: "Ignorado" };
+  reembolso_compra: "Reembolso registrado", estorno_comercial: "Estorno registrado", transferencia_revertida: "Transferência desfeita", pagamento_cartao_devolvido: "Devolução registrada", ignorada: "Ignorado: não muda a carteira" };
 
 async function desfazer(ctx, id) {
   const c = (ctx.state.conciliacoes || []).find((x) => x.id === id);
@@ -170,8 +170,8 @@ export function bindConferir(root, ctx) {
   on("[data-cm-ignorar]", async (el) => {
     const d = acha(el.dataset.cmIgnorar); if (!d) return;
     if (d.conciliacao) { revisar(ctx, d.chave); return depois(); }
-    const r = ignorar(ctx.seed, ctx.state, d.tx);
-    if (r.ok) { ctx.persist(); toast("Ignorado: não muda a carteira", { acao: "Desfazer", aoTocar: () => desfazer(ctx, r.conciliacao.id) }); }
+    // Ignorar também fica no histórico do servidor (tipo "ignorada"), sem mudar a carteira
+    await aplicar(ctx, { ...d, tipo: "ignorada", alvo: null, operacoes: [] });
     depois();
   });
   on("[data-cm-gasto]", async (el) => {
