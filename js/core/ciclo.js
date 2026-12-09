@@ -53,6 +53,7 @@ export function classificarCiclo(seed, state, payday, hojeISO = toISO(new Date()
 
   week.ordem.forEach((i) => {
     if (i.travado || pago(i) || i.atrasado) return; // pago, agendado e débito saem; atrasada vai para "anteriores"
+    if (i.antecipadoDe) return; // trouxe de um ciclo futuro: está no plano (a lista mostra se não cabe)
     // Gastos do dia a dia (mercado, transporte) ficam na lista do plano; aqui só contas e compromissos
     if (!GRUPOS_CONTA.includes(i.grupo) && !i.adiado) return;
     const f = r2(falta(i));

@@ -189,14 +189,24 @@ export function mission(item, { coberto, pago, mostrarCobertura }) {
 }
 
 // Aviso rápido no topo da tela (some sozinho)
-export function toast(msg) {
+// Aviso rápido. Com { acao, aoTocar }: botão (ex.: "Desfazer") e fica mais tempo na tela.
+export function toast(msg, opcoes = {}) {
   document.querySelectorAll(".toast").forEach((t) => t.remove());
   const t = document.createElement("div");
   t.className = "toast";
   t.setAttribute("role", "status");
-  t.textContent = msg;
+  const txt = document.createElement("span");
+  txt.textContent = msg;
+  t.appendChild(txt);
+  if (opcoes.acao && opcoes.aoTocar) {
+    t.classList.add("com-acao");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "toast-acao"; b.textContent = opcoes.acao;
+    b.onclick = () => { t.remove(); opcoes.aoTocar(); };
+    t.appendChild(b);
+  }
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2200);
+  setTimeout(() => t.remove(), opcoes.acao ? 6000 : 2200);
 }
 
 // =========================================================

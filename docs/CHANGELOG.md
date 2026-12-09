@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-09 — Product Experience 003: planejamento flexível e pagamentos devolvidos (branch `product-experience-003`)
+- Hoje: "Precisa de atenção" recolhida por padrão, com a quantidade e os urgentes (vence em até 2 dias) visíveis fechada; passar uma conta para depois não apaga o risco.
+- Organizar: tocar numa conta abre "para onde vai" (pagar primeiro, próximo ciclo, ciclos posteriores, trocar por outra, posição); arrastar ~500 ms até "próximo ciclo"; "Fora do plano" com adiadas, pendências e contas dos próximos 2 ciclos para trazer; Desfazer em toda mudança; Restaurar sugestões.
+- Pagamento processando ("Ainda processando" ao pagar): comprometido no plano, o banco continua mostrando o dinheiro, "ainda vai sair" no topo; "Saiu da conta" desconta uma vez só.
+- Pagamento devolvido (total ou parte), com motivo e destino (neste ciclo, próximo — sugerido —, organizar depois); funciona em semana fechada sem reabrir; desfazer.
+- Pronto para a B5 do Bank Connect (pendente/confirmada/estorno com chave idempotente), sem implementar a B5.
+- Testes: 20 de regras + 36 de interface; suites existentes passando (2 testes ajustados à regra nova de atenção).
+
 ## 2026-12-06 — Brand Identity 001.1: Savia, logo flor e URLs limpas (publicado)
 - **Marca:** "Savia Wallet" → **Savia** em todas as telas, título da aba, manifest (Savia/Savia), metadados e Open Graph. Logo flor (recortes da arte aprovada em `assets/brand/`): institucional com slogan no login, cadastro e links de e-mail; horizontal sem slogan na Home, primeiro uso, carregamento, indisponível e 404. A estrela antiga saiu da identidade (estrelas funcionais continuam).
 - **Paleta e tipografia** nos tokens: fundo creme, verde-floresta nas ações e na navegação ativa, texto verde escuro, Nunito só na marca. Cores de alerta preservadas. Contraste conferido (axe 0 violações).

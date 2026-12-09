@@ -10,13 +10,16 @@
 //   · perto da borda da tela a página rola sozinha
 //   · antesDe: id da linha que vai ficar logo depois (null = fim da lista)
 //   · teclado: ↑/↓ na alça move uma posição (aoMoverTeclado)
+//   · destinos (opcional): soltar sobre um elemento [data-destino] fora da lista
+//     (ex.: "Próximo ciclo") chama aoSoltarEm(id, destino) em vez de reordenar.
+//     reordenar: false = a lista só serve de origem (ex.: contas fora do plano).
 // =========================================================
 const SEGURAR_MS = 500;
 const ROLAR_PX = 8;   // mexeu isso antes do tempo: é rolagem, não arraste
 const MOUSE_PX = 6;
 const BORDA = 72;     // px perto do topo/da barra de baixo que fazem rolar
 
-export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
+export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado, aoSoltarEm, reordenar = true }) {
   if (!lista) return;
   lista.querySelectorAll("[data-alca]").forEach((alca) => {
     alca.addEventListener("keydown", (e) => {
@@ -36,7 +39,7 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
     const toque = e.pointerType !== "mouse";
     const y0 = e.clientY, x0 = e.clientX;
     let ativo = false, cancelado = false, timer = null, rolar = 0, raf = 0, ultimoY = y0, alvo = null;
-    let marca = null, scroll0 = window.scrollY;
+    let marca = null, scroll0 = window.scrollY, ultimoX = x0, destino = null;
 
     const linhas = () => [...lista.querySelectorAll("[data-id]")];
     // Enquanto arrasta, o dedo não rola a página (só a rolagem automática da borda)
@@ -51,6 +54,7 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
       linha.classList.add("arrastando");
       lista.classList.add("em-arraste");
       document.body.classList.add("sem-selecao");
+      if (aoSoltarEm) document.body.classList.add("arrastando-conta");
       marca = document.createElement("li");
       marca.className = "encaixe"; marca.setAttribute("aria-hidden", "true");
       if (navigator.vibrate) { try { navigator.vibrate(12); } catch { /* ok */ } }
@@ -60,13 +64,19 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
     if (toque) timer = setTimeout(comecar, SEGURAR_MS);
 
     // Onde a linha vai encaixar: antes da primeira linha cujo meio fica abaixo do dedo
-    const atualizar = (y) => {
-      ultimoY = y;
+    const atualizar = (y, x = ultimoX) => {
+      ultimoY = y; ultimoX = x;
       if (!ativo) return;
       linha.style.transform = `translateY(${y - y0 + (window.scrollY - scroll0)}px)`;
-      const outras = linhas().filter((l) => l !== linha);
-      alvo = outras.find((l) => { const r = l.getBoundingClientRect(); return y < r.top + r.height / 2; }) || null;
-      if (alvo) lista.insertBefore(marca, alvo); else lista.appendChild(marca);
+      // Sobre um destino (outro ciclo, o plano): marca o destino e não reordena
+      const sob = aoSoltarEm ? document.elementFromPoint(x, y)?.closest("[data-destino]") : null;
+      if (sob !== destino) { destino && destino.classList.remove("solta-aqui"); destino = sob; destino && destino.classList.add("solta-aqui"); }
+      if (destino || !reordenar) { marca && marca.remove(); alvo = null; }
+      else {
+        const outras = linhas().filter((l) => l !== linha);
+        alvo = outras.find((l) => { const r = l.getBoundingClientRect(); return y < r.top + r.height / 2; }) || null;
+        if (alvo) lista.insertBefore(marca, alvo); else lista.appendChild(marca);
+      }
       const h = window.innerHeight, nav = document.getElementById("nav")?.offsetHeight || 0;
       rolar = y < BORDA ? -Math.ceil((BORDA - y) / 6) : y > h - nav - BORDA ? Math.ceil((y - (h - nav - BORDA)) / 6) : 0;
     };
@@ -81,7 +91,7 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
         if (toque && d > ROLAR_PX) { cancelado = true; clearTimeout(timer); return limpar(); } // é rolagem
         if (!toque && d > MOUSE_PX) comecar();
       }
-      if (ativo) { ev.preventDefault(); atualizar(ev.clientY); }
+      if (ativo) { ev.preventDefault(); atualizar(ev.clientY, ev.clientX); }
     };
     const limpar = () => {
       clearTimeout(timer); cancelAnimationFrame(raf);
@@ -96,9 +106,12 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado }) {
       ativo = false;
       linha.classList.remove("arrastando"); linha.style.transform = "";
       lista.classList.remove("em-arraste");
-      document.body.classList.remove("sem-selecao");
+      document.body.classList.remove("sem-selecao", "arrastando-conta");
       marca && marca.remove();
+      const solto = destino; destino && destino.classList.remove("solta-aqui"); destino = null;
       if (ev.type === "pointercancel") return;
+      if (solto) return aoSoltarEm(id, solto.dataset.destino);
+      if (!reordenar) return;
       const antesDe = alvo ? alvo.dataset.id : null;
       // Soltou no mesmo lugar: nada muda
       const ordem = linhas().map((l) => l.dataset.id);
