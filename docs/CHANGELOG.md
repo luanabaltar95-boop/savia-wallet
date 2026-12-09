@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Bank Connect: validação real no Sandbox da Plaid (preview + savia-dev; nada em produção)
+- Plaid Link real (Citibank via OAuth de teste), contas, saldos, 78 transações, cartões com mínimo/vencimento/APRs, empréstimos, 9 webhooks assinados, sincronização sem duplicar e sob trava, reconexão em modo atualização, desconexão com token apagado após a Plaid confirmar, isolamento @teste1 × @teste2 — tudo aprovado (BANK_CONNECT §18).
+- Correções achadas no teste: empréstimos marcados como dívida, investimentos "fora da soma", ordem estável das contas, selo longo quebrando linha.
+
 ## 2026-12-09 — Bank Connect: ambiente de teste configurado (nada em produção)
 - Novo `savia-dev` (org gratuita "Savia Testes"), migrações base + 0012/0013/0014 aplicadas e validadas (12/12, 12/12, 9/9).
 - Secrets de configuração e chaves geradas no navegador; funções `banco`, `banco-webhook` e `entrar` publicadas a partir de `supabase/pacotes/` (`scripts/empacotar_funcoes.sh`).

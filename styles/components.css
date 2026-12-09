@@ -739,6 +739,7 @@ label.check { display: flex; gap: var(--s2); align-items: flex-start; margin: va
 .bc-cx:first-child { border-top: 0; }
 .bc-cx-topo { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); }
 .bc-cx-topo .bk-txt small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.bc-cx-topo .bk-txt small .chip { white-space: normal; max-width: 100%; } /* rótulos longos (ex.: "Desconectado · atualização manual") quebram em telas de 320px */
 .bc-contas { margin: var(--s2) 0 0; }
 @media (min-width: 600px) { .bc-contas { margin-left: calc(40px + var(--s3)); } }
 .bc-conta { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "txt val" "acao acao"; gap: 2px var(--s2); padding: var(--s2) 0; border-top: 1px dashed var(--line); }

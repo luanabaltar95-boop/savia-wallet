@@ -634,4 +634,60 @@ Feita pelo navegador, com aprovação da dona para cada passo que exigia. **Prod
 3. Rodar `tests/bank/testar_sandbox.sh` e o fluxo pela interface no preview (Plaid Link, conectar instituição fictícia, contas, saldos, transações, cartões, sincronização, webhook, reconexão, revogação, desconexão, duplicação, isolamento).
 4. Resultados entram nesta seção.
 
+### 17.5 Situação após a configuração
+Itens 1 e 2 de 17.4 concluídos pela dona (credenciais de Sandbox coladas, redirect URIs salvos, identidade confirmada, usuários de teste criados). Perfis **@teste1** e **@teste2** com carteiras fictícias independentes (copiadas dos perfis de demonstração) criados no `savia-dev`. Validação real na seção 18.
+
+## 18. Validação real no Sandbox da Plaid (09/12/2026)
+Feita no **preview** da branch, ligado ao `savia-dev` e à Plaid **Sandbox**. Nenhum banco real, nenhuma vaga do Trial, nada em produção. A dona digitou as senhas (login da Savia e os valores públicos de teste da Plaid); Claude não digitou nenhuma senha. Chamadas às funções feitas com a sessão do próprio @teste1/@teste2 no navegador.
+
+### 18.1 Resultados
+| # | Teste | Como | Resultado |
+|---|---|---|---|
+| 1 | Configuração | 8 secrets presentes; `/api/config` do preview → `preview` + `savia-dev`; redirect URIs salvos | ✅ |
+| 2 | Perfis fictícios | @teste1 e @teste2, carteira própria cada | ✅ |
+| 3 | Autenticação | login pela função `entrar`; selo "Preview · banco de teste"; sair apaga sessão **e** a cópia local da carteira | ✅ |
+| 4 | Plaid Link | "+ Conectar banco" abre o Link em Sandbox com o nome Savia; **Citibank** (OAuth) → página OAuth de teste da Plaid (First Platypus) → volta para a Savia | ✅ conexão "Citibank Online", ambiente `sandbox` |
+| 5 | Contas, saldos, transações | 4 contas (corrente, poupança, CD, auto loan) e 28 transações no 1º acesso; 2ª conexão (banco de teste, sem Link) com 14 contas e 50 transações; sinal convertido (Plaid + saiu → Savia − saiu) | ✅ |
+| 6 | Cartões e dívidas | 2 cartões com dívida e limite livre ("não é dinheiro"); detalhe do cartão com mínimo, vencimento e 4 APRs; hipoteca, estudantil, HELOC e auto como **empréstimo (dívida)**; investimentos fora da soma | ✅ (ver 18.2 nº 1) |
+| 7 | Sincronização | repetir: 28 → 28 (`semMudanca`); duas ao mesmo tempo: 202 `emAndamento` + 200 com 2 voltas | ✅ |
+| 7b | Webhooks reais | 9 recebidos com assinatura ES256 válida: INITIAL/HISTORICAL/SYNC_UPDATES → SINCRONIZADO; 3 simultâneos → 2 `EM_ANDAMENTO` + 1 sincroniza; ITEM ERROR → status "reconectar"; LIABILITIES → PASSIVOS | ✅ |
+| 8 | Duplicação | conectar o mesmo banco de novo → 409 "Este banco já está conectado." (acesso novo removido na Plaid); "ligar" a conta Plaid ao "Banco Exemplo" → continua 2 contas, total igual | ✅ |
+| 8b | Saldo do banco × calculado | "O banco diz $110 / Calculado $420 / diferença não vira gasto"; "Usar o saldo do banco" → saldo 110, **0 movimentos criados** | ✅ |
+| 9 | Reconexão | `reset_login` → sincronizar 409 RECONECTAR, status `reconectar` (ITEM_LOGIN_REQUIRED); tela mostra aviso + "Reconectar"; Link em modo atualização abre direto no banco; após o login → `ativa` e sincronização normal; "reconectado" sem passar pelo Link é recusado | ✅ |
+| 9b | Revogação | "Desconectar · manter histórico" → status `desconectada`, **token apagado do cofre** (só depois de a Plaid confirmar o fim do acesso), histórico mantido, sem botões "ligar" | ✅ |
+| 10 | Isolamento | ver 18.3 | ✅ |
+| 11 | Interface | celular 390 px e desktop; capturas em 18.4 | ✅ |
+| — | Segurança extra | `bank_privado` inacessível pelo navegador (PGRST106); token cifrado sem texto claro; ação inexistente → 400; conexão de outro id → 404 | ✅ |
+
+### 18.2 Problemas encontrados e corrigidos
+1. **Empréstimos pareciam saldo** (hipoteca $56.302 sem "dívida"). Corrigido: empréstimo mostra "dívida"; investimento mostra "fora da soma"; texto do total diz o que entra (commit `3a3f942`).
+2. **Contas em ordem aleatória** dentro do banco. Corrigido: corrente → poupança → cartão → empréstimo → investimento, por nome (teste novo, 11/11).
+3. **Rótulo "Desconectado · atualização manual" vazava** do selo em telas estreitas. Corrigido no CSS (quebra de linha).
+4. Não eram problemas da Savia: no Sandbox **todo banco com OAuth abre a mesma página fictícia "First Platypus"**; a janela de login OAuth abre como **pop-up** atrás do preview (no navegador do app é preciso procurá-la).
+
+### 18.3 Isolamento entre usuários
+Com a sessão do **@teste2**, usando os ids reais de conexão, conta e transação do @teste1:
+
+| Tentativa | Resultado |
+|---|---|
+| Ler as 7 tabelas `bank_*` | 0 linhas em todas |
+| Buscar direto pelos ids do @teste1 (conexão, conta, transação, `user_id`) | 0 linhas |
+| `update`/`delete`/`insert` em `bank_contas`/`bank_conexoes` | recusado (42501) |
+| RPCs da pessoa (`bank_vincular_conta`, `bank_desconectar`) | "conta/conexão não encontrada" |
+| RPC do servidor (`bank_srv_conexao`) | recusado (42501) |
+| Função `banco` com a conexão do @teste1: sincronizar, saldos, passivos, reconectar, sandbox_testar, revogar, desconectar | 404 em todas, nenhuma chamada à Plaid |
+| Tela do @teste2 | só a própria carteira ($900/$600), nenhum banco conectado |
+| Depois das tentativas | conexão do @teste1 continua `ativa`, com token e 28 transações |
+
+### 18.4 Capturas (sem nenhum segredo)
+Celular: Bancos antes de conectar · Plaid Link Sandbox · escolha do banco · Citi conectado · lista 390 px · "Precisa reconectar" + dívida · Link em modo reconexão · desconectar (manter/apagar) · desconectado com histórico. Isolamento: tela do @teste2. Desktop: ligar sem duplicar · saldo do banco × calculado · depois de "Usar o saldo do banco". Entregues na conversa; não versionadas (dados fictícios, mas imagens de tela não entram no Git).
+
+### 18.5 Pendências para a B5 (não iniciada — depende de aprovação)
+1. **Detalhes de empréstimos** (estudantil, hipoteca): a Plaid manda prazos, taxas e parcelas em `liabilities.student`/`mortgage`; hoje só o saldo devedor entra. Avaliar se vira dívida no Goal Engine.
+2. **`saldo_em` vem vazio** da Plaid para a maioria dos bancos (`last_updated_datetime` nulo): a Savia mostra "atualizado há…" pela última sincronização e não inventa data. Decidir se "Usar o saldo do banco" grava a hora da sincronização.
+3. **Contas de investimento (401k, IRA) e HSA**: hoje informativas e fora da soma; HSA chega como "corrente". Decidir classificação.
+4. Conciliação de transações com os movimentos da carteira (regras e sugestões da B2) ainda sem tela.
+5. Teste do Link num navegador comum (Chrome/Safari) e no celular de verdade, incluindo retorno OAuth pelo redirect URI.
+6. Antes de produção (B6): perfil público do app na Plaid (ícone, e-mail @gosavia.com), migrações 0012–0014 em produção pelo `docs/RELEASE_002.md`, pedido de Production na Plaid — tudo com aprovação da dona.
+
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.
