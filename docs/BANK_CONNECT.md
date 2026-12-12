@@ -918,3 +918,82 @@ Legenda: ✅ já implementado e validado · 🧪 implementado, precisava de test
 | Dados existentes | primeira conexão não aplica nada retroativo; diferenças para revisar | backup/export da carteira antes |
 | Ordem dos PRs | **#26 (PE-003) → #25 (B1–B5.1)** | preview de produção conferido entre os dois |
 | Primeiro Citibank real | — | só depois de tudo acima, com a dona fazendo o login no banco; um item; acompanhar a primeira sincronização e a conferência |
+
+## 21. B6 — preparação para produção (12/12/2026)
+Autorizado: auditoria de produção **só leitura** (B6.1) e correções/testes no `savia-dev` (B6.2). Preparar, sem executar, B6.3–B6.6. **Nenhuma alteração em produção, nenhum merge, nenhum banco real.**
+
+### 21.1 B6.1 — Auditoria de produção (só leitura)
+Consulta `supabase/verificacao/auditoria_producao_b6.sql` (transação `read only`, sem dados pessoais), rodada no projeto `savia-wallet` (`zjhgapytrukehawoolwu`, org Luana Portifolio). Telas do painel só consultadas.
+
+| Item | Situação |
+|---|---|
+| `main` | `fb524d3` (merge do PR #21, 06/12). PRs abertos: #24, #25, #26 (#25 e #26 sem conflito com `main`) |
+| gosavia.com | publica exatamente `main` (hash git idêntico em `app.js`, `hoje.js`, `plan.js`, `backend.js`, `config/backend.js`); nenhum arquivo do Bank Connect nem da PE-003 publicado (404) |
+| Migrações | 0001, 0003, 0006, 0008, 0009, 0010 aplicadas; **0011 não** (decisão da dona); **0012 não aplicada** (sem `versao`, sem `wallet_salvar_carteira`, sem gatilho); nenhuma tabela `bank_*`, sem `bank_privado`; sem cópia da 0012 |
+| Frontend × banco | compatível: o app publicado tenta gravar com versão e cai no modo sem versão quando a função não existe (último a gravar vence entre aparelhos) |
+| RLS | 6 tabelas, todas com RLS; `wallet_importacoes` e `wallet_login_tentativas` sem política (só funções acessam); **anônimo sem nenhum privilégio de tabela**; nenhuma função `security definer` sem `search_path` |
+| Funções de autenticação | Edge Function `entrar` publicada (há 14 dias); `anon` ainda executa `wallet_email_do_usuario` e `wallet_usuario_livre` (é o que a 0011 fecha — continua bloqueada por decisão da dona; ver risco 21.7) |
+| Secrets de produção | só `SAVIA_ORIGENS` e `SAVIA_HMAC_SEGREDO` (+ os do Supabase). **Nenhum da Plaid** |
+| Auth | Site URL ainda `https://savia-wallet.vercel.app`; redirects `savia-wallet.vercel.app/**` e `gosavia.com/**` |
+| Backups | diários (físicos), 05/12 → 12/12 (7 dias), restauráveis pelo painel; **PITR não contratado** (add-on pago; não mexi) |
+| Dados (agregado) | 3 carteiras, 3 perfis, 4 contas no Auth; 1 carteira alterada nos últimos 7 dias |
+| Separação | savia-dev em outra organização (Savia Testes, Free); preview do Bank Connect aponta só para o savia-dev; produção sem Plaid, sem tabelas bancárias, sem secrets bancários |
+| Aviso do Supabase | manutenção programada 15/12, 09:15–10:15 (pode deixar serviços indisponíveis) |
+
+### 21.2 B6.2 — Correções finais (só `savia-dev`)
+**1. Rastreabilidade das regras — migração `0016_bank_b6.sql`** (aplicada no `savia-dev` com autorização da B6: antes 4/4 → depois 11/11)
+- `bank_conciliacoes.origem` = `manual` · `regra` · `sincronizacao` (herança pendente → confirmada) · `correcao` (nova decisão depois de desfazer; `corrige_id` aponta a anterior); `desfeita_por`.
+- Decisão automática só por `bank_conciliar_por_regra`: **o banco** confere regra (dona, ativa, versão, autorização) e transação (mesma conta, moeda, sentido do dinheiro, valor na tolerância, trecho da descrição, data no período) e grava regra, versão, `regra_autorizada_em`, data e resultado. O navegador não grava em `bank_conciliacoes` (privilégio revogado; só funções).
+- Regra exige trecho da descrição também no servidor (nunca só pelo valor).
+- No app: regra automática **só depois do aval do servidor**; se o servidor recusar (ou sem rede), vira sugestão comum.
+
+**2. Consistência carteira × histórico — `js/integracao/historico.js`**
+- A carteira grava primeiro; o que falta mandar ao servidor fica **marcado na própria carteira** (pendente, desfazer pendente, divergente) — sobrevive a fechar o app, perder a rede, sessão expirada e troca de aparelho.
+- Recuperação idempotente ao abrir Bancos e no botão "Tentar agora": `23505` adota o registro; "já desfeita" conta como feita; aceita pelo servidor e recusada pela carteira → desfeita lá ou anotada (`historicoOrfas`).
+- Nada aparece como concluído com pendência: aviso "decisões salvas aqui, aguardando o histórico do banco", selo "histórico pendente" e, por item, "desfazer pendente no banco" / "outro aparelho conferiu diferente: revisar".
+
+**3. Ferramentas do Sandbox fora de produção**
+- `sandbox_*` saíram de `logica.ts` para `_bank/sandbox.ts`. Duas entradas: `functions/banco/index.ts` (**produção**, não importa as ferramentas) e `functions/banco-teste/index.ts` (só para o `savia-dev`).
+- `scripts/empacotar_funcoes.sh` gera `pacotes/banco.js` (produção) e `pacotes/banco-teste.js`, e **falha** se alguma ferramenta de teste aparecer no pacote de produção.
+- No servidor, três travas: a ação não existe sem as ferramentas injetadas; com elas, só com `PLAID_ENV=sandbox`; o cliente Plaid de produção não tem nenhum endpoint `/sandbox/*` nem `/transactions/refresh`.
+
+**4. Liberação por pessoa (preparada para a B6.4)**: `bank_privado.liberacoes` (sem acesso pelo navegador), `bank_liberado()` (a pessoa pergunta sobre si) e `bank_srv_liberado()` (a função `banco` confere antes de qualquer chamada à Plaid → 403 `NAO_LIBERADO`). O app só mostra Bancos a quem foi liberado. No `savia-dev`: @teste1 e @teste2.
+
+### 21.3 Testes — por tipo
+| Tipo | O quê | Resultado |
+|---|---|---|
+| Locais (Node, sem rede) | regras do app (inclui `historico.test.mjs`: rede fora, app fechado, sessão expirada, repetição, outro aparelho, concorrência, desfazer após falha parcial, regra sem aval) | 267/267 |
+| Locais (Postgres) | RLS + migrações 2× + `32_b6.sql` | 165/165 |
+| Locais (ensaios) | 0015 · 0016 (antes → migração → depois → reversão → reaplicação) | 8/8 · 9/9 |
+| Integração (Postgres + PostgREST + Plaid simulada) | funções: unidade 8/8, ponta a ponta 31/31 (pacote de produção sem `sandbox_*`; pessoa sem liberação 403 sem tocar na Plaid) | 39/39 |
+| Interface (Chrome) | b51 17 · b5 17 · pe003 36 · hoje 36 · pagamentos 32 · saldo 18 · acessibilidade 56 · redesign 29 · fase3 40 · fase4 31 · fase5 31 · rotas 44 | todas ok (acessibilidade e fase3 com relógio fixado em 09/12: as datas dos perfis de demonstração tinham "vencido") |
+| Eventos reais do Sandbox | B5.1 (§20.4) | sem mudança |
+| **Operações persistidas no `savia-dev`** | 0016 aplicada; liberação de @teste1/@teste2 (e um teste retirando e devolvendo a de @teste2); funções `banco` (pacote de teste) e `banco-webhook` publicadas; com a sessão do @teste2: regra criada (`savia teste conta`), conciliação por regra aceita com rastro completo, repetição adotada, desfeita (`desfeita_por = manual`), regra desligada | — |
+| Produção | só leitura | nada alterado |
+
+Validação no `savia-dev` com transações **reais** do Sandbox: regra sem descrição → recusada (22023); sem autorização → recusada; transação errada (crédito) → recusada; aceita → `origem=regra`, regra/versão/autorização/data gravadas; repetir → mesmo registro; desligada → recusada; `update` direto do navegador → 42501. Sem liberação: `criar_link` e `sincronizar` → 403 `NAO_LIBERADO` e a seção some da tela.
+
+### 21.4 B6.3 — PR #26 (PE-003) para publicação independente
+- **Correção trazida**: a ponte `estadoPagamento.aplicarTransacao` da PE-003 tratava **qualquer crédito** como devolução. Nenhuma tela do PR #26 chama essa função, mas a regra errada iria para `main`. Agora só registra devolução quando o movimento vier classificado como pagamento devolvido **e** confirmado (mesma regra da B5). Commit `75029cf` na branch `product-experience-003`.
+- Mais o ajuste de relógio dos testes de interface (`ffb8578`).
+- Arquivos (23): núcleo `js/core/{planoManual,devolucoes,estadoPagamento,saldo,plan,ciclo,config}.js`, telas `js/pages/{hoje,hojeFechada,devolucaoFolha,pagamentos}.js`, componentes `arrastar.js`, `ui.js`, `cartoes.js`, `styles/hoje.css`, testes e docs.
+- Compatibilidade com produção: **sem migração**; campos novos só no JSON da carteira. Recomendado aplicar a 0012 junto (proteção entre aparelhos).
+- Reversão: reverter o merge; ver `RELEASE_003.md`.
+- **Aguardando autorização para o merge.**
+
+### 21.5 B6.4 — Plano de execução
+`docs/RELEASE_003.md`: ordem (#26 → 0012 → 0013–0016 → secrets → liberar Production no código → funções → #25 → liberar só @luanabaltar → Citibank), secrets por nome, Plaid (perfil, redirect, webhook), SQL da liberação, custos/limites, reversão de cada passo. **Nada executado.**
+
+### 21.6 Plaid — condições atuais (conferidas na documentação pública em 12/12)
+- Trial: grátis, produção real, até 10 Items; `/item/remove` não libera vaga; pedir Production pago não volta para o Trial.
+- O pacote do Trial inclui Transactions, Balance e Liabilities (e Auth, Identity, Assets, Investments, Statements, que a Savia **não** usa). Transfer e Signal ficam fora.
+- O estado do painel da Savia (Trial ativo, 0/10, Production não pedido) é o registrado em §17.1; a sessão do painel tinha expirado e não pedi login. Conferir na hora da B6.5.
+
+### 21.7 Riscos que restam
+1. **0012 ausente em produção**: hoje dois aparelhos podem sobrescrever a carteira; é pré-requisito do Bank Connect (decisões e marcas de histórico vivem no JSON).
+2. **0011 fora**: anônimo ainda consulta `wallet_email_do_usuario` e `wallet_usuario_livre` (descobrir se um @ existe e o e-mail dele). Decisão já tomada pela dona de manter; registrar como risco aberto antes de abrir o app a mais pessoas.
+3. **Sem PITR**: a recuperação é pelo backup diário (até ~24 h de perda) + a cópia da 0012 dentro do banco. Para a B6.5, exportar a carteira antes.
+4. Site URL do Auth ainda no domínio de transição (os links funcionam pela lista de redirects).
+5. Regra validada pelo servidor confere a faixa do período (até 31 dias + janela), não a data exata esperada (que só a carteira conhece).
+6. Divergência entre aparelhos é mostrada para revisar, não resolvida sozinha.
+7. Safari e celular real continuam sem teste.

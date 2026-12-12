@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 — Bank Connect B6 (preparação; produção só lida)
+- B6.1: auditoria de produção somente leitura — gosavia.com = `main`; 0012 **não** aplicada; nada do Bank Connect em produção; backups diários de 7 dias, sem PITR (BANK_CONNECT §21.1).
+- B6.2 (só savia-dev): migração 0016 (origem manual/regra/sincronização/correção, regra conferida pelo banco, liberação por pessoa); histórico persistente e idempotente na carteira; ferramentas do Sandbox fora do pacote de produção; testes 267 + 165 + 9 + 39 + interface.
+- B6.3: PR #26 recebe a correção da ponte de devolução da B5.
+- B6.4: plano de produção em `RELEASE_003.md`. Nada executado.
+
 ## 2026-12-12 — Bank Connect B5.1: validação final da conciliação (branch `bank-connect-001`; só savia-dev + Sandbox)
 - Primeira conexão de carteira antiga: data de início da integração, "Antes da conexão · só consulta", semanas fechadas protegidas, "já registrado" sem duplicar, diferença de dívida do cartão para revisar.
 - Assinatura cobrada no cartão sem 2ª despesa; juros/tarifas; entradas parciais, diferentes e atrasadas; devolução fora da janela de 15 dias.

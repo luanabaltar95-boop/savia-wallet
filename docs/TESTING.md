@@ -10,6 +10,8 @@ node tests/bancoConectado.test.mjs   # Bank Connect B4: regras da interface (10)
 node tests/ciclo.test.mjs   # ciclo, no plano / atenção / próximos / anteriores (10)
 node tests/movimentos.test.mjs   # B5: tipos de movimento — estorno não é devolução (15)
 node tests/conciliacaoB5.test.mjs   # B5: banco → decisão → carteira → desfazer (12)
+node tests/b51.test.mjs   # B5.1: primeira conexão de carteira antiga, assinatura no cartão, juros, entradas parciais, regras (19)
+node tests/historico.test.mjs   # B6.2: carteira × histórico do servidor com falhas (rede, app fechado, sessão, outro aparelho, concorrência) (12)
 node tests/planoFlexivel.test.mjs   # PE-003: mover entre ciclos, antecipar, substituir, processando, devolvido, Bank Connect (20)
 ```
 
@@ -98,6 +100,16 @@ node tests/mesclar.test.mjs   # junção em três vias (12)
 PGHOST=/tmp PGPORT=5499 PGUSER=postgres FERR=/pasta/auth-recente python3 tests/e2e/sincronizacao.test.py   # 17
 ```
 Duas abas e dois aparelhos, sem internet → volta sozinho, gravação direta da versão publicada durante uma pendência, sair com e sem pendência, e banco sem a 0012. `subir.sh` aceita `PULAR="0011"` para subir até a 0012 sem a 0011 (como a produção). `auth.test.py` e `sessoes.test.py` precisam da caixa falsa: `python3 tests/e2e/smtp.py &`.
+
+## 11a. Bank Connect — banco e funções (Postgres local)
+```
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres bash tests/rls/rodar.sh          # inclui 30_bank, 31_b5, 32_b6
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres bash tests/rls/ensaio_0016.sh    # antes → 0016 → depois → reversão → reaplicação
+PGHOST=/tmp PGPORT=5499 PGUSER=postgres DENO=deno POSTGREST=postgrest bash tests/bank/funcoes.sh
+bash scripts/empacotar_funcoes.sh   # falha se o pacote de produção tiver ferramenta de teste do Sandbox
+python3 tests/ui/b51.test.py        # interface da B5.1 (demonstração)
+```
+Produção (só leitura): `supabase/verificacao/auditoria_producao_b6.sql` (roda numa transação `read only`).
 
 ## 11b2. PE-003 na Hoje (modo demonstração)
 ```

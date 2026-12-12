@@ -1,0 +1,58 @@
+# Release 003 — Bank Connect em produção (plano B6.4–B6.6)
+
+**Nada disto foi executado.** Cada passo marcado com 🔐 precisa de autorização específica da dona, no momento.
+Estado de produção conferido em 12/12/2026 (B6.1, só leitura): ver `BANK_CONNECT.md` §21.1.
+Integração **somente leitura**: nada de Auth (números de conta), Transfer, ACH ou iniciação de pagamento — o cliente Plaid tem lista fechada de endpoints e o Link pede só `transactions` (+ `liabilities` opcional).
+
+## Ordem
+| # | Etapa | Quem | Reversão |
+|---|---|---|---|
+| 0 | Cópia de segurança antes de tudo: backup diário do Supabase do dia + `supabase/backup/0012_copia_antes.sql` | dona 🔐 | — |
+| 1 | **PR #26** (PE-003) → `main` → Vercel publica | dona 🔐 | reverter o merge (§PR #26) |
+| 2 | **0012** em produção (`RELEASE_002.md`, fase S) | dona 🔐 | `rollback/0012_reverter.sql` |
+| 3 | **0013 → 0014 → 0015 → 0016** em produção, cada uma com `verificacao/<n>_antes` → migração → `<n>_depois` | dona 🔐 | ordem inversa: `0016_reverter` → … → `0013_reverter` (só sem conexão real) |
+| 4 | Secrets de produção (nomes abaixo) | dona 🔐 (valores direto no painel) | apagar os secrets = função indisponível |
+| 5 | Mudança revisada no código: `configPlaid` aceitar `production` (hoje recusa) | Claude prepara, dona aprova 🔐 | voltar o commit |
+| 6 | Publicar `banco` (pacote **`banco.js`**, de produção, sem ferramentas de teste) e `banco-webhook` | dona 🔐 | apagar as funções |
+| 7 | **PR #25** → `main` (o app só mostra Bancos para quem estiver liberado; sem liberação, nada muda para ninguém) | dona 🔐 | reverter o merge |
+| 8 | Liberar **só @luanabaltar** (SQL abaixo) | dona 🔐 | `delete` da linha = some na hora |
+| 9 | B6.5: conectar **só o Citibank** (dona faz o login no Plaid Link) | dona 🔐 | Desconectar (revoga na Plaid) |
+| 10 | B6.6: validação real; segundo banco só depois da aprovação | dona 🔐 | — |
+
+## Secrets de produção (projeto `savia-wallet`, *Edge Functions → Secrets*)
+Nunca reaproveitar os do `savia-dev`; nunca no chat, no Git ou em capturas.
+`SAVIA_BANK_PROJETO=producao` · `PLAID_ENV=production` · `PLAID_CLIENT_ID` · `PLAID_SECRET` (de **Production**) ·
+`SAVIA_BANK_CHAVES=1:<32 bytes base64>` (gerada no navegador/Terminal, direto no campo) · `SAVIA_BANK_CHAVE_ATUAL=1` ·
+`SAVIA_ORIGENS=https://gosavia.com` · `SAVIA_BANK_REDIRECT_URI=https://gosavia.com/contas/bancos`.
+(`SAVIA_HMAC_SEGREDO` já existe para a função `entrar`; não mexer.)
+
+## Plaid (painel)
+- Perfil público do app: nome **Savia**, site `https://gosavia.com`, ícone 1024×1024, e-mail de suporte @gosavia.com.
+- *Allowed redirect URIs*: `https://gosavia.com/contas/bancos` (já incluído em 09/12; conferir).
+- Webhook: não precisa cadastrar — a função manda `https://zjhgapytrukehawoolwu.supabase.co/functions/v1/banco-webhook` em cada Link.
+- Plano **Trial**: até 10 Items em produção; remover um Item **não** devolve a vaga; pedir Production pago **não tem volta** para o Trial. Ver §21.6.
+- Produtos usados: Transactions, Balance (saldo na hora) e Liabilities — todos no pacote do Trial. Nada de Auth/Transfer.
+
+## Liberação só para a dona (passo 8)
+```sql
+-- SQL Editor do projeto savia-wallet (produção). Só depois dos passos 1–7.
+insert into bank_privado.liberacoes (user_id, observacao)
+select user_id, 'B6.5 dona' from public.wallet_perfis where usuario = 'luanabaltar'
+on conflict (user_id) do nothing;
+select count(*) as liberadas from bank_privado.liberacoes;   -- esperado: 1
+```
+Desligar para todos: `delete from bank_privado.liberacoes;` (a seção some e a função recusa com 403).
+
+## Antes da primeira conexão (B6.5)
+1. Exportar a carteira (backup do app) e anotar: saldo de cada banco, dívida de cada cartão, entradas previstas da semana, pagamentos processando.
+2. Confirmar que não há regra automática (`bank_regras` vazia) — regras só depois de semanas de uso.
+3. A data de início da integração é a da conexão: nada anterior vira gasto.
+4. Depois de conectar: ligar contas **existentes** (nunca "conta nova"), conferir "Diferenças para revisar", não usar "Usar o saldo do banco" sem conferir.
+
+## Custos e limites
+Abrir o app não chama a Plaid. Sincronização por webhook ou "Atualizar" (12/h por conexão). "Saldo agora" (Balance) 6/h. `/transactions/refresh` e ferramentas `sandbox_*` **não existem** no pacote de produção. Limite geral 60 ações/h por pessoa.
+
+## PR #26 (PE-003) — publicação independente
+- Sem migração. Novos campos só no JSON da carteira (`antecipados`, `devolucoes`, `processando`/`saiuEm` nos pagamentos).
+- **Recomendado** aplicar a 0012 logo antes ou logo depois: sem ela, um aparelho com versão antiga aberta pode sobrescrever a carteira (último a gravar vence).
+- Reversão: reverter o merge. Os dados novos ficam no JSON, mas a versão antiga não os mostra: uma conta devolvida e reagendada sumiria do plano até publicar de novo.
