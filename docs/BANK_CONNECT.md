@@ -976,7 +976,7 @@ Validação no `savia-dev` com transações **reais** do Sandbox: regra sem desc
 ### 21.4 B6.3 — PR #26 (PE-003) para publicação independente
 - **Correção trazida**: a ponte `estadoPagamento.aplicarTransacao` da PE-003 tratava **qualquer crédito** como devolução. Nenhuma tela do PR #26 chama essa função, mas a regra errada iria para `main`. Agora só registra devolução quando o movimento vier classificado como pagamento devolvido **e** confirmado (mesma regra da B5). Commit `75029cf` na branch `product-experience-003`.
 - Mais o ajuste de relógio dos testes de interface (`ffb8578`).
-- Arquivos (23): núcleo `js/core/{planoManual,devolucoes,estadoPagamento,saldo,plan,ciclo,config}.js`, telas `js/pages/{hoje,hojeFechada,devolucaoFolha,pagamentos}.js`, componentes `arrastar.js`, `ui.js`, `cartoes.js`, `styles/hoje.css`, testes e docs.
+- Arquivos (25, com os dois testes de interface ajustados): núcleo `js/core/{planoManual,devolucoes,estadoPagamento,saldo,plan,ciclo,config}.js`, telas `js/pages/{hoje,hojeFechada,devolucaoFolha,pagamentos}.js`, componentes `arrastar.js`, `ui.js`, `cartoes.js`, `styles/hoje.css`, testes e docs.
 - Compatibilidade com produção: **sem migração**; campos novos só no JSON da carteira. Recomendado aplicar a 0012 junto (proteção entre aparelhos).
 - Reversão: reverter o merge; ver `RELEASE_003.md`.
 - **Aguardando autorização para o merge.**
