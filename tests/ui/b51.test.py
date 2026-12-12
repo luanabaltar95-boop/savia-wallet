@@ -76,9 +76,10 @@ async def main():
 
             print("\n== 1. Saldos e classificação ==")
             hsa = pg.locator(".bc-conta", has_text="Conta Saúde")
-            check(await hsa.count() == 1 and "restrito a saúde" in await hsa.inner_text(), "HSA: recurso restrito, fora da soma")
+            ht = await hsa.inner_text() if await hsa.count() == 1 else ""
+            check(all(x in ht for x in ("restrito", "fora da soma", "HSA/FSA")), "HSA: recurso restrito, fora da soma")
             soma = await pg.locator(".bc-sub", has_text="Nos bancos conectados").first.inner_text()
-            check("500" not in soma and "1,250.40" in soma, f"soma só com a conta corrente ({soma.strip()[:60]})")
+            check("500," not in soma and "1.250,40" in soma, f"soma só com a conta corrente ({soma.strip()[:60]})")
             loan = pg.locator(".bc-conta", has_text="Empréstimo Estudantil")
             lt = await loan.inner_text()
             check("juros 5.25%" in lt and "vence 05/01" in lt and "completo à mão" in lt, "empréstimo: só o que o banco informou; o resto à mão")

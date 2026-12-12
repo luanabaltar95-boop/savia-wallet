@@ -142,12 +142,13 @@ function contaHtml(ctx, cx, c) {
   const val = ehDinheiro(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b>`
     : ehCartao(c) ? `<b class="num">${valor(c.divida, c.moeda)}</b><small>dívida${c.creditoDisponivel != null ? ` · limite livre ${valor(c.creditoDisponivel, c.moeda)} (não é dinheiro)` : ""}</small>`
     : c.tipo === "emprestimo" ? `<b class="num">${valor(c.divida ?? c.saldoAtual, c.moeda)}</b><small>dívida</small>`
-    : ehRestrito(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b><small>restrito a saúde (${esc(String(c.subtipo).toUpperCase())}) · fora da soma</small>`
+    : ehRestrito(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b><small>restrito · fora da soma</small>`
     : `<b class="num">${valor(c.saldoAtual ?? c.divida, c.moeda)}</b><small>fora da soma</small>`;
   const podeLigar = (ehDinheiro(c) || ehCartao(c)) && cx.status !== "desconectada";
   return `<li class="bc-conta">
-    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(ehRestrito(c) ? "Conta de saúde (HSA/FSA)" : TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small>${detalheEmprestimo(ctx, c)}${difCartao(ctx, c)}</span>
+    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(ehRestrito(c) ? "Conta de saúde (HSA/FSA)" : TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small></span>
     <span class="bc-val">${val}</span>
+    ${(() => { const nota = detalheEmprestimo(ctx, c) + difCartao(ctx, c); return nota ? `<div class="bc-detalhe">${nota}</div>` : ""; })()}
     ${podeLigar ? `<button type="button" class="link" data-bc-ligar="${esc(c.id)}">${ligado ? "trocar" : "ligar"}</button>` : ""}
   </li>`;
 }
