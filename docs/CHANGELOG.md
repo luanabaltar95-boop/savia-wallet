@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 — B6.3: primeira publicação controlada (produção)
+- Cópia das carteiras dentro do banco e indicadores de integridade (sem dados pessoais).
+- **0012 aplicada em produção**: antes 6/6, depois 12/12, dados idênticos; salvamento com versão e conflito entre aparelhos testados numa transação desfeita.
+- **PR #26 (PE-003) publicado** em gosavia.com (`cea5042`), com a correção da ponte de devolução.
+- Privacidade (0011 revista): solução na branch `seguranca-0011`, validada no savia-dev (visitante deixa de ver e-mails; login, cadastro e recuperação intactos). **Não aplicada em produção.**
+
 ## 2026-12-12 — Bank Connect B6 (preparação; produção só lida)
 - B6.1: auditoria de produção somente leitura — gosavia.com = `main`; 0012 **não** aplicada; nada do Bank Connect em produção; backups diários de 7 dias, sem PITR (BANK_CONNECT §21.1).
 - B6.2 (só savia-dev): migração 0016 (origem manual/regra/sincronização/correção, regra conferida pelo banco, liberação por pessoa); histórico persistente e idempotente na carteira; ferramentas do Sandbox fora do pacote de produção; testes 267 + 165 + 9 + 39 + interface.

@@ -1,15 +1,17 @@
 # Release 003 — Bank Connect em produção (plano B6.4–B6.6)
 
-**Nada disto foi executado.** Cada passo marcado com 🔐 precisa de autorização específica da dona, no momento.
+Cada passo marcado com 🔐 precisa de autorização específica da dona, no momento.
+**Executado em 12/12/2026 (B6.3, autorizado):** passo 0 (cópia), 0012 e PR #26 — nessa ordem (0012 antes do PR #26, por decisão da dona). Detalhes: `BANK_CONNECT.md` §22. O resto **não** foi executado.
 Estado de produção conferido em 12/12/2026 (B6.1, só leitura): ver `BANK_CONNECT.md` §21.1.
 Integração **somente leitura**: nada de Auth (números de conta), Transfer, ACH ou iniciação de pagamento — o cliente Plaid tem lista fechada de endpoints e o Link pede só `transactions` (+ `liabilities` opcional).
 
 ## Ordem
 | # | Etapa | Quem | Reversão |
 |---|---|---|---|
-| 0 | Cópia de segurança antes de tudo: backup diário do Supabase do dia + `supabase/backup/0012_copia_antes.sql` | dona 🔐 | — |
-| 1 | **PR #26** (PE-003) → `main` → Vercel publica | dona 🔐 | reverter o merge (§PR #26) |
-| 2 | **0012** em produção (`RELEASE_002.md`, fase S) | dona 🔐 | `rollback/0012_reverter.sql` |
+| 0 | ✅ Cópia de segurança: backup diário do dia + `supabase/backup/0012_copia_antes.sql` | feito 12/12 | — |
+| 1 | ✅ **0012** em produção (antes 6/6, depois 12/12, dados idênticos) | feito 12/12 | `rollback/0012_reverter.sql` |
+| 2 | ✅ **PR #26** (PE-003) → `main` (`cea5042`) → Vercel publicou | feito 12/12 | reverter o merge (§PR #26) |
+| 2b | **Privacidade**: publicar `seguranca-0011` + aplicar 0011 juntos (validado no savia-dev) | dona 🔐 | `rollback/0011_reverter.sql` + voltar o commit |
 | 3 | **0013 → 0014 → 0015 → 0016** em produção, cada uma com `verificacao/<n>_antes` → migração → `<n>_depois` | dona 🔐 | ordem inversa: `0016_reverter` → … → `0013_reverter` (só sem conexão real) |
 | 4 | Secrets de produção (nomes abaixo) | dona 🔐 (valores direto no painel) | apagar os secrets = função indisponível |
 | 5 | Mudança revisada no código: `configPlaid` aceitar `production` (hoje recusa) | Claude prepara, dona aprova 🔐 | voltar o commit |

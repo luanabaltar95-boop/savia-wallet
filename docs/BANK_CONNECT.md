@@ -997,3 +997,58 @@ Validação no `savia-dev` com transações **reais** do Sandbox: regra sem desc
 5. Regra validada pelo servidor confere a faixa do período (até 31 dias + janela), não a data exata esperada (que só a carteira conhece).
 6. Divergência entre aparelhos é mostrada para revisar, não resolvida sozinha.
 7. Safari e celular real continuam sem teste.
+
+## 22. B6.3 — Primeira publicação controlada (12/12/2026)
+Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge do PR #26, testes não destrutivos, solução de privacidade só no `savia-dev`. **Nada bancário em produção.** Fora da janela de manutenção do Supabase (15/12).
+
+### 22.1 Proteção dos dados (produção `savia-wallet`, `zjhgapytrukehawoolwu`)
+| Passo | Resultado |
+|---|---|
+| Projeto confirmado pelo painel (nome + ref) | ✅ |
+| `main` = `fb524d3` e gosavia.com = `main` (hashes) | ✅ |
+| Backup diário disponível | 12/12 08:44 UTC (e os 7 anteriores) |
+| Cópia dentro do banco (`supabase/backup/0012_copia_antes.sql`, schema `savia_copias`, sem acesso pela API) | 3 carteiras = 3 copiadas, impressão igual, cópia não exposta |
+| Indicadores (`verificacao/carteiras_indicadores.sql`, só contagens e md5) | 3 carteiras · 3 perfis · impressão `e0c0e545…` · 30.877 bytes · 53 chaves · última gravação 10/12 |
+
+### 22.2 Migração 0012 em produção
+| Passo | Resultado |
+|---|---|
+| Compatibilidade com o frontend publicado | confirmada: `main` já grava com versão e cai no modo antigo se a função faltar; aparelho aberto com versão antiga recebe um conflito na 1ª gravação, junta e grava (ensaio 28/28) |
+| `verificacao/0012_antes.sql` | 6/6 |
+| `migrations/0012_sincronizacao.sql` | Success (aviso de "operação destrutiva" = `drop trigger if exists`, reexecutável) |
+| `verificacao/0012_depois.sql` | 12/12 |
+| Indicadores depois | **idênticos** aos de antes (nada perdido); todas as versões = 1 |
+| `verificacao/0012_teste_versao.sql` (subtransação desfeita) | grava com a versão atual (v→2) ✅ · aparelho com versão velha recusado e recebe a atual ✅ · pessoa só vê a própria carteira ✅ · anônimo não lê ✅ · teste desfeito, dados e versões iguais ✅ |
+
+### 22.3 PR #26 (PE-003) publicado
+- Conteúdo conferido: inclui a correção da ponte de devolução (`75029cf`). Preview da Vercel ok.
+- **Merge** em `main`: `cea5042` (merge commit). Vercel: "Deployment has completed".
+- gosavia.com publica a nova `main` (hashes idênticos de `hoje.js`, `devolucoes.js`, `estadoPagamento.js`, `devolucaoFolha.js`, `app.js`); nada do Bank Connect publicado (404).
+- Abertura pública do app: tela de login normal; único erro no console = renovação de uma sessão expirada deste navegador (400 em `/auth/v1/token`), comportamento esperado.
+- Regressão na `main` nova: regras 146/146; interface pe003 36 · hoje 36 · pagamentos 32 · saldo 18 · acessibilidade 56 · redesign 29 · fase3–5 · rotas (ver 22.6).
+- **Validação na carteira real**: depende do login da dona (eu não digito senha). Roteiro em 22.5. Nenhum lançamento fictício foi criado em carteira real.
+
+### 22.4 Privacidade — 0011 revista (só `savia-dev`; produção **não** alterada)
+**Diagnóstico:** login por @ e por e-mail, cadastro (disponibilidade do @) e recuperação de senha já passam pela Edge Function `entrar` (servidor), publicada em produção. As consultas abertas `wallet_email_do_usuario` e `wallet_usuario_livre` só eram usadas pelo caminho antigo do navegador, acionado **apenas** se a função não existisse (`LOGIN_TRANSICAO = true`).
+**Solução** (branch `seguranca-0011`): a 0011 original (fecha as duas consultas para anônimo e logado; servidor continua) + `LOGIN_TRANSICAO = false` (o navegador nunca mais tenta o caminho antigo; função ausente = "indisponível"). Convites (`wallet_completar_perfil`) e a busca de @ para conectar (`wallet_buscar_usuario`, só logados, sem e-mail) não mudam.
+| Teste | Resultado |
+|---|---|
+| Local, Auth oficial + PostgREST + função `entrar` (`tests/e2e/auth.test.py`): banco de hoje → 0010 → 0011 | 33/33 (anônimo e logado não descobrem e-mail; login @ e e-mail; recuperação com a mesma resposta com ou sem conta; disponibilidade pela função com limite; busca para conectar; logs limpos) |
+| Interface do login (`tests/e2e/ui_auth.test.py`) com a transição encerrada | 15/15 |
+| `verificacao/0011_antes` · `0011_depois` · reversão (local) | 3/3 · 8/8 · volta ao estado anterior |
+| **savia-dev**: antes 3/3 → 0011 → depois 8/8 | ✅ |
+| savia-dev, como visitante: **antes** `wallet_email_do_usuario('teste1')` devolvia o e-mail (200); **depois** 401 nas duas consultas; logado também 401 | ✅ |
+| savia-dev, função `entrar`: disponibilidade (@ existente → ocupado; novo → livre), senha errada e @ inexistente → mesma resposta (401 "Usuário ou senha incorretos.") | ✅ |
+| Login com senha certa no savia-dev | pendente: precisa da dona digitar a senha de @teste1 (opcional) |
+**Para produção (B6.4, com autorização):** publicar `seguranca-0011` (app) **e** aplicar `0011` no mesmo momento; reversão = `rollback/0011_reverter.sql` + voltar o commit.
+
+### 22.5 Recuperação, se algo aparecer
+- Carteira com problema por causa da 0012: `rollback/0012_reverter.sql` (tira versão; dados ficam; o app volta sozinho ao modo antigo). Conteúdo danificado: `backup/0012_restaurar.sql` (cópia de 12/12, antes da 0012) ou o backup diário do painel. Depois de alguns dias estável: `backup/0012_apagar_copia.sql` (decisão da dona).
+- PE-003 com problema: reverter o merge `cea5042` na `main` (a Vercel publica de novo). Os dados novos ficam no JSON.
+- **Conferir na carteira real (dona, sem lançar nada de teste):** Hoje abre; "Precisa de atenção" recolhida com contagem e urgentes; Organizar → mover uma conta para o próximo ciclo → Desfazer; um pagamento já pago aparece igual; semanas fechadas iguais; saldos e dívidas iguais aos de antes; abrir em dois aparelhos, mudar algo em cada um → as duas mudanças ficam.
+
+### 22.6 Pendências para a B6.4
+1. Autorizar a publicação da `seguranca-0011` + 0011 em produção (privacidade).
+2. 0013–0016, funções bancárias, secrets, Production na Plaid — nada feito.
+3. Safari e iPhone reais.
+4. Site URL do Auth ainda no domínio de transição.
