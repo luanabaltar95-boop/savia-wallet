@@ -101,12 +101,13 @@ async def main():
             m = await pg.locator("#lg-msg").inner_text()
             check("Não consegui entrar agora" in m and not any("wallet_email_do_usuario" in u for u in rede), f"{nome}: mensagem de indisponível e nada do login antigo")
             await pg.close()
-        # Função ainda não publicada (404) + transição ligada: login antigo, que a 0011 já fechou
+        # Função sumiu (404) com a transição ENCERRADA (B6.3): indisponível, e o navegador
+        # nunca consulta @ → e-mail nem @ livre (as consultas antigas nem são tentadas)
         pg, erros, rede = await pagina(b)
         await pg.route("**/functions/v1/entrar", lambda r: r.fulfill(status=404, body="{}"))
         await entrar(pg, "@ana", "senhaTeste123")
         m = await pg.locator("#lg-msg").inner_text()
-        check(any("wallet_email_do_usuario" in u for u in rede) and "incorretos" in m, "404 na transição: tenta o caminho antigo, que já está fechado pela 0011 (não entra)")
+        check("Não consegui entrar agora" in m and not any("wallet_email_do_usuario" in u or "wallet_usuario_livre" in u for u in rede), "404 com a transição encerrada: indisponível, sem caminho antigo")
         await pg.close()
         await b.close()
     print(f"\n{ok} ok, {falhas} falharam")
