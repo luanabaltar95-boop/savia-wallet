@@ -27,6 +27,7 @@
 - Pagamento processando ("Ainda processando" ao pagar): comprometido no plano, o banco continua mostrando o dinheiro, "ainda vai sair" no topo; "Saiu da conta" desconta uma vez só.
 - Pagamento devolvido (total ou parte), com motivo e destino (neste ciclo, próximo — sugerido —, organizar depois); funciona em semana fechada sem reabrir; desfazer.
 - Pronto para a B5 do Bank Connect (pendente/confirmada/estorno com chave idempotente), sem implementar a B5.
+- (B6.3) Ponte para o Bank Connect corrigida antes do merge: um crédito só vira devolução quando vier classificado como pagamento devolvido **e** confirmado pela pessoa; reembolso, estorno comercial, transferência revertida e pendente removida nunca restauram a obrigação (mesma regra da B5).
 - Testes: 20 de regras + 36 de interface; suites existentes passando (2 testes ajustados à regra nova de atenção).
 
 ## 2026-12-09 — Bank Connect: validação real no Sandbox da Plaid (preview + savia-dev; nada em produção)
