@@ -16,6 +16,7 @@ import { usaEntradas, entradasDaSemana, totalEntradas, calcsUsadas, lista as lis
 import { liquidoFonte } from "./extra.js";
 import { guardarPorSemana } from "../goals/modelo.js";
 import { camada, camadaDe } from "../goals/estrategia.js";
+import { itensDevolvidos, devolvidoAoCaixa, taxasDevolucao } from "./devolucoes.js";
 
 // O plano começa em seed.inicio (primeiro pagamento depois de montar a carteira)
 
@@ -69,13 +70,14 @@ export function rendaEfetiva(seed, state, iso) {
   if (usaEntradas(state, iso)) {
     // Entradas cadastradas: o fixo já é certo; variáveis entram com o previsto
     const temFixo = listaEntradas(state).some((e) => e.tipo === "fixo");
-    const base = rendaDa(state, iso) + (temFixo ? 0 : seed.metas.piso);
+    const base = rendaDa(state, iso) + (temFixo ? 0 : seed.metas.piso) + devolvidoAoCaixa(state, iso) - taxasDevolucao(state, iso);
     return { valor: Math.max(0, base - jurosDa(state, iso)), previsao: !temFixo };
   }
   const salario = Number((state.renda[iso] || {}).salario) || 0;
   const extras = rendaDa(state, iso) - salario; // Lyft, ajudas, recebimentos
   // Sem salário digitado: usa a meta como previsão do salário e soma os extras já registrados
-  const base = salario > 0 ? salario + extras : seed.metas.piso + extras;
+  // Pagamento devolvido com evidência de que o dinheiro não saiu (ou voltou) volta a ficar disponível; taxa informada sai
+  const base = (salario > 0 ? salario + extras : seed.metas.piso + extras) + devolvidoAoCaixa(state, iso) - taxasDevolucao(state, iso);
   // Juros e multas pagos na semana saem do dinheiro disponível
   return { valor: Math.max(0, base - jurosDa(state, iso)), previsao: !(salario > 0) };
 }
@@ -107,7 +109,7 @@ const MESES_FREQ = { mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual
 // Item vale nesta semana? (respeita desde / ate)
 const ativo = (it, iso) => (!it.desde || iso >= it.desde) && (!it.ate || iso <= it.ate);
 
-function baseItems(seed, state, payday) {
+export function baseItems(seed, state, payday) {
   const iso = toISO(payday);
   const items = [];
   const add = (it) => items.push({ acao: "guardar", ...it });
@@ -199,7 +201,7 @@ export function ordemDaSemana(state, iso, sugerida) {
   if (!minha || !minha.length) return sugerida;
   const pos = new Map(minha.map((id, k) => [id, k]));
   // Parte ligada a uma conta da minha ordem (resto "~r" ou carregada "@semana") fica junto dela
-  const base = (id) => String(id).split("@")[0].split("~")[0];
+  const base = (id) => String(id).split("@")[0].split("~")[0].split("^")[0];
   const p = (i) => (pos.has(i.id) ? pos.get(i.id) : pos.has(i.restoDe) ? pos.get(i.restoDe) + 0.5 : pos.has(base(i.id)) ? pos.get(base(i.id)) + 0.25 : Infinity);
   const travados = sugerida.filter((i) => i.travado);
   const resto = sugerida.filter((i) => !i.travado).map((i, k) => ({ i, k })).sort((a, b) => p(a.i) - p(b.i) || a.k - b.k).map((x) => x.i);
@@ -235,6 +237,16 @@ export function allocate(week, renda) {
   });
   incluidas.forEach((i) => { cover[i.id] = i.valor; rest -= i.valor; });
   return { cover, ataque: Math.max(0, rest), falta: rest < -0.005 ? Math.round(-rest * 100) / 100 : 0 };
+}
+
+// Contas que saíram deste ciclo porque eu antecipei (trouxe para um ciclo anterior)
+export function antecipadasDe(state, iso) {
+  const out = new Set();
+  Object.entries(state.antecipados || {}).forEach(([para, m]) => {
+    if (para >= iso) return;
+    Object.values(m || {}).forEach((a) => { if (a && a.de === iso) out.add(String(a.id)); });
+  });
+  return out;
 }
 
 // Semana completa, já com o que veio da semana anterior
@@ -307,7 +319,17 @@ function buildWeekRaw(seed, state, payday, iso) {
     if (adiados[i.id]) return [{ ...i, adiado: true }];
     return [i];
   };
-  const items = [...carry, ...baseItems(seed, state, payday)].flatMap(marcar);
+  // Antecipadas: a conta de um ciclo futuro veio para este (id "<id>^<ciclo de origem>", vencimento original);
+  // no ciclo de origem ela não aparece de novo. Devolvidas: a obrigação que voltou (core/devolucoes.js).
+  const sairam = antecipadasDe(state, iso);
+  const daqui = baseItems(seed, state, payday).filter((i) => !sairam.has(String(i.id)));
+  const vieram = Object.entries((state.antecipados || {})[iso] || {}).flatMap(([chave, a]) => {
+    if (!a || !a.de || a.de <= iso) return [];
+    const orig = baseItems(seed, state, fromISO(a.de)).find((i) => String(i.id) === String(a.id));
+    return orig ? [{ ...orig, id: chave, antecipadoDe: a.de }] : [];
+  });
+  const devolvidos = itensDevolvidos(state, iso).map((d) => ({ ...d, vence: d.vence ? fromISO(d.vence) : null, atrasado: !!d.vence && fromISO(d.vence) < payday }));
+  const items = [...carry, ...daqui, ...vieram, ...devolvidos].flatMap(marcar);
   const sum = (g) => items.filter((i) => g.includes(i.grupo)).reduce((a, b) => a + b.valor, 0);
   const precisa = sum(["contas", "investimento", "minimos", "vida", "pedidos"]);
 
@@ -355,7 +377,7 @@ export function serieAtaque(seed, state, from, semanas = 156) {
 export function pagoDe(state, id) {
   let total = 0, quitado = false, data = null;
   Object.values(state.pagos || {}).forEach((sem) => Object.entries(sem || {}).forEach(([k, p]) => {
-    if (k !== id && k.split("@")[0] !== id) return;
+    if (k !== id && k.split("@")[0].split("^")[0] !== id) return;
     if (p === true) { quitado = true; return; }
     if (!p || typeof p !== "object") return;
     total += (Number(p.valor) || 0);

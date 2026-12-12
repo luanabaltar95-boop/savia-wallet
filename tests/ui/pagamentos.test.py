@@ -31,7 +31,9 @@ async def entrar(c, u, preparar=None):
     await pg.fill("#lg-user", "@" + u); await pg.fill("#lg-pass", senha); await pg.click("#login button[type=submit]"); await pg.wait_for_timeout(1800)
     return pg
 
-async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(500)
+# PE-003: "Precisa de atenção" é recolhida por padrão; abro como a pessoa faria antes de ler/agir nela
+ABRE_ATENCAO = "(()=>{const d=document.querySelector('#sec-atencao'); if(d && !d.open){ d.open=true; d.dispatchEvent(new Event('toggle')); }})()"
+async def ir(pg, h): await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(500); await pg.evaluate(ABRE_ATENCAO)
 mock = lambda pg: pg.evaluate(f"localStorage.getItem('{MOCK}')")
 
 # Cartão Verde vence 2 dias depois do próximo pagamento (dentro do ciclo, qualquer que seja o dia do teste)
@@ -65,13 +67,15 @@ async def main():
                 await pg.click("#rv-escolha"); await pg.wait_for_timeout(400)
                 check(not await pg.locator(".prio-card").count() or not await pg.locator(FALTA).count() or (await pg.locator(FALTA).first.inner_text()) != f0, "aplicar cobre (ou reduz) o que faltava do cartão")
                 await pg.click("#organizar"); await pg.wait_for_timeout(200)
-                check(await pg.locator("#ordem-sugerida").count() == 1, "Organizar tem 'Restaurar ordem sugerida'")
+                check(await pg.locator("#ordem-sugerida").count() == 1, "Organizar tem 'Restaurar sugestões'")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
                 check(await pg.locator(".prio-card").count() == 1, "restaurar a ordem sugerida desfaz")
                 await pg.click("#organizar"); await pg.wait_for_timeout(200)
                 await pg.click("#revisar-abrir"); await pg.click("#rv-atrasar"); await pg.wait_for_timeout(300)
                 if await pg.locator(".fica-card").get_attribute("open") is None: await pg.click(".fica-card > summary")
-                check("passei para a próxima" in await pg.locator(".fica-card").inner_text() and not await pg.locator(".prio-card li", has_text="Cartão Verde").count(), "deixar o cartão atrasar: vai para a próxima, com a escolha visível")
+                await pg.evaluate(ABRE_ATENCAO)
+                # PE-003: passar para depois não apaga o risco — continua em Precisa de atenção, marcado
+                check("Passei para depois" in await pg.locator(".prio-card li", has_text="Cartão Verde").inner_text(), "deixar o cartão atrasar: a escolha fica visível e o risco continua em atenção")
                 await pg.click("#organizar"); await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300); await pg.click("#organizar")
                 await pg.locator("#sec-semana .ct-lista > .ct-linha .ct-abrir").last.click(); await pg.wait_for_timeout(200)
                 await pg.click("[data-dt=topo]"); await pg.wait_for_timeout(300)

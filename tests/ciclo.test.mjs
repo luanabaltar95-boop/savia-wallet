@@ -88,14 +88,16 @@ t("o indicador não soma o acumulado: atrasadas vão para pendências anteriores
   sim(!c.proximos.some((x) => x.item && x.item.atrasado), "nenhuma atrasada em próximos ciclos");
 });
 
-t("conta sem dinheiro que vence antes do próximo pagamento → atenção; conta que passei para a próxima → próximos ciclos", () => {
+t("conta sem dinheiro que vence antes do próximo pagamento → atenção; passar para a próxima não apaga o risco (PE-003)", () => {
   ciclo(DEZ11);
   const st = carteira(0);
   let c = cl(st);
   sim(c.atencao.some((x) => x.id === "net"), "Internet (15/12) sem dinheiro: atenção");
   st.adiados = { [DEZ11]: { net: true } };
   c = cl(st);
-  sim(!c.atencao.some((x) => x.id === "net") && c.proximos.some((x) => x.id === "net"), "adiada: próximos ciclos, sem sumir");
+  const a = c.atencao.find((x) => x.id === "net");
+  sim(a && a.adiadoPorMim, "adiada mas vence antes do próximo dinheiro: continua em atenção, marcada");
+  sim(!c.proximos.some((x) => x.id === "net"), "não aparece duas vezes");
 });
 
 t("mais dinheiro cobre a atenção; menos dinheiro reorganiza", () => {

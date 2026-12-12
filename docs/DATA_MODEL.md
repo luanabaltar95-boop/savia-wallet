@@ -88,6 +88,11 @@ beneficio: { id, cartao, tipo, valor, periodo, usado }
 - `pagos[…].agendado: true` — continua agendado até eu confirmar (`false`). Registro antigo sem a marca: agendado enquanto a data não chega.
 - `ordem: { <semana>: [id…] }` — minha ordem da semana (só o que não está comprometido).
 - `adiados: { <semana>: { <id>: true } }` — passei para a próxima semana.
+- `adiados` em cadeia (PE-003): passar para um ciclo posterior marca a conta em cada ciclo do caminho (`<id>`, depois `<id>@<ciclo>`); o vencimento nunca muda.
+- `antecipados: { <semana>: { "<id>^<ciclo de origem>": { id, de, em } } }` — conta de um ciclo futuro trazida para este; no ciclo de origem ela não aparece.
+- `pagos[…].processando: true` (com `agendado: true`) — informei que paguei, o banco ainda não debitou. `saiuEm` (ms) quando confirmo que saiu; o débito entra no saldo nessa hora. `origem`/`transacoes` quando veio do Bank Connect.
+- `devolucoes: [{ id, iso, item, nome, valor, total, motivo, voltou, processando, taxa, banco, cartao, destino, isoDestino, isoRegistro, conta: { grupo, vence, naoAtrasa, semParcial }, data, ts, origem, chave }]` — pagamento devolvido (total ou parte). O pagamento original continua em `pagos`; a obrigação volta como item `dv:<id>` no ciclo `isoDestino`.
+- `movs[].tipo: "devolucao"` — pagamento de cartão devolvido (a dívida volta a subir pelo valor).
 - `avulsos: [{ id, nome, valor, data, banco, cartao, semana }]` — pagamento de cartão sem mínimo em aberto naquela semana.
 - `pagos[…].reserva: true` — dinheiro **reservado** para um compromisso (não é pagamento). Ao pagar, vira `reserva: false` + `pagoEm`.
 - Ids de partes: `<id>@<semana>` (carregada de outra semana) e `<id>~r` (resto de parte paga de conta que não pode atrasar, na mesma semana).
