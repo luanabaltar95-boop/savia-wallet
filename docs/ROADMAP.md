@@ -184,6 +184,14 @@ Feito em `evolucao-002-pagamentos`: débito automático em conta, agendado, paga
 - Mudanças futuras viram itens com `desde`/`ate` (o plano já entende).
 - Nada no servidor.
 
+### R3. Metas adicionais de renda (mensal e semanal) — registrado em 12/12/2026, não implementado
+- Meta de renda por semana e por mês, ao lado da meta de quitação; mostra quanto falta e o que muda no plano se a meta for batida.
+- Arquitetura: dado em `config.metasRenda[]`; cálculo no Goal Engine (mesma busca do R2); nada no servidor.
+
+### R4. Projeção de quitação com mudanças futuras de custos — registrado em 12/12/2026, não implementado
+- "A partir de março o aluguel sobe 100": a projeção de quitação já considera a data.
+- Arquitetura: itens com `desde`/`ate` (o plano já entende) + `simular()` do R2.
+
 ## Próximo
 1. **Futuras automáticas:** distribuir o valor pelas semanas até a data conforme a folga de cada semana; avisar quanto falta e sugerir extra.
 2. **Carteira familiar:** tabela `wallet_workspaces` + `wallet_membros (papel: dono|editor|leitor)`; objetivos com `workspace_id`; RLS por membro.

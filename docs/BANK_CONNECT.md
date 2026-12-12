@@ -785,3 +785,136 @@ Pendente → processando → confirmada, pagamento devolvido e pendente removida
 **Evoluções preparadas, não implementadas:** reserva de proteção por conta e simulador de futuro (`ROADMAP.md`, R1 e R2).
 
 Fontes: Plaid Docs — Trial plans e billing (plaid.com/docs/account/billing), produtos do Trial (support.plaid.com, "How do I add new Plaid products"), Transactions e `/transactions/sync`, Transaction states, Balance, Liabilities, Webhook verification, Items/webhooks e update mode, OAuth guide, Institutions API; Apple Developer — FinanceKit.
+
+## 20. B5.1 — Validação final da Conciliação Inteligente (12/12/2026)
+
+Somente `savia-dev` (Savia Testes) e Plaid **Sandbox**. Nenhum banco real, nenhuma vaga do Trial, nada pago, nada em produção, nada em `main`.
+
+### 20.1 Como foi feito
+1. Auditoria do código da B1–B5 contra os requisitos (11 seções do pedido).
+2. Lacunas corrigidas com testes: `tests/b51.test.mjs` (19), novos casos em `movimentos` (+3) e `integracao` (+1), função `banco` (+1 Deno), interface `tests/ui/b51.test.py` (17).
+3. Eventos **reais** da Plaid no Sandbox (§20.4): eles acharam **4 erros** que os testes locais não pegavam (corrigidos).
+
+### 20.2 Matriz de requisitos
+
+Legenda: ✅ já implementado e validado · 🧪 implementado, precisava de testes (feitos agora) · 🔧 corrigido nesta etapa · ⛔ não implementado · 🚧 bloqueado por limitação externa
+
+**1. Automação progressiva**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Sincronização automática (webhook + cursor) | ✅ | §18; Sandbox real: webhook trouxe pendente→confirmada sem ação manual (§20.4) |
+| Regras automáticas só com autorização explícita | 🔧 | Antes: servidor exigia `p_autorizo`, mas não havia tela. Agora: proposta "Fazer isso sozinho daqui pra frente?" com critérios visíveis e botão "Autorizo esta regra"; nunca criada sozinha |
+| Regras opcionais, auditáveis, reversíveis, fáceis de desligar | 🔧 | "Regras automáticas": lista, desligar/religar (nova versão em `bank_regras`); conferência guarda `regra`/`versao`; Desfazer em cada uma |
+| Confirmação manual para o desconhecido/ambíguo | ✅ | perguntas, "outra coisa", escolha manual (🔧 agora lista qualquer conta/entrada) |
+| Critérios: instituição, conta, moeda, descrição, recorrência, valor, data, histórico | 🔧 | proposta só após **2 confirmações** do mesmo compromisso pela **mesma conta**, mesma **moeda**, com **trecho da descrição**; valor com tolerância pela variação vista; janela de ±3 dias |
+| Nunca só pelo valor | 🔧 | regra sem descrição não automatiza (`regras.js`); testes `integracao` e `b51` |
+
+**2. Entradas**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Reconhecer salário / confirmar entrada prevista | ✅🔧 | 🔧 fixo que "entra sozinho" no dia continua esperando o depósito (antes ficava sem candidato) |
+| Preservar previsão original e registrar valor real | ✅ | `previsto` × `valor` (teste b51) |
+| Entradas parciais | 🔧 | 2ª parte via "mais uma parte" (`somar_entrada`), desfazer volta à 1ª |
+| Valor diferente / atrasada | 🔧 | escolha manual "É outra entrada" (qualquer entrada aberta da semana) |
+| Múltiplas fontes | ✅ | cada entrada é um alvo próprio |
+| Regras recorrentes autorizadas | 🔧 | ver 1 |
+| Recálculo da Hoje | ✅ | entradas confirmadas alimentam `rendaEfetiva` (suites hoje/pagamentos/saldo) |
+| Não duplicar entradas | ✅ | alvo único por período (carteira e servidor); repetir não reaplica |
+
+**3. Recorrentes e cartões**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Netflix cadastrada no Amex reconhecida sem 2ª despesa | 🔧 | tipo `assinatura_no_cartao` (só liga; a cobrança já é contada por `cobrancasNoCartao`) — teste b51 |
+| Não confundir com pagamento da fatura | 🔧 | crédito com texto de pagamento continua pagamento; 🔧 (Sandbox real) par de pagamento só entre contas diferentes |
+| Compra no cartão | ✅ | Sandbox real: +45 na dívida |
+| Pagamento de fatura | ✅ | B1/B5 |
+| Juros e taxas | 🔧 | tipo `juros_taxas` (despesa + dívida), categoria `juros` — Sandbox real: +18,40 na dívida |
+| Estorno comercial / reembolso | ✅🔧 | 🔧 (Sandbox real) "REFUND" com categoria TRANSFER_IN virava pagamento da fatura |
+| Pagamento devolvido | ✅🔧 | 🔧 (Sandbox real) "TRANSFER" contém "NSF" e marcava transferências como devolução; 🔧 devolução de pagamento já ligado ao banco era bloqueada |
+| Transferência entre contas próprias | ✅ | Sandbox real: "TRANSFER REVERSAL" → `transferencia_revertida` (+200 na conta) |
+| Despesa econômica × saída de caixa × redução de dívida | ✅ | gasto/mov de cartão/pagamento separados (B1, ADR-027) |
+
+**4. Primeira conexão de uma carteira existente (crítico)**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Cenário fictício de carteira usada há meses | 🧪 | `b51`: contas manuais, cartão com dívida, 6 recorrentes (uma no cartão), pagamentos históricos, 2 semanas fechadas, entradas previstas, pagamento processando, devolução |
+| Vincular às contas existentes, sem contas duplicadas | ✅ | vínculo explícito (B3); teste: nenhuma conta nova |
+| Sem despesas/pagamentos duplicados | 🔧 | tipo `ja_registrado` liga débito a pagamento/gasto já registrado à mão; 2ª passada da mesma sincronização não muda nada |
+| Históricos e semanas fechadas preservados | 🔧 | semanas fechadas fora dos alvos + recusa `SEMANA_FECHADA`; teste compara byte a byte |
+| Data de início da integração | 🔧 | = criação da conexão (`bank_conexoes.criada_em`) |
+| Movimentos anteriores só para consulta | 🔧 | "Antes da conexão · só consulta": sem sugestão, sem operação (pendente ainda em curso é a exceção) |
+| Não substituir saldos/dívidas/valores manuais | ✅🔧 | saldo do banco: já mostrava diferença (B4); 🔧 dívida do cartão: "Para revisar: a Savia calcula X; o banco diz Y" — nunca troca sozinha |
+
+**5. Saldos e classificação**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Saldo do banco separado do calculado | ✅ | B4 + Sandbox |
+| Dinheiro comprometido em processando | ✅ | PE-003 "ainda vai sair" |
+| Sem dupla contagem ao debitar | ✅ | Sandbox real: processando não mexe no saldo; confirmada desconta uma vez (1000 → 992,82) |
+| Data bancária desconhecida não inventada | ✅ | `saldo_em` nulo fica "não informado" |
+| Última sincronização correta | ✅ | §18 |
+| Investimentos fora do dinheiro operacional | ✅ | §18 |
+| HSA como recurso restrito | 🔧 | antes, HSA (depository) entrava como **conta corrente na soma**; agora tipo `outro` + subtipo, "restrito · fora da soma" |
+| Empréstimos como dívidas | ✅ | §18 |
+| Crédito disponível não é dinheiro | ✅ | "(não é dinheiro)" |
+| Juros/parcela/vencimento de empréstimo só se o provedor informar | 🔧 | normalizador lê `liabilities.student` e `.mortgage`; ausente = null; tela diz o que falta completar à mão. Sandbox real: estudantil com parcela 25, vencimento e 5,25% a.a. |
+| Preenchimento manual para o que falta | ✅ | Dívidas continua editável |
+
+**6. Segurança das decisões**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Lote | ✅🧪 | cada item é tudo-ou-nada; um item ruim não impede os outros |
+| Conta errada | ✅ | trocar vínculo; Desfazer |
+| Conciliação repetida | ✅ | `repetida` sem reaplicar |
+| Desfazer depois de mudanças mais novas | 🔧 | recusa `MUDOU_DEPOIS` em vez de apagar a mudança |
+| Dois aparelhos | 🧪 | ids determinísticos + `mesclar`: um gasto e um movimento de cartão |
+| Falha de rede ao salvar / retry | 🔧 | carteira grava **antes** do histórico; histórico ausente é reenviado ao abrir Bancos; 23505 = adota o registro existente |
+| Falha entre servidor e carteira | 🔧 | ordem invertida: nunca há "concluída" no servidor sem a carteira gravada neste aparelho; o inverso (carteira sem histórico) aparece como "histórico pendente" e é reenviado |
+| Semanas fechadas | 🔧 | `SEMANA_FECHADA` |
+
+**7. Pendentes e devolvidos — Sandbox**
+| Requisito | Estado | Evidência |
+|---|---|---|
+| Pendente → confirmada | ✅ (real) | usuário dinâmico da Plaid + `/transactions/refresh`: 18 pendentes confirmadas (`id_pendente_origem`), via webhook |
+| Pendente removida (sem confirmar) | 🚧 | o Sandbox não cria esse evento sob comando; coberto por testes controlados (B5) |
+| Pagamento devolvido | ✅ (real) | `/sandbox/transactions/create` → crédito "RETURNED PAYMENT" → devolução escolhida |
+| Reembolso | ✅ (real) | idem |
+| Transferência revertida | ✅ (real) | idem |
+| Janela de 15 dias | 🔧 | só sugere; fora dela, "Qual pagamento?" (até 90 dias) e, sem limite, a devolução manual da PE-003 |
+
+**8. Interface** — Hoje, Minhas contas, Bancos, Conferir, Dívidas, semanas fechadas: ✅ suites de interface (Chrome/Playwright, 320/390/430/1280 px). Safari e celular real: 🚧 não disponíveis neste ambiente (pedir à dona antes da B6).
+
+**9. Roadmap** — reserva de proteção (R1), simulador (R2), metas de renda mensal/semanal (R3), projeção de quitação com mudanças futuras (R4): ⛔ registrados em `ROADMAP.md`, sem implementar.
+
+### 20.3 Ferramentas só-Sandbox na função `banco`
+`sandbox_simular` com `dinamico: true` (Tartan Bank, usuário `user_transactions_dynamic`), `sandbox_transacoes` (até 10, **cenários fixos** — compra, pagamento, devolvido, reembolso, transferencia_revertida, juros —, valor 0–5000, nada de texto livre) e `sandbox_refresh`. Recusadas fora do Sandbox em duas camadas (`logica.ts` e a lista `SO_SANDBOX` em `plaid.ts`). Teste Deno 29. Publicadas no `savia-dev` em 09/12 (banco e banco-webhook, pacote do commit `0f8ff9a`).
+
+### 20.4 Validação real no Sandbox (09–12/12, conta @teste2)
+- Conexão Tartan (dinâmica): 7 contas; empréstimo estudantil com dados reais da Plaid; hipoteca **sem** passivo retornado (o Sandbox não informou) — fica para preencher à mão.
+- Pendente → confirmada: 18 pares reais (`motivo_remocao = confirmada`).
+- 6 transações criadas pela Plaid e classificadas pelo código do app numa **cópia em memória** da carteira de teste (nada gravado; carteira conferida idêntica depois): compra, conta já paga, juros, reembolso, transferência revertida, devolução — efeitos corretos; desfazer tudo volta ao início.
+- Cadeia pendente → processando → confirmada (herança automática) com um par real: saldo só muda na confirmada.
+- **O que é simulação local:** a carteira de teste em memória; os movimentos e a confirmação são eventos reais da Plaid Sandbox.
+
+### 20.5 Riscos que restam
+- Classificação por texto/categoria é heurística: bancos reais escrevem diferente. Mitigação: nada que mude dívida é automático; tudo tem Desfazer.
+- Regras automáticas ficam no histórico do servidor como `por = pessoa` (a RPC não recebe a regra); a versão da regra fica na carteira. Mudar exigiria migração nova — não feita.
+- Dois aparelhos com decisões **diferentes** para o mesmo movimento: o histórico adota a primeira; a carteira mescla as duas (operações idempotentes). Raro; aparece em "Já conferidos".
+- Safari e celular real não testados.
+
+### 20.6 Checklist da B6 (nada executado; cada item pede aprovação)
+| Item | Estado | Antes de ligar |
+|---|---|---|
+| 0012 em produção | último estado conhecido (07/12): **não aplicada**; não consultei produção | a dona roda `verificacao/0012_antes.sql` (só leitura) e aplica `RELEASE_002` |
+| 0013, 0014, 0015 | só no `savia-dev` | aplicar em ordem, cada uma com antes/depois/reversão; 0011 continua fora |
+| RLS | 141/141 local; API 11/11 + 41/41 | revisão independente antes de produção |
+| Tokens | cofre AES-GCM por pessoa/item/ambiente; só no servidor | chaves **novas** em produção (`SAVIA_BANK_CHAVES`, `SAVIA_HMAC_SEGREDO`) |
+| Sandbox × produção | `configPlaid` recusa Production; ferramentas `sandbox_*` recusadas fora do Sandbox | liberar Production é mudança revisada, nunca automática |
+| Webhooks | verificação JWT/ES256 da Plaid; 9 tipos validados | URL de produção no item; testar com o primeiro item |
+| OAuth | redirect do preview validado no Sandbox | registrar `https://gosavia.com/contas/bancos` na Plaid |
+| Verificações da Plaid | perfil e pedido de produção: conferir no painel (não mexi) | perfil público do app + aprovação |
+| Limites e custos | abrir o app não chama a Plaid; "Saldo agora" é a única chamada paga por uso; `refresh` nunca em produção | Trial: 1 item por vez (vagas não voltam) |
+| Rollback | `rollback/0013–0015_reverter.sql`; desligar a seção "Bancos" volta o app ao manual | sem voltar a políticas vulneráveis sem decisão da dona |
+| Dados existentes | primeira conexão não aplica nada retroativo; diferenças para revisar | backup/export da carteira antes |
+| Ordem dos PRs | **#26 (PE-003) → #25 (B1–B5.1)** | preview de produção conferido entre os dois |
+| Primeiro Citibank real | — | só depois de tudo acima, com a dona fazendo o login no banco; um item; acompanhar a primeira sincronização e a conferência |

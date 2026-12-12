@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-12 — Bank Connect B5.1: validação final da conciliação (branch `bank-connect-001`; só savia-dev + Sandbox)
+- Primeira conexão de carteira antiga: data de início da integração, "Antes da conexão · só consulta", semanas fechadas protegidas, "já registrado" sem duplicar, diferença de dívida do cartão para revisar.
+- Assinatura cobrada no cartão sem 2ª despesa; juros/tarifas; entradas parciais, diferentes e atrasadas; devolução fora da janela de 15 dias.
+- Regras automáticas com autorização explícita (proposta após 2 confirmações iguais, com descrição), desligar/religar.
+- Segurança: desfazer recusa mudança mais nova; carteira grava antes do histórico; histórico reenviado; HSA restrita; empréstimos com dados do provedor.
+- Sandbox real (usuário dinâmico + transações criadas pela Plaid): 4 erros encontrados e corrigidos (NSF em TRANSFER; REFUND no cartão; par de pagamento na mesma conta; devolução de pagamento já ligado).
+- Testes: regras 255/255, RLS 141/141, API 52/52, funções 7+29, ensaio 0015 8/8, interface 12 suites (b51 17/17). Matriz em BANK_CONNECT §20.
+
 ## 2026-12-09 — Bank Connect B5: conciliação inteligente (branch `bank-connect-001`; 0015 só no savia-dev)
 - PE-003 integrada à branch do Bank Connect (PR #26 continua separado para `main`).
 - Estorno ≠ devolução: 8 tipos de movimento; nenhuma dívida restaurada sozinha; a ponte da PE-003 só aceita devolução confirmada.
