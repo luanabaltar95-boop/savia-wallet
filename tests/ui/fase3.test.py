@@ -17,6 +17,8 @@ def check(c, n):
 
 async def contexto(b, w=390, h=844):
     c = await b.new_context(viewport={"width": w, "height": h})
+    # Data fixa: os perfis de demonstração têm gastos até 09/12/2026; a lista por período depende do dia
+    await c.clock.install(time="2026-12-09T12:00:00")  # relógio anda normalmente a partir daí
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
     await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
     await c.route("https://open.er-api.com/**", lambda r: r.fulfill(content_type="application/json", body='{"result":"success","rates":{"USD":1,"BRL":5,"ARS":1000}}'))
