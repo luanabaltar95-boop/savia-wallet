@@ -180,7 +180,8 @@ export function aplicarDecisao(seed, state, dec, info = {}, agora = Date.now()) 
   if (conciliacaoDe(state, tx.chave)) return { ok: true, repetida: true, conciliacao: conciliacaoDe(state, tx.chave) };
   const chave = chaveAlvo(dec.alvo);
   if (chave && dec.alvo.periodo && ["entrada", "conta"].includes(dec.alvo.tipo) && alvosConciliados(state).has(chave) && dec.tipo !== "pagamento_confirmado"
-    && !((dec.operacoes || []).length && dec.operacoes.every((o) => o.tipo === "somar_entrada"))) { // 2ª parte de uma entrada
+    // exceções: 2ª parte de uma entrada; devolução de um pagamento que já foi ligado ao banco (é outro movimento do mesmo pagamento)
+    && !((dec.operacoes || []).length && dec.operacoes.every((o) => o.tipo === "somar_entrada" || o.tipo === "registrar_devolucao"))) {
     return { ok: false, erro: "ALVO_JA_CONCILIADO" };
   }
   // Semana fechada: só ligar/confirmar (sem mudar valores); pagar, entrada ou gasto nela, nunca em silêncio

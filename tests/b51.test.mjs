@@ -207,6 +207,21 @@ t("pagamento devolvido com mais de 15 dias: não sugere sozinho, mas deixo escol
   eq((st.devolucoes || []).length, 1);
 });
 
+t("pagamento já ligado ao banco e depois devolvido: a devolução é aceita (Sandbox real mostrou o bloqueio)", () => {
+  const st = carteiraAntiga();
+  st.pagos[DEZ11].seguro = { valor: 120, data: "2026-12-12", ts: Date.parse("2026-12-12T12:00:00Z"), banco: "chase" };
+  const l1 = linha("acc-chk", -120, "2026-12-12", { descricao: "INSURANCE CO" });
+  let { ctx, decs } = decidirTudo(st, [l1]);
+  eq(decs[0].tipo, "ja_registrado");
+  sim(aplicar(st, ctx, decs[0]).ok);
+  ({ ctx, decs } = decidirTudo(st, [l1, linha("acc-chk", 120, "2026-12-14", { descricao: "RETURNED PAYMENT INSURANCE" })]));
+  const dv = decs[1];
+  eq([dv.tipo, dv.alvo && dv.alvo.id], ["pagamento_cartao_devolvido", "seguro"]);
+  const r = aplicar(st, ctx, dv, { confirmadoPelaPessoa: true, info: { destino: "proximo", motivo: "recusado" } });
+  sim(r.ok, r.erro);
+  eq(estadoPagamento(st, DEZ11, "seguro").estado, "devolvido");
+});
+
 // ======================================================================
 console.log("\n== Segurança das decisões ==");
 t("desfazer depois de uma mudança mais nova: recusa (não apaga a mudança)", () => {

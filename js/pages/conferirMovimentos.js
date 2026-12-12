@@ -83,7 +83,8 @@ async function registrarNoServidor(ctx, c) {
   if (c.servidor || !c.linha || c.desfeitaEm) return true;
   let alvo = c.alvo && c.alvo.id != null && ["entrada", "conta", "cartao", "banco", "transferencia"].includes(c.alvo.tipo) ? c.alvo : null;
   // 2ª parte de uma entrada: sem período (o índice "um por período" é da 1ª parte)
-  if (alvo && c.ops.some((o) => o.tipo === "somar_entrada")) alvo = { tipo: alvo.tipo, id: alvo.id };
+  // e devolução (o mesmo pagamento já tem a conciliação da saída)
+  if (alvo && c.ops.some((o) => o.tipo === "somar_entrada" || o.tipo === "registrar_devolucao")) alvo = { tipo: alvo.tipo, id: alvo.id };
   const s = await servico().registrarConciliacao(c.linha, tipoServidor(c), alvo, c.ops.map((o) => o.idempotencia)).catch(() => ({ ok: false }));
   if (!s || !s.ok || !s.id) return false;
   ctx.state.conciliacoes = (ctx.state.conciliacoes || []).map((x) => (x.id === c.id ? { ...x, servidor: s.id, ...(s.jaExistia ? { outroAparelho: true } : {}) } : x));
