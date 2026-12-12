@@ -108,5 +108,12 @@ t("categoria TRANSFER_IN não é devolução (TRANSFER contém 'NSF'): achado no
   const d = MV.classificarMovimento({ chave: "k", conta: "acc-chk", valor: 45, data: "2026-12-09", moeda: "USD", descricao: "SAVIA TESTE LOJA REFUND", categoriaProvedor: "TRANSFER_IN" }, ctxT);
   if (d && d.tipo === "pagamento_cartao_devolvido") throw new Error("virou devolução");
 });
+t("cartão: crédito 'REFUND' com categoria TRANSFER_IN é reembolso; 'PAYMENT THANK YOU' continua pagamento (Sandbox real)", () => {
+  const ctxC = { vinculos: { "acc-cc": { tipo: "cartao", id: "amex" } }, pagamentos: [], planejadas: [], entradas: [], transferencias: [], compras: [], recentes: [], ligacoes: new Map(), conciliados: new Set() };
+  const r = MV.classificarMovimento({ chave: "r", conta: "acc-cc", valor: 45, data: "2026-12-09", moeda: "USD", descricao: "SAVIA TESTE LOJA REFUND", categoriaProvedor: "TRANSFER_IN" }, ctxC);
+  if (!r || !["reembolso_compra", "estorno_comercial"].includes(r.tipo)) throw new Error("refund virou " + (r && r.tipo));
+  const p = MV.classificarMovimento({ chave: "p", conta: "acc-cc", valor: 300, data: "2026-12-09", moeda: "USD", descricao: "PAYMENT THANK YOU", categoriaProvedor: "LOAN_PAYMENTS" }, ctxC);
+  if (p && ["reembolso_compra", "estorno_comercial"].includes(p.tipo)) throw new Error("pagamento virou reembolso");
+});
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);

@@ -133,7 +133,13 @@ export function classificarMovimento(tx, ctx = {}) {
   // ---- Crédito do comerciante: reembolso de compra ou estorno comercial (nunca renda, nunca devolução de pagamento) ----
   // (crédito no cartão que é o outro lado de um pagamento meu fica com a conciliação comum: pagamento da fatura)
   const parFatura = vinc.tipo === "cartao" && (ctx.recentes || []).some((o) => o.chave !== tx.chave && !o.pendente && Math.abs(o.valor + tx.valor) < 0.005 && perto(o.data, 4) && (ctx.vinculos || {})[o.conta]);
-  if (tx.valor > 0 && !parFatura && (vinc.tipo === "cartao" ? !cat.startsWith("TRANSFER") && !cat.includes("PAYMENT") : REEMBOLSO.test(sinal))) {
+  // No cartão: o texto "refund/return" vale mais que a categoria genérica TRANSFER_IN (a Plaid usa essa
+  // categoria também para reembolso — visto no Sandbox real); texto de pagamento ("payment", "thank you") não.
+  const textoPagamento = /\b(payment|pymt|pmt|thank\s+you|autopay|pagamento)\b/i.test(sinal);
+  const creditoComerciante = vinc.tipo === "cartao"
+    ? !textoPagamento && ((REEMBOLSO.test(sinal)) || (!palavrasCat.has("TRANSFER") && !palavrasCat.has("PAYMENT") && !palavrasCat.has("PAYMENTS") && !palavrasCat.has("LOAN")))
+    : REEMBOLSO.test(sinal);
+  if (tx.valor > 0 && !parFatura && creditoComerciante) {
     const base = nomeBase(tx.estabelecimento || tx.descricao);
     const compra = base ? (ctx.compras || []).find((c) => c.conta === tx.conta && c.valor < 0 && Math.abs(c.valor) + 0.005 >= tx.valor && nomeBase(c.estabelecimento || c.descricao) === base && c.data && tx.data && dias(c.data, tx.data) >= 0 && dias(c.data, tx.data) <= 120) : null;
     const alvo = vinc.tipo === "cartao" ? { tipo: "cartao", id: vinc.id } : { tipo: "banco", id: vinc.id };
