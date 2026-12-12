@@ -1052,3 +1052,23 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
 2. 0013–0016, funções bancárias, secrets, Production na Plaid — nada feito.
 3. Safari e iPhone reais.
 4. Site URL do Auth ainda no domínio de transição.
+
+
+## 23. B6.4 — Privacidade em produção e infraestrutura bancária (12/12/2026)
+
+### 23.1 Etapa A — privacidade (feita)
+- Antes: carteiras 3/3, impressão `e0c0e545…`, 30877 bytes, 53 chaves, última gravação 10/12; `entrar` em produção respondendo (200).
+- Nenhum outro caminho usa as consultas antigas (só o desvio de 404 do `backend.js`, agora desligado; `entrar` usa `wallet_usuario_livre` como servidor).
+- savia-dev com 0011: login de @teste1 por @ e por e-mail feito pela dona; consultas antigas → 401.
+- Ordem usada (sem janela sem login): 1) PR #27 na `main` (o app deixa de depender das consultas antigas) → Vercel ok, arquivos do gosavia.com = `main`; 2) `0011_antes` 3/3 → 0011 → `0011_depois` 8/8.
+- Depois, como visitante no gosavia.com: `wallet_email_do_usuario`, `wallet_usuario_livre`, `wallet_email_para_login` e `wallet_buscar_usuario` → 401, sem e-mail na resposta; `entrar` (disponível) → 200. Logado: sem permissão (conferido por `has_function_privilege` no `0011_depois`).
+- Carteiras depois: idênticas às de antes.
+- Recuperação, se o login falhar: `rollback/0011_reverter.sql` só com decisão da dona (reabre a consulta pública) + reverter o merge do #27.
+
+### 23.2 Etapa D — produção da Plaid no código (preparada, não publicada)
+- `PLAID_ENV=production` só com `SAVIA_BANK_PROJETO=producao`; `sandbox` só com `teste`. Qualquer outro par: a função não sobe.
+- `banco-teste` (ferramentas do Sandbox) recusa subir fora do Sandbox (`PACOTE_DE_TESTE_FORA_DO_SANDBOX`).
+- Em produção: `SAVIA_ORIGENS` só https, sem preview/localhost; `SAVIA_BANK_REDIRECT_URI` obrigatório (`https://gosavia.com/contas/bancos`).
+- Liberação continua no servidor (`bank_privado.liberacoes`, vazia = todos bloqueados) e a tela não mostra selo nem simulação em produção.
+- Secrets exclusivos de produção (nomes, sem valores): `SAVIA_BANK_PROJETO=producao`, `PLAID_ENV=production`, `PLAID_CLIENT_ID`, `PLAID_SECRET` (de produção), `SAVIA_BANK_CHAVES` (gerada nova, nunca a do savia-dev), `SAVIA_ORIGENS`, `SAVIA_BANK_REDIRECT_URI`, `SAVIA_WEBHOOK_URL`.
+- Testes: unidade 9/9, ponta a ponta 31/31, regras 267/267, pacote de produção limpo.

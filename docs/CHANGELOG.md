@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 — B6.4: privacidade em produção + produção da Plaid preparada (sem publicar)
+- Login validado no savia-dev com a 0011 e a transição desligada (@teste1 por @ e por e-mail, digitados pela dona).
+- **PR #27 publicado** (`bfc1433`): `LOGIN_TRANSICAO=false`; gosavia.com confere com a `main`.
+- **0011 aplicada em produção** depois da publicação: antes 3/3, depois 8/8. Visitante recebe 401 nas consultas de @ → e-mail; a função `entrar` segue funcionando; carteiras idênticas (mesma impressão, 3/3).
+- Etapa D (só código, nada publicado): Plaid Production atrás de travas — par projeto↔ambiente, pacote de teste só no Sandbox, origens e redirect de produção obrigatórios; tela sem selo nem simulação em produção.
+
 ## 2026-12-12 — B6.3: primeira publicação controlada (produção)
 - Cópia das carteiras dentro do banco e indicadores de integridade (sem dados pessoais).
 - **0012 aplicada em produção**: antes 6/6, depois 12/12, dados idênticos; salvamento com versão e conflito entre aparelhos testados numa transação desfeita.

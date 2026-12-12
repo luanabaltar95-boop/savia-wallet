@@ -11,7 +11,7 @@ Integração **somente leitura**: nada de Auth (números de conta), Transfer, AC
 | 0 | ✅ Cópia de segurança: backup diário do dia + `supabase/backup/0012_copia_antes.sql` | feito 12/12 | — |
 | 1 | ✅ **0012** em produção (antes 6/6, depois 12/12, dados idênticos) | feito 12/12 | `rollback/0012_reverter.sql` |
 | 2 | ✅ **PR #26** (PE-003) → `main` (`cea5042`) → Vercel publicou | feito 12/12 | reverter o merge (§PR #26) |
-| 2b | **Privacidade**: publicar `seguranca-0011` + aplicar 0011 juntos (validado no savia-dev) | dona 🔐 | `rollback/0011_reverter.sql` + voltar o commit |
+| 2b | ✅ 12/12 — **Privacidade**: PR #27 publicado (`bfc1433`) e depois 0011 aplicada (antes 3/3, depois 8/8, carteiras idênticas) | dona 🔐 | `rollback/0011_reverter.sql` + voltar o commit |
 | 3 | **0013 → 0014 → 0015 → 0016** em produção, cada uma com `verificacao/<n>_antes` → migração → `<n>_depois` | dona 🔐 | ordem inversa: `0016_reverter` → … → `0013_reverter` (só sem conexão real) |
 | 4 | Secrets de produção (nomes abaixo) | dona 🔐 (valores direto no painel) | apagar os secrets = função indisponível |
 | 5 | Mudança revisada no código: `configPlaid` aceitar `production` (hoje recusa) | Claude prepara, dona aprova 🔐 | voltar o commit |
