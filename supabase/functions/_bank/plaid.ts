@@ -1,14 +1,16 @@
 // =========================================================
 // Cliente Plaid — SÓ LEITURA e, nesta etapa (B3), SÓ SANDBOX.
-// · Ambiente vem de PLAID_ENV e precisa ser exatamente "sandbox".
-//   "production" é RECUSADO no código até a B6 (com aprovação); nunca existe
-//   troca automática de ambiente quando o Sandbox falha.
+// · Ambiente vem de PLAID_ENV: "sandbox" (projeto de teste) ou "production" (B6.4).
+//   Production só com SAVIA_BANK_PROJETO=producao (e Sandbox só com "teste"): o par
+//   errado é recusado (falha fechada). Nunca existe troca automática de ambiente.
 // · Endpoints permitidos numa lista fechada: nada de Auth, Transfer, ACH,
 //   Payment Initiation ou Signal.
 // · Erros viram { codigo, tipo, status, requestId } — sem mensagem, sem corpo.
 // =========================================================
-export type Ambiente = "sandbox";
-export const URL_AMBIENTE: Record<string, string> = { sandbox: "https://sandbox.plaid.com" };
+export type Ambiente = "sandbox" | "production";
+export const URL_AMBIENTE: Record<Ambiente, string> = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
+// Projeto do Supabase ↔ ambiente da Plaid: um par só, sem exceção
+const PAR: Record<Ambiente, string> = { sandbox: "teste", production: "producao" };
 
 const PERMITIDOS = new Set([
   "/link/token/create", "/item/public_token/exchange", "/item/get", "/item/remove", "/item/webhook/update",
@@ -41,15 +43,26 @@ export type ConfigPlaid = { ambiente: Ambiente; url: string; clientId: string; s
 
 // Lê e valida a configuração. Qualquer coisa fora do esperado = erro de configuração (falha fechada).
 export function configPlaid(env: (k: string) => string): ConfigPlaid {
-  const ambiente = env("PLAID_ENV");
-  if (ambiente === "production") throw new ErroConfig("PRODUCAO_BLOQUEADA");
-  if (ambiente !== "sandbox") throw new ErroConfig("AMBIENTE_INVALIDO");
+  const ambiente = env("PLAID_ENV") as Ambiente;
+  if (ambiente !== "sandbox" && ambiente !== "production") throw new ErroConfig("AMBIENTE_INVALIDO");
+  if (env("SAVIA_BANK_PROJETO") !== PAR[ambiente]) throw new ErroConfig(ambiente === "production" ? "PRODUCAO_BLOQUEADA" : "AMBIENTE_INVALIDO");
   const clientId = env("PLAID_CLIENT_ID"), secret = env("PLAID_SECRET");
   if (!/^[a-f0-9]{24}$/i.test(clientId) || secret.length < 20) throw new ErroConfig("CREDENCIAIS_AUSENTES");
   // Só os testes locais trocam a URL, e só para endereço local
   const teste = env("SAVIA_PLAID_URL_TESTE");
-  const url = teste && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(teste) ? teste : URL_AMBIENTE[ambiente];
+  const url = ambiente === "sandbox" && teste && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(teste) ? teste : URL_AMBIENTE[ambiente];
   return { ambiente, url, clientId, secret };
+}
+
+// Travas extras de ambiente (falha fechada), conferidas ao subir a função:
+// · o pacote de TESTE (ferramentas do Sandbox) nunca roda fora do Sandbox;
+// · em produção: origens só https e sem preview/localhost; redirect do OAuth obrigatório (…/contas/bancos).
+export function conferirAmbiente(ambiente: Ambiente, env: (k: string) => string, pacoteDeTeste: boolean): void {
+  if (pacoteDeTeste && ambiente !== "sandbox") throw new ErroConfig("PACOTE_DE_TESTE_FORA_DO_SANDBOX");
+  if (ambiente !== "production") return;
+  const origens = env("SAVIA_ORIGENS").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!origens.length || origens.some((o) => !/^https:\/\/[a-z0-9.-]+$/i.test(o) || /vercel\.app$|localhost|127\.0\.0\.1/i.test(o))) throw new ErroConfig("ORIGENS_DE_PRODUCAO");
+  if (!/^https:\/\/[a-z0-9.-]+\/contas\/bancos$/i.test(env("SAVIA_BANK_REDIRECT_URI"))) throw new ErroConfig("REDIRECT_DE_PRODUCAO");
 }
 
 // O access_token da Plaid diz o ambiente no prefixo: access-sandbox-… / access-production-…

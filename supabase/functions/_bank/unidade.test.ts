@@ -1,7 +1,7 @@
 // deno test supabase/functions/_bank/unidade.test.ts
 import { abrirCofre, cifrar, decifrar, contexto, precisaRecifrar } from "./cripto.ts";
 import { verificarWebhook } from "./webhook.ts";
-import { configPlaid, clientePlaid, tokenDoAmbiente, ErroConfig } from "./plaid.ts";
+import { configPlaid, conferirAmbiente, clientePlaid, tokenDoAmbiente, ErroConfig } from "./plaid.ts";
 import { chaveAleatoria, igual, verdade, parDeChaves, assinar } from "./teste_util.ts";
 
 const ctxA = contexto({ ambiente: "sandbox", provedor: "plaid", item: "item-1", user: "pessoa-a" });
@@ -72,17 +72,21 @@ Deno.test("webhook: assinatura válida passa; ES256, idade, corpo e chave são c
   igual(v.ok ? "ok" : (v as { motivo: string }).motivo, "CHAVE_EXPIRADA", "chave expirada");
 });
 
-Deno.test("plaid: só Sandbox; Production recusado; sem troca automática", () => {
+Deno.test("plaid: Sandbox só com projeto teste; Production só com projeto producao; sem troca automática", () => {
   const base: Record<string, string> = { PLAID_CLIENT_ID: "0123456789abcdef01234567", PLAID_SECRET: "s".repeat(30) };
   const cfg = (e: Record<string, string>) => configPlaid((k) => ({ ...base, ...e })[k] || "");
-  igual(cfg({ PLAID_ENV: "sandbox" }).url, "https://sandbox.plaid.com", "sandbox");
-  for (const [env, codigo] of [["production", "PRODUCAO_BLOQUEADA"], ["development", "AMBIENTE_INVALIDO"], ["", "AMBIENTE_INVALIDO"], ["Sandbox", "AMBIENTE_INVALIDO"]]) {
-    try { cfg({ PLAID_ENV: env }); throw new Error("passou"); } catch (e) { verdade(e instanceof ErroConfig && e.message === codigo, `PLAID_ENV=${env} → ${codigo}`); }
+  igual(cfg({ PLAID_ENV: "sandbox", SAVIA_BANK_PROJETO: "teste" }).url, "https://sandbox.plaid.com", "sandbox");
+  igual(cfg({ PLAID_ENV: "production", SAVIA_BANK_PROJETO: "producao" }).url, "https://production.plaid.com", "production só com projeto producao");
+  for (const [env, proj, codigo] of [["production", "", "PRODUCAO_BLOQUEADA"], ["production", "teste", "PRODUCAO_BLOQUEADA"], ["sandbox", "producao", "AMBIENTE_INVALIDO"],
+    ["development", "teste", "AMBIENTE_INVALIDO"], ["", "teste", "AMBIENTE_INVALIDO"], ["Sandbox", "teste", "AMBIENTE_INVALIDO"]]) {
+    try { cfg({ PLAID_ENV: env, SAVIA_BANK_PROJETO: proj }); throw new Error("passou"); } catch (e) { verdade(e instanceof ErroConfig && e.message === codigo, `PLAID_ENV=${env} + projeto ${proj || "vazio"} → ${codigo}`); }
   }
-  try { configPlaid((k) => (k === "PLAID_ENV" ? "sandbox" : "")); throw new Error("passou"); } catch (e) { igual((e as Error).message, "CREDENCIAIS_AUSENTES", "sem credenciais"); }
-  igual(cfg({ PLAID_ENV: "sandbox", SAVIA_PLAID_URL_TESTE: "https://production.plaid.com" }).url, "https://sandbox.plaid.com", "URL de teste só local");
-  verdade(tokenDoAmbiente("access-sandbox-1", "sandbox") && !tokenDoAmbiente("access-production-1", "sandbox"), "prefixo do token");
+  try { configPlaid((k) => ({ PLAID_ENV: "sandbox", SAVIA_BANK_PROJETO: "teste" } as Record<string, string>)[k] || ""); throw new Error("passou"); } catch (e) { igual((e as Error).message, "CREDENCIAIS_AUSENTES", "sem credenciais"); }
+  igual(cfg({ PLAID_ENV: "sandbox", SAVIA_BANK_PROJETO: "teste", SAVIA_PLAID_URL_TESTE: "https://production.plaid.com" }).url, "https://sandbox.plaid.com", "URL de teste só local");
+  igual(cfg({ PLAID_ENV: "production", SAVIA_BANK_PROJETO: "producao", SAVIA_PLAID_URL_TESTE: "http://127.0.0.1:9" }).url, "https://production.plaid.com", "produção nunca aceita URL de teste");
+  verdade(tokenDoAmbiente("access-sandbox-1", "sandbox") && !tokenDoAmbiente("access-production-1", "sandbox") && !tokenDoAmbiente("access-sandbox-1", "production"), "prefixo do token");
 });
+
 Deno.test("plaid: endpoints de movimentar dinheiro não existem no cliente", async () => {
   let chamadas = 0;
   const c = clientePlaid({ ambiente: "sandbox", url: "http://127.0.0.1:1", clientId: "x", secret: "y" }, (() => { chamadas++; return Promise.reject(); }) as typeof fetch);
@@ -106,4 +110,22 @@ Deno.test("B6.2: cliente de produção não alcança endpoints de teste; extras 
   const outro = clientePlaid({ ambiente: "production" as "sandbox", url: "http://127.0.0.1:1", clientId: "x", secret: "y" }, falso, ["/sandbox/transactions/create"]);
   try { await outro("/sandbox/transactions/create", {}); throw new Error("passou"); } catch (e) { verdade(e instanceof ErroConfig, "fora do sandbox recusado"); }
   igual(chamadas, 0, "nenhuma chamada de rede");
+});
+
+Deno.test("B6.4: travas de ambiente — pacote de teste só no Sandbox; produção exige origens e redirect de produção", () => {
+  const e = (m: Record<string, string>) => (k: string) => m[k] || "";
+  const ok = { SAVIA_ORIGENS: "https://gosavia.com", SAVIA_BANK_REDIRECT_URI: "https://gosavia.com/contas/bancos" };
+  conferirAmbiente("production", e(ok), false);
+  conferirAmbiente("sandbox", e({}), true);
+  const casos: [string, Record<string, string>, boolean, string][] = [
+    ["pacote de teste em produção", ok, true, "PACOTE_DE_TESTE_FORA_DO_SANDBOX"],
+    ["origem de preview em produção", { ...ok, SAVIA_ORIGENS: "https://gosavia.com,https://savia-wallet-git-x.vercel.app" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["origem http em produção", { ...ok, SAVIA_ORIGENS: "http://gosavia.com" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["sem origens", { ...ok, SAVIA_ORIGENS: "" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["sem redirect", { ...ok, SAVIA_BANK_REDIRECT_URI: "" }, false, "REDIRECT_DE_PRODUCAO"],
+    ["redirect errado", { ...ok, SAVIA_BANK_REDIRECT_URI: "https://gosavia.com/outra" }, false, "REDIRECT_DE_PRODUCAO"],
+  ];
+  for (const [nome, m, teste, codigo] of casos) {
+    try { conferirAmbiente("production", e(m), teste); throw new Error("passou"); } catch (x) { verdade(x instanceof ErroConfig && x.message === codigo, `${nome} → ${codigo}`); }
+  }
 });

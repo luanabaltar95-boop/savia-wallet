@@ -16,6 +16,9 @@ import { parte, saldoAtual as saldoDoCartao } from "../core/config.js";
 import { saldoBanco, salvarSaldo } from "../core/bancos.js";
 import { ICO } from "../components/icones.js";
 import { disponivel, demonstracao, servico, podeTerBancos, verificarLiberacao } from "../integracao/servico.js";
+import { AMBIENTE } from "../config/ambiente.js";
+const ehProducao = () => AMBIENTE.nome === "production";
+const ehTeste = () => AMBIENTE.nome === "preview";
 import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, ehRestrito, resumo } from "../integracao/painel.js";
 import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
 import { aplicarAutomaticas } from "./conferirMovimentos.js";
@@ -85,7 +88,8 @@ export function blocoSaldoBanco(ctx, banco) {
 export function secaoConexoesHtml(ctx) {
   if (!disponivel()) return "";
   const b = est(ctx);
-  const selo = demonstracao() ? "Demonstração · dados fictícios" : "Teste · Plaid Sandbox";
+  // Selo e ferramentas de teste só fora da produção (em produção: nenhuma simulação)
+  const selo = demonstracao() ? "Demonstração · dados fictícios" : ehTeste() ? "Teste · Plaid Sandbox" : "";
   let corpo;
   if (!b.dados && b.erro) corpo = `<p class="hint">Não consegui ler as conexões agora. <button type="button" class="link" data-bc-recarregar>Tentar de novo</button></p>`;
   else if (!b.dados) corpo = `<p class="hint" aria-live="polite">Carregando…</p>`;
@@ -97,10 +101,10 @@ export function secaoConexoesHtml(ctx) {
       ${conexoes.length && (tot.conhecidas || tot.faltando.length) ? `<p class="bc-sub">Nos bancos conectados: <b class="num">${tot.total == null ? "—" : valor(tot.total)}</b>${tot.completo ? "" : " · algum saldo ainda não informado (fora da soma)"}${tot.multiplasMoedas ? " · moedas diferentes" : ""}. Só contas e poupanças entram; cartões, empréstimos e investimentos ficam fora.</p>` : ""}`;
   }
   return `<section class="card bc-card" aria-labelledby="bc-tit">
-    <div class="bc-topo"><h2 id="bc-tit">${ICO.banco}<span>Bancos conectados</span></h2><span class="chip plan">${selo}</span></div>
+    <div class="bc-topo"><h2 id="bc-tit">${ICO.banco}<span>Bancos conectados</span></h2>${selo ? `<span class="chip plan">${selo}</span>` : ""}</div>
     ${corpo}
     <button class="btn primary add-btn" type="button" data-bc-conectar ${b.ocupado ? "disabled" : ""}>${b.ocupado === "conectar" ? "Conectando…" : "+ Conectar banco"}</button>
-    ${!demonstracao() ? `<button type="button" class="link bc-teste" data-bc-teste ${b.ocupado ? "disabled" : ""}>Usar o banco de teste da Plaid sem abrir o Link</button>` : ""}
+    ${ehTeste() ? `<button type="button" class="link bc-teste" data-bc-teste ${b.ocupado ? "disabled" : ""}>Usar o banco de teste da Plaid sem abrir o Link</button>` : ""}
     <p class="bc-nota">Só leitura: a Savia não move dinheiro. A senha do banco é digitada na tela do banco, nunca aqui.</p>
   </section>
   ${folhaHtml(ctx)}`;
@@ -211,7 +215,7 @@ function folhaHtml(ctx) {
         ${ativo && cx.estado.acao === "atualizar" ? menuLinha({ attrs: `data-bc-atualizar="${esc(cx.id)}"`, icon: ICO.transferir, nome: "Atualizar agora", info: "movimentos e saldos" })
           + menuLinha({ attrs: `data-bc-saldo="${esc(cx.id)}"`, icon: ICO.banco, nome: "Saldo agora", info: "consulta na hora" }) : ""}
         ${ativo && cx.status !== "desconectando" ? menuLinha({ attrs: `data-bc-reconectar="${esc(cx.id)}"`, icon: ICO.banco, nome: "Reconectar" }) : ""}
-        ${ativo && cx.status === "ativa" ? menuLinha({ attrs: `data-bc-simular="${esc(cx.id)}"`, icon: ICO.gasto, nome: "Simular login expirado", info: "só no teste" }) : ""}
+        ${ativo && cx.status === "ativa" && !ehProducao() ? menuLinha({ attrs: `data-bc-simular="${esc(cx.id)}"`, icon: ICO.gasto, nome: "Simular login expirado", info: "só no teste" }) : ""}
         ${ativo ? menuLinha({ attrs: `data-bc-desconectar="${esc(cx.id)}"`, icon: ICO.banco, nome: "Desconectar" }) : ""}
       </ul>
     </div></div>`;

@@ -35,7 +35,7 @@ const K1 = chaveAleatoria(), K2 = chaveAleatoria();
 const servico = await jwtServico();
 // Pacote de TESTE (banco-teste): com as ferramentas do Sandbox. `producao: true` = pacote de produção (sem elas).
 async function deps(chaves = `1:${K1}`, atual = "1", producao = false): Promise<Deps> {
-  const cfg = configPlaid((k) => ({ PLAID_ENV: "sandbox", PLAID_CLIENT_ID: plaid.credenciais.id, PLAID_SECRET: plaid.credenciais.secret, SAVIA_PLAID_URL_TESTE: plaid.url } as Record<string, string>)[k] || "");
+  const cfg = configPlaid((k) => ({ PLAID_ENV: "sandbox", SAVIA_BANK_PROJETO: "teste", PLAID_CLIENT_ID: plaid.credenciais.id, PLAID_SECRET: plaid.credenciais.secret, SAVIA_PLAID_URL_TESTE: plaid.url } as Record<string, string>)[k] || "");
   return {
     ambiente: "sandbox", plaid: clientePlaid(cfg, fetch, producao ? [] : ENDPOINTS_SANDBOX), cofre: await abrirCofre(chaves, atual), rpc: rpcServico(API, servico),
     ...(producao ? {} : { sandbox: ferramentasSandbox }),

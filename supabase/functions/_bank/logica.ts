@@ -13,11 +13,11 @@
 // =========================================================
 import * as normal from "../../../js/integracao/provedores/plaid.js";
 import { type Cofre, cifrar, decifrar, contexto, precisaRecifrar } from "./cripto.ts";
-import { type Plaid, ErroPlaid, ErroConfig, PRODUTOS, tokenDoAmbiente } from "./plaid.ts";
+import { type Plaid, type Ambiente, ErroPlaid, ErroConfig, PRODUTOS, tokenDoAmbiente } from "./plaid.ts";
 import { verificarWebhook, type BuscarChave } from "./webhook.ts";
 
 export type Deps = {
-  ambiente: "sandbox";
+  ambiente: Ambiente;
   plaid: Plaid;
   cofre: Cofre;
   rpc: (nome: string, args: Record<string, unknown>) => Promise<any>; // service_role

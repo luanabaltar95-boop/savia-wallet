@@ -3,17 +3,18 @@
 // Variáveis (secrets das Edge Functions; NUNCA na Vercel, no navegador ou no Git):
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (fornecidas pelo Supabase)
 //     ou SAVIA_ANON_KEY / SAVIA_SERVICE_KEY se o projeto usar as chaves novas
-//   SAVIA_BANK_PROJETO      "teste" (B3 só roda em projeto de teste; "producao" é recusado)
-//   PLAID_ENV               "sandbox" (único aceito nesta etapa)
-//   PLAID_CLIENT_ID, PLAID_SECRET   (do Dashboard da Plaid, secret de SANDBOX)
+//   SAVIA_BANK_PROJETO      "teste" (savia-dev) ou "producao" (savia-wallet)
+//   PLAID_ENV               "sandbox" com "teste"; "production" com "producao" (qualquer outro par: recusado)
+//   PLAID_CLIENT_ID, PLAID_SECRET   (do Dashboard da Plaid; o secret do ambiente certo)
 //   SAVIA_BANK_CHAVES       "1:<base64 de 32 bytes aleatórios>" (mais versões separadas por vírgula ao trocar a chave)
 //   SAVIA_BANK_CHAVE_ATUAL  "1"
 //   SAVIA_ORIGENS           origens do app (CORS), ex.: "https://savia-wallet-git-bank-connect-001-....vercel.app"
 //   SAVIA_BANK_WEBHOOK_URL  (opcional) padrão: <SUPABASE_URL>/functions/v1/banco-webhook
-//   SAVIA_BANK_REDIRECT_URI (opcional) retorno do OAuth, igual ao cadastrado na Plaid
+//   SAVIA_BANK_REDIRECT_URI retorno do OAuth, igual ao cadastrado na Plaid (opcional no teste;
+//                           OBRIGATÓRIO em produção: https://gosavia.com/contas/bancos)
 // =========================================================
 import { abrirCofre } from "./cripto.ts";
-import { configPlaid, clientePlaid, ErroConfig } from "./plaid.ts";
+import { configPlaid, clientePlaid, conferirAmbiente, ErroConfig } from "./plaid.ts";
 import { ErroBanco, type Deps, type FerramentasSandbox } from "./logica.ts";
 
 export const env = (k: string) => Deno.env.get(k) || "";
@@ -26,8 +27,9 @@ export function dependencias(fn: string, sandbox?: FerramentasSandbox & { endpoi
 }
 
 async function montar(fn: string, sandbox?: FerramentasSandbox & { endpoints: readonly string[] }): Promise<Deps> {
-  if (env("SAVIA_BANK_PROJETO") !== "teste") throw new ErroConfig(env("SAVIA_BANK_PROJETO") === "producao" ? "PRODUCAO_BLOQUEADA" : "PROJETO_INDEFINIDO");
-  const cfg = configPlaid(env); // recusa qualquer coisa que não seja sandbox
+  if (!["teste", "producao"].includes(env("SAVIA_BANK_PROJETO"))) throw new ErroConfig("PROJETO_INDEFINIDO");
+  const cfg = configPlaid(env); // par projeto ↔ ambiente conferido lá
+  conferirAmbiente(cfg.ambiente, env, !!sandbox); // pacote de teste fora do Sandbox, origens e redirect de produção
   const BASE = env("SUPABASE_URL").replace(/\/$/, "");
   const REST = env("SAVIA_REST_URL") || `${BASE}/rest/v1`;
   const AUTH = env("SAVIA_AUTH_URL") || `${BASE}/auth/v1`;

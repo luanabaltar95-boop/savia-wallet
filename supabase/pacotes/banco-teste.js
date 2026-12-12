@@ -41,7 +41,8 @@ async function decifrar(cofre, c, aad) {
 var precisaRecifrar = (cofre, c) => Number(c.versao) !== cofre.atual;
 
 // supabase/functions/_bank/plaid.ts
-var URL_AMBIENTE = { sandbox: "https://sandbox.plaid.com" };
+var URL_AMBIENTE = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
+var PAR = { sandbox: "teste", production: "producao" };
 var PERMITIDOS = /* @__PURE__ */ new Set([
   "/link/token/create",
   "/item/public_token/exchange",
@@ -71,13 +72,20 @@ var ErroConfig = class extends Error {
 };
 function configPlaid(env2) {
   const ambiente = env2("PLAID_ENV");
-  if (ambiente === "production") throw new ErroConfig("PRODUCAO_BLOQUEADA");
-  if (ambiente !== "sandbox") throw new ErroConfig("AMBIENTE_INVALIDO");
+  if (ambiente !== "sandbox" && ambiente !== "production") throw new ErroConfig("AMBIENTE_INVALIDO");
+  if (env2("SAVIA_BANK_PROJETO") !== PAR[ambiente]) throw new ErroConfig(ambiente === "production" ? "PRODUCAO_BLOQUEADA" : "AMBIENTE_INVALIDO");
   const clientId = env2("PLAID_CLIENT_ID"), secret = env2("PLAID_SECRET");
   if (!/^[a-f0-9]{24}$/i.test(clientId) || secret.length < 20) throw new ErroConfig("CREDENCIAIS_AUSENTES");
   const teste = env2("SAVIA_PLAID_URL_TESTE");
-  const url = teste && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(teste) ? teste : URL_AMBIENTE[ambiente];
+  const url = ambiente === "sandbox" && teste && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(teste) ? teste : URL_AMBIENTE[ambiente];
   return { ambiente, url, clientId, secret };
+}
+function conferirAmbiente(ambiente, env2, pacoteDeTeste) {
+  if (pacoteDeTeste && ambiente !== "sandbox") throw new ErroConfig("PACOTE_DE_TESTE_FORA_DO_SANDBOX");
+  if (ambiente !== "production") return;
+  const origens = env2("SAVIA_ORIGENS").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!origens.length || origens.some((o) => !/^https:\/\/[a-z0-9.-]+$/i.test(o) || /vercel\.app$|localhost|127\.0\.0\.1/i.test(o))) throw new ErroConfig("ORIGENS_DE_PRODUCAO");
+  if (!/^https:\/\/[a-z0-9.-]+\/contas\/bancos$/i.test(env2("SAVIA_BANK_REDIRECT_URI"))) throw new ErroConfig("REDIRECT_DE_PRODUCAO");
 }
 var tokenDoAmbiente = (token, ambiente) => typeof token === "string" && token.startsWith(`access-${ambiente}-`);
 function clientePlaid(cfg, buscar = fetch, extras = []) {
@@ -710,8 +718,9 @@ function dependencias(fn, sandbox) {
   return pronto ??= montar(fn, sandbox);
 }
 async function montar(fn, sandbox) {
-  if (env("SAVIA_BANK_PROJETO") !== "teste") throw new ErroConfig(env("SAVIA_BANK_PROJETO") === "producao" ? "PRODUCAO_BLOQUEADA" : "PROJETO_INDEFINIDO");
+  if (!["teste", "producao"].includes(env("SAVIA_BANK_PROJETO"))) throw new ErroConfig("PROJETO_INDEFINIDO");
   const cfg = configPlaid(env);
+  conferirAmbiente(cfg.ambiente, env, !!sandbox);
   const BASE = env("SUPABASE_URL").replace(/\/$/, "");
   const REST = env("SAVIA_REST_URL") || `${BASE}/rest/v1`;
   const AUTH = env("SAVIA_AUTH_URL") || `${BASE}/auth/v1`;
