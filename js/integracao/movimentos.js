@@ -132,7 +132,7 @@ export function classificarMovimento(tx, ctx = {}) {
 
   // ---- Crédito do comerciante: reembolso de compra ou estorno comercial (nunca renda, nunca devolução de pagamento) ----
   // (crédito no cartão que é o outro lado de um pagamento meu fica com a conciliação comum: pagamento da fatura)
-  const parFatura = vinc.tipo === "cartao" && (ctx.recentes || []).some((o) => o.chave !== tx.chave && !o.pendente && Math.abs(o.valor + tx.valor) < 0.005 && perto(o.data, 4) && (ctx.vinculos || {})[o.conta]);
+  const parFatura = vinc.tipo === "cartao" && (ctx.recentes || []).some((o) => o.chave !== tx.chave && o.conta !== tx.conta && !o.pendente && Math.abs(o.valor + tx.valor) < 0.005 && perto(o.data, 4) && (ctx.vinculos || {})[o.conta]);
   // No cartão: o texto "refund/return" vale mais que a categoria genérica TRANSFER_IN (a Plaid usa essa
   // categoria também para reembolso — visto no Sandbox real); texto de pagamento ("payment", "thank you") não.
   const textoPagamento = /\b(payment|pymt|pmt|thank\s+you|autopay|pagamento)\b/i.test(sinal);

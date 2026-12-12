@@ -115,5 +115,11 @@ t("cartão: crédito 'REFUND' com categoria TRANSFER_IN é reembolso; 'PAYMENT T
   const p = MV.classificarMovimento({ chave: "p", conta: "acc-cc", valor: 300, data: "2026-12-09", moeda: "USD", descricao: "PAYMENT THANK YOU", categoriaProvedor: "LOAN_PAYMENTS" }, ctxC);
   if (p && ["reembolso_compra", "estorno_comercial"].includes(p.tipo)) throw new Error("pagamento virou reembolso");
 });
+t("reembolso no mesmo cartão da compra não é 'outro lado de um pagamento' (Sandbox real)", () => {
+  const compra = { chave: "c", conta: "acc-cc", valor: -45, data: "2026-12-05", moeda: "USD", descricao: "SAVIA TESTE LOJA" };
+  const ctxC = { vinculos: { "acc-cc": { tipo: "cartao", id: "amex" } }, pagamentos: [], planejadas: [], entradas: [], transferencias: [], compras: [compra], recentes: [compra], ligacoes: new Map(), conciliados: new Set() };
+  const r = MV.classificarMovimento({ chave: "r", conta: "acc-cc", valor: 45, data: "2026-12-07", moeda: "USD", descricao: "SAVIA TESTE LOJA REFUND", categoriaProvedor: "TRANSFER_IN" }, ctxC);
+  if (!r || r.tipo !== "reembolso_compra") throw new Error("virou " + (r && r.tipo));
+});
 console.log(`\n${ok} ok, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);
