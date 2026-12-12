@@ -64,14 +64,9 @@ var PERMITIDOS = /* @__PURE__ */ new Set([
   "/liabilities/get",
   "/webhook_verification_key/get",
   "/institutions/get_by_id",
-  "/institutions/search",
-  "/sandbox/public_token/create",
-  "/sandbox/item/fire_webhook",
-  "/sandbox/item/reset_login",
-  "/sandbox/transactions/create",
-  "/transactions/refresh"
+  "/institutions/search"
 ]);
-var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login", "/sandbox/transactions/create", "/transactions/refresh"]);
+var SO_SANDBOX = (caminho) => caminho.startsWith("/sandbox/") || caminho === "/transactions/refresh";
 var PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] });
 var ErroPlaid = class extends Error {
   constructor(codigo, tipo, status, requestId) {
@@ -95,10 +90,11 @@ function configPlaid(env2) {
   return { ambiente, url, clientId, secret };
 }
 var tokenDoAmbiente = (token, ambiente) => typeof token === "string" && token.startsWith(`access-${ambiente}-`);
-function clientePlaid(cfg, buscar = fetch) {
+function clientePlaid(cfg, buscar = fetch, extras = []) {
+  const extra = new Set(cfg.ambiente === "sandbox" ? extras.filter(SO_SANDBOX) : []);
   return async (caminho, corpo, tempoMs = 2e4) => {
-    if (!PERMITIDOS.has(caminho)) throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
-    if (SO_SANDBOX.has(caminho) && cfg.ambiente !== "sandbox") throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
+    if (!PERMITIDOS.has(caminho) && !extra.has(caminho)) throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
+    if (SO_SANDBOX(caminho) && cfg.ambiente !== "sandbox") throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
     let r;
     try {
       r = await buscar(cfg.url + caminho, {
@@ -372,7 +368,8 @@ var MSG = {
   reconectar: "Este banco precisa ser reconectado.",
   jaConectado: "Este banco j\xE1 est\xE1 conectado.",
   ocupado: "J\xE1 estou atualizando este banco. Tente de novo em instantes.",
-  falha: "N\xE3o consegui concluir agora. Tente de novo."
+  falha: "N\xE3o consegui concluir agora. Tente de novo.",
+  naoLiberado: "A conex\xE3o com bancos ainda n\xE3o est\xE1 dispon\xEDvel para esta conta."
 };
 var LIMITE_WEBHOOK_ITEM_HORA = 30;
 var PEDE_RECONEXAO = /* @__PURE__ */ new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ACCESS_NOT_GRANTED", "INVALID_UPDATED_USERNAME", "ITEM_LOCKED", "USER_SETUP_REQUIRED"]);
@@ -663,10 +660,10 @@ async function processarWebhook(cx, tipo, codigo, w, d) {
 var env = (k) => Deno.env.get(k) || "";
 var auth = (k) => k.startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {};
 var pronto = null;
-function dependencias(fn) {
-  return pronto ??= montar(fn);
+function dependencias(fn, sandbox) {
+  return pronto ??= montar(fn, sandbox);
 }
-async function montar(fn) {
+async function montar(fn, sandbox) {
   if (env("SAVIA_BANK_PROJETO") !== "teste") throw new ErroConfig(env("SAVIA_BANK_PROJETO") === "producao" ? "PRODUCAO_BLOQUEADA" : "PROJETO_INDEFINIDO");
   const cfg = configPlaid(env);
   const BASE = env("SUPABASE_URL").replace(/\/$/, "");
@@ -679,7 +676,8 @@ async function montar(fn) {
   const redirect = env("SAVIA_BANK_REDIRECT_URI");
   return {
     ambiente: cfg.ambiente,
-    plaid: clientePlaid(cfg),
+    plaid: clientePlaid(cfg, fetch, sandbox && cfg.ambiente === "sandbox" ? sandbox.endpoints : []),
+    ...sandbox && cfg.ambiente === "sandbox" ? { sandbox } : {},
     cofre,
     rpc: rpcServico(REST, SERVICO),
     async usuario(authorization) {

@@ -20,18 +20,8 @@ import { operacao } from "../integracao/operacoes.js";
 import { propostaDeRegra } from "../integracao/regras.js";
 import { transacaoDaLinha, regraDaLinha, contextoCarteira, decidirMovimento, infoDoAlvo, agrupar } from "../integracao/contexto.js";
 import { demonstracao, servico } from "../integracao/servico.js";
+import { registrar, desfazerNoServidor, reconciliarHistorico, autorizarPorRegra, estadoHistorico, pendencias } from "../integracao/historico.js";
 
-// Tipos que o servidor (0015) aceita no histórico
-const TIPOS_SERVIDOR = new Set(["entrada", "pagamento_conta", "pagamento_fatura", "transferencia_interna", "compra_cartao", "gasto", "ignorada",
-  "pagamento_processando", "pagamento_confirmado", "pagamento_cartao_devolvido", "reembolso_compra", "estorno_comercial", "transferencia_revertida", "pendente_removida", "transacao_cancelada"]);
-// Tipos novos da B5.1 → tipo que o histórico do servidor já aceita (sem migração nova)
-const NO_SERVIDOR = { assinatura_no_cartao: "compra_cartao", juros_taxas: null, ja_registrado: null };
-const tipoServidor = (c) => {
-  if (TIPOS_SERVIDOR.has(c.tipo)) return c.tipo;
-  if (c.tipo === "juros_taxas") return c.alvo && c.alvo.tipo === "cartao" ? "compra_cartao" : "gasto";
-  if (c.tipo === "ja_registrado") return c.alvo && c.alvo.tipo === "gasto" ? "gasto" : "pagamento_conta";
-  return NO_SERVIDOR[c.tipo] || "ignorada";
-};
 const ROTULO = {
   entrada: "Entrada", pagamento_conta: "Pagamento", pagamento_fatura: "Pagamento da fatura", transferencia_interna: "Transferência", compra_cartao: "Compra no cartão",
   gasto: "Gasto", pagamento_processando: "Processando", pagamento_confirmado: "Pagamento confirmado", pagamento_cartao_devolvido: "Pagamento devolvido",
@@ -66,41 +56,57 @@ export function pendentesDeConferir(ctx) {
 async function aplicar(ctx, dec, extra = {}, { silencioso = false } = {}) {
   const r0 = decisoes(ctx);
   const info = { ...infoDoAlvo(r0.contexto, dec), isoRegistro: toISO(semanaAberta(ctx.state)), ...(extra.info || {}) };
+  const real = dec.tx && dec.tx.linha && !demonstracao();
+  // Regra automática: o SERVIDOR confere a regra e a transação ANTES. Sem o aval dele, nada acontece sozinho.
+  let aval = null;
+  if (dec.nivel === "automatica" && dec.regra && real) {
+    aval = await autorizarPorRegra(dec, servico());
+    if (!aval.ok) return null; // continua como sugestão; a pessoa decide
+  }
   const r = aplicarDecisao(ctx.seed, ctx.state, { ...dec, ...extra }, info);
-  if (!r.ok) { if (!silencioso) toast(ERRO[r.erro] || "Não consegui aplicar. Nada mudou."); return null; }
+  if (!r.ok) {
+    // O servidor aceitou a regra mas a carteira recusou: desfaz lá (ou guarda para desfazer depois)
+    if (aval) await desfazerOrfa(ctx, aval.id);
+    if (!silencioso) toast(ERRO[r.erro] || "Não consegui aplicar. Nada mudou.");
+    return null;
+  }
   if (r.repetida) return r.conciliacao;
   const c = r.conciliacao;
+  if (aval) ctx.state.conciliacoes = ctx.state.conciliacoes.map((x) => (x.id === c.id ? { ...x, servidor: aval.id, origem: "regra" } : x));
   // 1º a carteira (fonte única): grava neste aparelho e agenda o envio. Só depois o histórico.
-  // Se o histórico falhar, a conferência fica "sem histórico" e é reenviada depois (reenviarHistorico).
   ctx.persist();
-  if (dec.tx.linha && dec.por !== "heranca" && !demonstracao()) await registrarNoServidor(ctx, c);
-  
-  if (!silencioso) toast(MSG[c.tipo] || "Conferido", { acao: "Desfazer", aoTocar: () => desfazer(ctx, c.id) });
+  let h = { ok: true };
+  if (real && dec.por !== "heranca" && !aval) { h = await registrar(ctx.state, c.id, servico()); ctx.persist(); }
+  if (!silencioso) {
+    // Só "concluído" quando o histórico confere; senão diz o que falta (e tenta de novo depois)
+    const txt = h.ok ? MSG[c.tipo] || "Conferido" : h.estado === "divergente" ? "Salvo aqui, mas outro aparelho conferiu diferente: revise em Já conferidos" : `${MSG[c.tipo] || "Conferido"} neste aparelho · histórico do banco pendente`;
+    toast(txt, { acao: "Desfazer", aoTocar: () => desfazer(ctx, c.id) });
+  }
   return c;
 }
-// Histórico no servidor (auditoria). Idempotente: se já existe (outro aparelho, nova tentativa), adota o registro.
-async function registrarNoServidor(ctx, c) {
-  if (c.servidor || !c.linha || c.desfeitaEm) return true;
-  let alvo = c.alvo && c.alvo.id != null && ["entrada", "conta", "cartao", "banco", "transferencia"].includes(c.alvo.tipo) ? c.alvo : null;
-  // 2ª parte de uma entrada: sem período (o índice "um por período" é da 1ª parte)
-  // e devolução (o mesmo pagamento já tem a conciliação da saída)
-  if (alvo && c.ops.some((o) => o.tipo === "somar_entrada" || o.tipo === "registrar_devolucao")) alvo = { tipo: alvo.tipo, id: alvo.id };
-  const s = await servico().registrarConciliacao(c.linha, tipoServidor(c), alvo, c.ops.map((o) => o.idempotencia)).catch(() => ({ ok: false }));
-  if (!s || !s.ok || !s.id) return false;
-  ctx.state.conciliacoes = (ctx.state.conciliacoes || []).map((x) => (x.id === c.id ? { ...x, servidor: s.id, ...(s.jaExistia ? { outroAparelho: true } : {}) } : x));
+
+// Conciliação aceita no servidor que não ficou na carteira: desfaz lá; se falhar, fica anotada (persistente)
+async function desfazerOrfa(ctx, id) {
+  const s = await servico().desfazerConciliacaoServidor(id).catch(() => ({ ok: false }));
+  if (s && (s.ok || s.codigo === "P0002")) return;
+  ctx.state.historicoOrfas = [...new Set([...(ctx.state.historicoOrfas || []), id])];
   ctx.persist();
-  return true;
 }
 
-// Conferências gravadas na carteira que ainda não chegaram ao histórico (rede caiu, aba fechou)
+// Recuperação (ao abrir Bancos, depois de entrar de novo, com a rede de volta): persistente e idempotente
 export async function reenviarHistorico(ctx) {
   if (demonstracao()) return 0;
-  const faltam = (ctx.state.conciliacoes || []).filter((c) => !c.servidor && !c.desfeitaEm && c.linha && c.por !== "heranca");
-  let n = 0;
-  for (const c of faltam) if (await registrarNoServidor(ctx, c)) n++;
-  return n;
+  const orfas = ctx.state.historicoOrfas || [];
+  for (const id of orfas) {
+    const s = await servico().desfazerConciliacaoServidor(id).catch(() => ({ ok: false }));
+    if (s && (s.ok || s.codigo === "P0002")) ctx.state.historicoOrfas = (ctx.state.historicoOrfas || []).filter((x) => x !== id);
+  }
+  const r = await reconciliarHistorico(ctx.state, servico());
+  if (r.feitos || orfas.length) ctx.persist();
+  return r.feitos;
 }
 
+const ESTADO_HIST = { pendente: " · histórico do banco pendente", desfazer_pendente: " · desfazer pendente no banco", divergente: " · outro aparelho conferiu diferente: revisar" };
 const MSG = { entrada: "Entrada confirmada", pagamento_conta: "Conta marcada como paga", pagamento_confirmado: "Saiu da conta ✓", pagamento_processando: "Processando: dinheiro reservado",
   compra_cartao: "Compra registrada no cartão", gasto: "Gasto registrado", pagamento_fatura: "Pagamento da fatura registrado", transferencia_interna: "Transferência registrada",
   reembolso_compra: "Reembolso registrado", estorno_comercial: "Estorno registrado", transferencia_revertida: "Transferência desfeita", pagamento_cartao_devolvido: "Devolução registrada", ignorada: "Ignorado: não muda a carteira",
@@ -109,11 +115,12 @@ const ERRO = { ALVO_JA_CONCILIADO: "Esse compromisso já foi conferido com outro
   MUDOU_DEPOIS: "Isso mudou depois da conferência (ex.: registrei outra coisa no pagamento). Desfaça a mudança mais nova antes.", JA_REPAGA: "Já paguei de novo: desfaça esse pagamento antes." };
 
 async function desfazer(ctx, id) {
-  const c = (ctx.state.conciliacoes || []).find((x) => x.id === id);
   const r = desfazerConciliacao(ctx.state, id);
   if (!r.ok) { toast(ERRO[r.erro] || "Não consegui desfazer. Nada mudou."); return; }
-  if (c && c.servidor && !demonstracao()) await servico().desfazerConciliacaoServidor(c.servidor).catch(() => null);
-  ctx.persist(); ctx.rerender(); toast("Desfeito");
+  ctx.persist();
+  const h = demonstracao() ? { ok: true } : await desfazerNoServidor(ctx.state, id, servico());
+  ctx.persist(); ctx.rerender();
+  toast(h.ok ? "Desfeito" : "Desfeito neste aparelho · histórico do banco pendente");
 }
 
 // Feitos sozinhos: confirmação do banco de uma ligação minha ou regra autorizada (sempre com Desfazer)
@@ -237,8 +244,11 @@ export function secaoConferirHtml(ctx) {
   const precisam = [...g.perguntas, ...g.sugeridas];
   const visiveis = s.mais ? precisam : precisam.slice(0, 6);
   const feitas = g.feitas.filter((d) => d.conciliacao).slice(0, 12);
+  const pend = demonstracao() ? { total: 0 } : pendencias(ctx.state);
+  const emDia = !precisam.length && !pend.total;
   return `<section class="card cm-card" id="conferir" aria-labelledby="cm-tit">
-    <div class="bc-topo"><h2 id="cm-tit">Conferir movimentos</h2><span class="chip ${precisam.length ? "part" : "ok"}">${precisam.length ? `${precisam.length} para conferir` : "em dia ✓"}</span></div>
+    <div class="bc-topo"><h2 id="cm-tit">Conferir movimentos</h2><span class="chip ${emDia ? "ok" : "part"}">${precisam.length ? `${precisam.length} para conferir` : pend.total ? "histórico pendente" : "em dia ✓"}</span></div>
+    ${pend.total ? `<p class="hint cm-pend" role="status">${pend.divergente ? `${pend.divergente} conferido${pend.divergente > 1 ? "s" : ""} de outro jeito em outro aparelho (revise em Já conferidos). ` : ""}${pend.pendente + pend.desfazer_pendente ? `${pend.pendente + pend.desfazer_pendente} decis${pend.pendente + pend.desfazer_pendente > 1 ? "ões" : "ão"} salva${pend.pendente + pend.desfazer_pendente > 1 ? "s" : ""} aqui, aguardando o histórico do banco. ` : ""}<button type="button" class="link" data-cm-reenviar>Tentar agora</button></p>` : ""}
     ${precisam.length ? `<p class="hint">O banco informa; eu decido. Nada muda na minha carteira sem confirmar.</p>
       ${g.sugeridas.length > 1 ? `<button type="button" class="btn block" data-cm-todas>Confirmar as ${g.sugeridas.length} sugestões</button>` : ""}
       <ul class="cm-lista">${visiveis.map((d) => linha(ctx, d)).join("")}</ul>
@@ -251,7 +261,7 @@ export function secaoConferirHtml(ctx) {
       <p class="hint">Movimentos de antes de conectar o banco. Minha carteira já tem esse histórico: nada daqui é aplicado.</p>
       <ul class="cm-lista">${g.historico.slice(0, 30).map((d) => `<li class="cm-linha"><div class="cm-txt"><b>${nomeTx(d.tx)}</b><small>${d.tx.data ? diaMes(fromISO(d.tx.data)) : ""}</small></div><b class="num cm-val">${valorTx(d.tx.valor)}</b></li>`).join("")}</ul></details>` : ""}
     ${feitas.length ? `<details class="cm-dobra"><summary>Já conferidos <span class="cont">${g.feitas.length}</span></summary>
-      <ul class="cm-lista">${feitas.map((d) => `<li class="cm-linha"><div class="cm-txt"><b>${nomeTx(d.tx)}</b><small>${esc(ROTULO[d.conciliacao.tipo] || "Conferido")}${d.conciliacao.por === "heranca" ? " · confirmado pelo banco" : d.conciliacao.por === "regra" ? " · regra" : ""}${d.conciliacao.servidor || demonstracao() || d.conciliacao.por === "heranca" ? "" : " · histórico pendente"}</small></div>
+      <ul class="cm-lista">${feitas.map((d) => `<li class="cm-linha"><div class="cm-txt"><b>${nomeTx(d.tx)}</b><small>${esc(ROTULO[d.conciliacao.tipo] || "Conferido")}${d.conciliacao.por === "heranca" ? " · confirmado pelo banco" : d.conciliacao.por === "regra" ? " · regra" : ""}${demonstracao() ? "" : ESTADO_HIST[estadoHistorico(d.conciliacao)] || ""}</small></div>
         <b class="num cm-val">${valorTx(d.tx.valor)}</b><div class="cm-acoes"><button type="button" class="link" data-cm-desfazer-c="${esc(d.conciliacao.id)}">desfazer</button></div></li>`).join("")}</ul></details>` : ""}
   </section>`;
 }
@@ -345,6 +355,13 @@ export function bindConferir(root, ctx) {
     revisar(ctx, d.chave); ctx.persist(); toast("Pagamento cancelado: a conta volta no próximo ciclo"); depois();
   });
   on("[data-cm-desfazer-c]", (el) => desfazer(ctx, el.dataset.cmDesfazerC));
+  on("[data-cm-reenviar]", async (el) => {
+    el.disabled = true;
+    await reenviarHistorico(ctx);
+    const p = pendencias(ctx.state);
+    ctx.rerender();
+    toast(p.pendente + p.desfazer_pendente ? "Ainda não consegui falar com o banco. Tento de novo depois." : "Histórico em dia");
+  });
   // Regras: autorização explícita; desligar/religar a qualquer momento
   on("[data-cm-regra-sim]", async (el) => {
     const p = propostaAtual(ctx); if (!p) return;

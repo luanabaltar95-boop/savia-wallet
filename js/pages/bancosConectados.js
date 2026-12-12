@@ -15,7 +15,7 @@ import { money } from "../core/format.js";
 import { parte, saldoAtual as saldoDoCartao } from "../core/config.js";
 import { saldoBanco, salvarSaldo } from "../core/bancos.js";
 import { ICO } from "../components/icones.js";
-import { disponivel, demonstracao, servico } from "../integracao/servico.js";
+import { disponivel, demonstracao, servico, podeTerBancos, verificarLiberacao } from "../integracao/servico.js";
 import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, ehRestrito, resumo } from "../integracao/painel.js";
 import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
 import { aplicarAutomaticas } from "./conferirMovimentos.js";
@@ -29,7 +29,17 @@ const est = (ctx) => (ctx.bank ??= { dados: null, carregando: false, erro: false
 // ---------- Carregar (só Supabase; nunca Plaid) ----------
 export async function carregarBancos(ctx, forcar = false) {
   const b = est(ctx);
-  if (!disponivel() || b.carregando || (b.dados && !forcar)) return;
+  // B6.4: só para quem o servidor liberou (a resposta fica guardada; a primeira libera a seção)
+  if (!demonstracao() && !b.perguntou) {
+    // Pergunta de novo a cada sessão nova (ctx.bank é zerado ao sair): nunca herda a liberação de outra conta
+    if (!podeTerBancos()) return;
+    b.perguntou = true;
+    const antes = disponivel();
+    const lib = await verificarLiberacao(true);
+    if (!lib) { if (antes) ctx.rerender(); return; }
+  }
+  if (!disponivel()) return;
+  if (b.carregando || (b.dados && !forcar)) return;
   b.carregando = true; b.erro = false;
   try { b.dados = montar(await servico().carregar()); } catch { b.erro = true; }
   b.carregando = false;
@@ -257,7 +267,7 @@ async function reconectar(ctx, conexao) {
 }
 
 export function bindBancosConectados(root, ctx) {
-  if (!disponivel()) return;
+  if (!disponivel()) { carregarBancos(ctx); return; } // pergunta a liberação ao servidor; sem ela, nada aparece
   const b = est(ctx);
   if (!b.dados && !b.carregando && !b.erro) carregarBancos(ctx);
   const on = (sel, fn) => root.querySelectorAll(sel).forEach((el) => (el.onclick = () => fn(el)));

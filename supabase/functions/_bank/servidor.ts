@@ -14,17 +14,18 @@
 // =========================================================
 import { abrirCofre } from "./cripto.ts";
 import { configPlaid, clientePlaid, ErroConfig } from "./plaid.ts";
-import { ErroBanco, type Deps } from "./logica.ts";
+import { ErroBanco, type Deps, type FerramentasSandbox } from "./logica.ts";
 
 export const env = (k: string) => Deno.env.get(k) || "";
 const auth = (k: string): Record<string, string> => (k.startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 
 let pronto: Promise<Deps> | null = null;
-export function dependencias(fn: string): Promise<Deps> {
-  return (pronto ??= montar(fn));
+// `sandbox`: ferramentas de teste — só o pacote de teste (banco-teste) passa; o de produção nunca.
+export function dependencias(fn: string, sandbox?: FerramentasSandbox & { endpoints: readonly string[] }): Promise<Deps> {
+  return (pronto ??= montar(fn, sandbox));
 }
 
-async function montar(fn: string): Promise<Deps> {
+async function montar(fn: string, sandbox?: FerramentasSandbox & { endpoints: readonly string[] }): Promise<Deps> {
   if (env("SAVIA_BANK_PROJETO") !== "teste") throw new ErroConfig(env("SAVIA_BANK_PROJETO") === "producao" ? "PRODUCAO_BLOQUEADA" : "PROJETO_INDEFINIDO");
   const cfg = configPlaid(env); // recusa qualquer coisa que não seja sandbox
   const BASE = env("SUPABASE_URL").replace(/\/$/, "");
@@ -37,7 +38,8 @@ async function montar(fn: string): Promise<Deps> {
   const redirect = env("SAVIA_BANK_REDIRECT_URI");
   return {
     ambiente: cfg.ambiente,
-    plaid: clientePlaid(cfg),
+    plaid: clientePlaid(cfg, fetch, sandbox && cfg.ambiente === "sandbox" ? sandbox.endpoints : []),
+    ...(sandbox && cfg.ambiente === "sandbox" ? { sandbox } : {}),
     cofre,
     rpc: rpcServico(REST, SERVICO),
     async usuario(authorization) {

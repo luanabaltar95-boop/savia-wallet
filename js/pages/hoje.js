@@ -44,7 +44,7 @@ import { estadoPagamento, ROTULO, confirmarSaida, comoProcessando } from "../cor
 import { devolucoesDe, devolvivel, devolvidoAoCaixa, taxasDevolucao, desfazerDevolucao } from "../core/devolucoes.js";
 import { totalSaindo } from "../core/saldo.js";
 import { folhaDevolucaoHtml, bindDevolucao } from "./devolucaoFolha.js";
-import { disponivel as bancoConectadoDisponivel } from "../integracao/servico.js";
+import { disponivel as bancoConectadoDisponivel, podeTerBancos } from "../integracao/servico.js";
 import { carregarBancos } from "./bancosConectados.js";
 import { pendentesDeConferir } from "./conferirMovimentos.js";
 
@@ -257,7 +257,7 @@ export function renderHoje(root, ctx) {
   const saindoTxt = bancosTxt && saindo > 0.005 ? ` · <span class="hj-saindo">${money(saindo, true)} ainda vai sair</span>` : "";
   const voltou = devolvidoAoCaixa(state, iso), taxaDv = taxasDevolucao(state, iso);
   // B5 (preview/demonstração): quantos movimentos do banco esperam minha decisão. Só lê o Supabase.
-  if (bancoConectadoDisponivel()) carregarBancos(ctx);
+  if (podeTerBancos()) carregarBancos(ctx); // só carrega se o servidor liberou esta pessoa
   let nConferir = 0;
   try { nConferir = bancoConectadoDisponivel() ? pendentesDeConferir(ctx) : 0; } catch { nConferir = 0; }
   const composicao = [

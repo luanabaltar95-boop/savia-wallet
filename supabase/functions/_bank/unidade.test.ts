@@ -91,3 +91,19 @@ Deno.test("plaid: endpoints de movimentar dinheiro não existem no cliente", asy
   }
   igual(chamadas, 0, "nenhuma chamada de rede");
 });
+
+Deno.test("B6.2: cliente de produção não alcança endpoints de teste; extras só valem no Sandbox", async () => {
+  let chamadas = 0;
+  const falso = (() => { chamadas++; return Promise.reject(); }) as typeof fetch;
+  const prod = clientePlaid({ ambiente: "sandbox", url: "http://127.0.0.1:1", clientId: "x", secret: "y" }, falso);
+  for (const p of ["/sandbox/public_token/create", "/sandbox/transactions/create", "/sandbox/item/fire_webhook", "/transactions/refresh"]) {
+    try { await prod(p, {}); throw new Error("passou"); } catch (e) { verdade(e instanceof ErroConfig, `${p} recusado sem extras`); }
+  }
+  // extras que não são de teste são ignorados (não abrem /transfer/create)
+  const teste = clientePlaid({ ambiente: "sandbox", url: "http://127.0.0.1:1", clientId: "x", secret: "y" }, falso, ["/sandbox/transactions/create", "/transfer/create"]);
+  try { await teste("/transfer/create", {}); throw new Error("passou"); } catch (e) { verdade(e instanceof ErroConfig, "extra que não é de teste continua recusado"); }
+  // fora do sandbox, extras não valem (cfg forçado só para o teste)
+  const outro = clientePlaid({ ambiente: "production" as "sandbox", url: "http://127.0.0.1:1", clientId: "x", secret: "y" }, falso, ["/sandbox/transactions/create"]);
+  try { await outro("/sandbox/transactions/create", {}); throw new Error("passou"); } catch (e) { verdade(e instanceof ErroConfig, "fora do sandbox recusado"); }
+  igual(chamadas, 0, "nenhuma chamada de rede");
+});

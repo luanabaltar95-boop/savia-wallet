@@ -8,6 +8,7 @@ import { abrirCofre } from "./cripto.ts";
 import { clientePlaid, configPlaid } from "./plaid.ts";
 import { rpcServico } from "./servidor.ts";
 import { PlaidSimulada, tx } from "./plaid_simulada.ts";
+import { ferramentasSandbox, ENDPOINTS_SANDBOX } from "./sandbox.ts";
 import { igual, verdade, chaveAleatoria, parDeChaves, assinar, b64url } from "./teste_util.ts";
 
 const API = Deno.env.get("API") || "http://127.0.0.1:3999";
@@ -32,10 +33,12 @@ plaid.iniciar();
 const logs: string[] = [];
 const K1 = chaveAleatoria(), K2 = chaveAleatoria();
 const servico = await jwtServico();
-async function deps(chaves = `1:${K1}`, atual = "1"): Promise<Deps> {
+// Pacote de TESTE (banco-teste): com as ferramentas do Sandbox. `producao: true` = pacote de produção (sem elas).
+async function deps(chaves = `1:${K1}`, atual = "1", producao = false): Promise<Deps> {
   const cfg = configPlaid((k) => ({ PLAID_ENV: "sandbox", PLAID_CLIENT_ID: plaid.credenciais.id, PLAID_SECRET: plaid.credenciais.secret, SAVIA_PLAID_URL_TESTE: plaid.url } as Record<string, string>)[k] || "");
   return {
-    ambiente: "sandbox", plaid: clientePlaid(cfg), cofre: await abrirCofre(chaves, atual), rpc: rpcServico(API, servico),
+    ambiente: "sandbox", plaid: clientePlaid(cfg, fetch, producao ? [] : ENDPOINTS_SANDBOX), cofre: await abrirCofre(chaves, atual), rpc: rpcServico(API, servico),
+    ...(producao ? {} : { sandbox: ferramentasSandbox }),
     usuario: async (a) => (a ? SESSOES[a] || null : null), webhookUrl: "https://teste.local/functions/v1/banco-webhook", redirectUri: null,
     log: (e) => logs.push(JSON.stringify(e)), agora: () => Date.now(),
   };
@@ -45,7 +48,8 @@ const pedir = (quem: string | null, corpo: Record<string, unknown>) => tratarPed
 const limpar = async () => { await q("truncate bank_privado.limites"); };
 
 await q(`insert into auth.users (id, email) values ('${X}', 'func-x@teste.local'), ('${Y}', 'func-y@teste.local') on conflict do nothing;
-  delete from bank_conexoes where user_id in ('${X}', '${Y}'); truncate bank_privado.limites, bank_privado.webhooks;`);
+  delete from bank_conexoes where user_id in ('${X}', '${Y}'); truncate bank_privado.limites, bank_privado.webhooks;
+  insert into bank_privado.liberacoes (user_id) values ('${X}'), ('${Y}') on conflict do nothing;`);
 let cxX = "", cxY = "", cxN = "";
 const itemN = async () => plaid.itens.get(await q(`select id_externo from bank_conexoes where id = '${cxN}'`))!;
 
@@ -428,6 +432,32 @@ Deno.test({ name: "29. B5.1 (só Sandbox): transações de teste por cenário fi
   // a sincronização traz as transações criadas (devolvido entra como crédito)
   await pedir("x", { acao: "sincronizar", conexao: cxD });
   igual(await q(`select string_agg(valor::text, ',' order by valor) from bank_transacoes where conexao_id = '${cxD}' and descricao like '%SAVIA TESTE%'`), "30.00,120.00", "chegaram pela sincronização");
+} });
+
+Deno.test({ name: "30. B6.2: pacote de produção (sem ferramentas) — nenhuma ação sandbox_* existe e nenhuma chamada de teste chega à Plaid", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const dp = await deps(`1:${K1}`, "1", true);
+  const antes = plaid.chamadas.length;
+  for (const corpo of [{ acao: "sandbox_simular" }, { acao: "sandbox_simular", dinamico: true }, { acao: "sandbox_testar", conexao: cxX, teste: "reset_login" },
+    { acao: "sandbox_transacoes", conexao: cxX, transacoes: [{ cenario: "compra", valor: 1 }] }, { acao: "sandbox_refresh", conexao: cxX }]) {
+    const r = await tratarPedido("Bearer sessao-x", corpo, dp);
+    igual([r.status, r.body.ok], [400, false], `${corpo.acao} inexistente no pacote de produção`);
+  }
+  igual(plaid.chamadas.length, antes, "nenhuma chamada à Plaid");
+  verdade(!plaid.chamadas.some((c) => c.caminho.startsWith("/sandbox/") || c.caminho === "/transactions/refresh") || antes > 0, "nada de teste");
+} });
+
+Deno.test({ name: "31. B6.4: pessoa sem liberação recebe 403 em toda ação, sem nenhuma chamada à Plaid", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  await q(`delete from bank_privado.liberacoes where user_id = '${Y}'`);
+  const antes = plaid.chamadas.length;
+  for (const corpo of [{ acao: "criar_link" }, { acao: "instituicoes" }, { acao: "sincronizar", conexao: cxY || crypto.randomUUID() }, { acao: "saldos", conexao: cxY || crypto.randomUUID() }]) {
+    const r = await pedir("y", corpo);
+    igual([r.status, r.body.codigo], [403, "NAO_LIBERADO"], `${corpo.acao} bloqueado`);
+  }
+  igual(plaid.chamadas.length, antes, "nenhuma chamada à Plaid");
+  verdade((await pedir("x", { acao: "criar_link" })).status < 400, "X liberada continua funcionando");
+  await q(`insert into bank_privado.liberacoes (user_id) values ('${Y}') on conflict do nothing`);
 } });
 
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {

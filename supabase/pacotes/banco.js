@@ -54,14 +54,9 @@ var PERMITIDOS = /* @__PURE__ */ new Set([
   "/liabilities/get",
   "/webhook_verification_key/get",
   "/institutions/get_by_id",
-  "/institutions/search",
-  "/sandbox/public_token/create",
-  "/sandbox/item/fire_webhook",
-  "/sandbox/item/reset_login",
-  "/sandbox/transactions/create",
-  "/transactions/refresh"
+  "/institutions/search"
 ]);
-var SO_SANDBOX = /* @__PURE__ */ new Set(["/sandbox/public_token/create", "/sandbox/item/fire_webhook", "/sandbox/item/reset_login", "/sandbox/transactions/create", "/transactions/refresh"]);
+var SO_SANDBOX = (caminho) => caminho.startsWith("/sandbox/") || caminho === "/transactions/refresh";
 var PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionais: ["liabilities"] });
 var ErroPlaid = class extends Error {
   constructor(codigo, tipo, status, requestId) {
@@ -85,10 +80,11 @@ function configPlaid(env2) {
   return { ambiente, url, clientId, secret };
 }
 var tokenDoAmbiente = (token, ambiente) => typeof token === "string" && token.startsWith(`access-${ambiente}-`);
-function clientePlaid(cfg, buscar = fetch) {
+function clientePlaid(cfg, buscar = fetch, extras = []) {
+  const extra = new Set(cfg.ambiente === "sandbox" ? extras.filter(SO_SANDBOX) : []);
   return async (caminho, corpo, tempoMs = 2e4) => {
-    if (!PERMITIDOS.has(caminho)) throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
-    if (SO_SANDBOX.has(caminho) && cfg.ambiente !== "sandbox") throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
+    if (!PERMITIDOS.has(caminho) && !extra.has(caminho)) throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
+    if (SO_SANDBOX(caminho) && cfg.ambiente !== "sandbox") throw new ErroConfig("ENDPOINT_NAO_PERMITIDO");
     let r;
     try {
       r = await buscar(cfg.url + caminho, {
@@ -306,6 +302,7 @@ function passivos(conexao, r, agora = null) {
 var IDADE_MAXIMA_S = 5 * 60;
 
 // supabase/functions/_bank/logica.ts
+var limiteDe = (acao, d) => LIMITES[acao] || (d.sandbox && d.ambiente === "sandbox" && acao.startsWith("sandbox_") ? d.sandbox.limites[acao] : void 0);
 var ErroBanco = class extends Error {
   constructor(codigo) {
     super(codigo);
@@ -321,7 +318,8 @@ var MSG = {
   reconectar: "Este banco precisa ser reconectado.",
   jaConectado: "Este banco j\xE1 est\xE1 conectado.",
   ocupado: "J\xE1 estou atualizando este banco. Tente de novo em instantes.",
-  falha: "N\xE3o consegui concluir agora. Tente de novo."
+  falha: "N\xE3o consegui concluir agora. Tente de novo.",
+  naoLiberado: "A conex\xE3o com bancos ainda n\xE3o est\xE1 dispon\xEDvel para esta conta."
 };
 var LIMITES = {
   criar_link: { max: 10, por: "pessoa" },
@@ -334,25 +332,11 @@ var LIMITES = {
   passivos: { max: 12, por: "conexao" },
   revogar: { max: 10, por: "conexao" },
   desconectar: { max: 10, por: "conexao" },
-  sandbox_simular: { max: 5, por: "pessoa" },
-  sandbox_transacoes: { max: 10, por: "conexao" },
-  sandbox_refresh: { max: 10, por: "conexao" },
-  instituicoes: { max: 5, por: "pessoa" },
-  sandbox_testar: { max: 10, por: "conexao" }
+  instituicoes: { max: 5, por: "pessoa" }
 };
 var LIMITE_PESSOA_HORA = 60;
 var ESCOPOS = ["transactions", "liabilities", "balance"];
 var PRIORIDADE = ["Citi", "Chase"];
-var SANDBOX_INSTITUICAO = "ins_109508";
-var SANDBOX_DINAMICO = { instituicao: "ins_109511", nome: "Tartan Bank (Sandbox din\xE2mico)", usuario: "user_transactions_dynamic" };
-var CENARIOS_SANDBOX = {
-  compra: { descricao: "SAVIA TESTE LOJA", sinal: 1 },
-  pagamento: { descricao: "SAVIA TESTE CONTA", sinal: 1 },
-  devolvido: { descricao: "RETURNED PAYMENT SAVIA TESTE", sinal: -1 },
-  reembolso: { descricao: "SAVIA TESTE LOJA REFUND", sinal: -1 },
-  transferencia_revertida: { descricao: "TRANSFER REVERSAL SAVIA TESTE", sinal: -1 },
-  juros: { descricao: "INTEREST CHARGE SAVIA TESTE", sinal: 1 }
-};
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var PEDE_RECONEXAO = /* @__PURE__ */ new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ACCESS_NOT_GRANTED", "INVALID_UPDATED_USERNAME", "ITEM_LOCKED", "USER_SETUP_REQUIRED"]);
 var INDISPONIVEL = /* @__PURE__ */ new Set(["INSTITUTION_DOWN", "INSTITUTION_NOT_RESPONDING", "INSTITUTION_NOT_AVAILABLE", "INSTITUTION_NO_LONGER_SUPPORTED", "SEM_RESPOSTA"]);
@@ -403,14 +387,15 @@ async function tratarPedido(authorization, corpo, d) {
   const acao = typeof corpo.acao === "string" ? corpo.acao : "";
   const user = await d.usuario(authorization).catch(() => null);
   if (!user) return erro(401, MSG.sessao);
-  if (!(acao in LIMITES)) return erro(400, MSG.dados);
-  if (acao.startsWith("sandbox_") && d.ambiente !== "sandbox") return erro(404, MSG.dados);
+  const lim = limiteDe(acao, d);
+  if (!lim) return erro(400, MSG.dados);
+  if (!await d.rpc("bank_srv_liberado", { p_user: user }).catch(() => false)) return erro(403, MSG.naoLiberado, "NAO_LIBERADO");
   const conexaoId = corpo.conexao;
-  if (LIMITES[acao].por === "conexao" && (typeof conexaoId !== "string" || !UUID.test(conexaoId))) return erro(400, MSG.dados);
+  if (lim.por === "conexao" && (typeof conexaoId !== "string" || !UUID.test(conexaoId))) return erro(400, MSG.dados);
   try {
     if (!await d.rpc("bank_srv_limite", { p_chave: `u:${user}`, p_janela_seg: 3600, p_max: LIMITE_PESSOA_HORA })) return fim(erro(429, MSG.limite), "limite");
-    const alvo = LIMITES[acao].por === "conexao" ? `c:${conexaoId}:${acao}` : `u:${user}:${acao}`;
-    if (!await d.rpc("bank_srv_limite", { p_chave: alvo, p_janela_seg: 3600, p_max: LIMITES[acao].max })) return fim(erro(429, MSG.limite), "limite");
+    const alvo = lim.por === "conexao" ? `c:${conexaoId}:${acao}` : `u:${user}:${acao}`;
+    if (!await d.rpc("bank_srv_limite", { p_chave: alvo, p_janela_seg: 3600, p_max: lim.max })) return fim(erro(429, MSG.limite), "limite");
     const r = await executar(acao, user, corpo, d);
     return fim(r, r.status < 400 ? "ok" : "recusado");
   } catch (e) {
@@ -447,6 +432,7 @@ function traduzir(e) {
   return erro(500, MSG.falha);
 }
 async function executar(acao, user, corpo, d) {
+  if (d.sandbox && d.ambiente === "sandbox" && d.sandbox.limites[acao]?.por === "pessoa") return d.sandbox.simular(user, corpo, d, trocar);
   switch (acao) {
     case "criar_link":
       return criarLink(user, null, d);
@@ -462,15 +448,6 @@ async function executar(acao, user, corpo, d) {
         }
       }
       return ok({ instituicoes: lista });
-    }
-    case "sandbox_simular": {
-      const dinamico = corpo.dinamico === true;
-      const pt = await d.plaid("/sandbox/public_token/create", {
-        institution_id: dinamico ? SANDBOX_DINAMICO.instituicao : SANDBOX_INSTITUICAO,
-        initial_products: [...PRODUTOS.obrigatorios, ...PRODUTOS.opcionais],
-        options: dinamico ? { webhook: d.webhookUrl, override_username: SANDBOX_DINAMICO.usuario, override_password: "pass_good" } : { webhook: d.webhookUrl }
-      });
-      return trocar(user, { public_token: pt.public_token, instituicao_nome: dinamico ? SANDBOX_DINAMICO.nome : "First Platypus Bank (Sandbox)" }, d);
     }
   }
   const cx = await d.rpc("bank_srv_conexao", { p_conexao: corpo.conexao, p_user: user });
@@ -510,35 +487,10 @@ async function acaoComToken(acao, cx, token, corpo, d) {
       const r = await sincronizarComTrava(cx, token, d);
       return r ? ok(r) : ok({ emAndamento: true }, 202);
     }
-    case "sandbox_testar": {
-      if (corpo.teste === "webhook") await d.plaid("/sandbox/item/fire_webhook", { access_token: token, webhook_code: "SYNC_UPDATES_AVAILABLE" });
-      else if (corpo.teste === "reset_login") await d.plaid("/sandbox/item/reset_login", { access_token: token });
-      else return erro(400, MSG.dados);
-      return ok();
-    }
-    // B5.1 (só Sandbox): movimentos de teste reais da Plaid. Cenário fixo, valor limitado, conta da conexão.
-    case "sandbox_transacoes": {
-      const lista = Array.isArray(corpo.transacoes) ? corpo.transacoes.slice(0, 10) : [];
-      if (!lista.length) return erro(400, MSG.dados);
-      const hoje = new Date(d.agora()).toISOString().slice(0, 10);
-      const transactions = [];
-      for (const t of lista) {
-        const c = CENARIOS_SANDBOX[String(t.cenario)];
-        const valor = Number(t.valor);
-        const dias = Math.max(0, Math.min(60, Math.floor(Number(t.diasAtras) || 0)));
-        if (!c || !Number.isFinite(valor) || valor <= 0 || valor > 5e3) return erro(400, MSG.dados);
-        const data = new Date(d.agora() - dias * 864e5).toISOString().slice(0, 10);
-        const tx = { date_transacted: data, date_posted: data > hoje ? hoje : data, amount: Math.round(valor * 100) / 100 * c.sinal, description: c.descricao, iso_currency_code: "USD" };
-        if (typeof t.conta === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(t.conta)) tx.account_id = t.conta;
-        transactions.push(tx);
-      }
-      await d.plaid("/sandbox/transactions/create", { access_token: token, transactions });
-      return ok({ criadas: transactions.length });
-    }
-    case "sandbox_refresh": {
-      await d.plaid("/transactions/refresh", { access_token: token });
-      return ok();
-    }
+  }
+  if (d.sandbox && d.ambiente === "sandbox" && acao.startsWith("sandbox_")) {
+    const r = await d.sandbox.comToken(acao, cx, token, corpo, d);
+    if (r) return r;
   }
   return erro(400, MSG.dados);
 }
@@ -754,10 +706,10 @@ async function desconectar(cx, user, apagar, d) {
 var env = (k) => Deno.env.get(k) || "";
 var auth = (k) => k.startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {};
 var pronto = null;
-function dependencias(fn) {
-  return pronto ??= montar(fn);
+function dependencias(fn, sandbox) {
+  return pronto ??= montar(fn, sandbox);
 }
-async function montar(fn) {
+async function montar(fn, sandbox) {
   if (env("SAVIA_BANK_PROJETO") !== "teste") throw new ErroConfig(env("SAVIA_BANK_PROJETO") === "producao" ? "PRODUCAO_BLOQUEADA" : "PROJETO_INDEFINIDO");
   const cfg = configPlaid(env);
   const BASE = env("SUPABASE_URL").replace(/\/$/, "");
@@ -770,7 +722,8 @@ async function montar(fn) {
   const redirect = env("SAVIA_BANK_REDIRECT_URI");
   return {
     ambiente: cfg.ambiente,
-    plaid: clientePlaid(cfg),
+    plaid: clientePlaid(cfg, fetch, sandbox && cfg.ambiente === "sandbox" ? sandbox.endpoints : []),
+    ...sandbox && cfg.ambiente === "sandbox" ? { sandbox } : {},
     cofre,
     rpc: rpcServico(REST, SERVICO),
     async usuario(authorization) {
@@ -807,7 +760,7 @@ function rpcServico(rest, servico) {
   };
 }
 
-// supabase/functions/banco/index.ts
+// supabase/functions/_bank/servir_banco.ts
 var ORIGENS = env("SAVIA_ORIGENS").split(",").map((s) => s.trim()).filter(Boolean);
 var cors = (o) => ({
   "Access-Control-Allow-Origin": o && ORIGENS.includes(o) ? o : ORIGENS[0] || "null",
@@ -815,28 +768,33 @@ var cors = (o) => ({
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin"
 });
-Deno.serve(async (req) => {
-  const origem = req.headers.get("origin");
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origem) });
-  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...cors(origem), "Content-Type": "application/json", "Cache-Control": "no-store" } });
-  if (req.method !== "POST") return json(405, { ok: false, erro: "M\xE9todo n\xE3o permitido." });
-  if (!ORIGENS.length || origem && !ORIGENS.includes(origem)) return json(403, { ok: false, erro: "Origem n\xE3o autorizada." });
-  let d;
-  try {
-    d = await dependencias("banco");
-  } catch (e) {
-    console.log(JSON.stringify({ fn: "banco", evento: "configuracao", codigo: e instanceof Error ? e.message.slice(0, 40) : "?" }));
-    return json(503, { ok: false, erro: "Conex\xE3o com bancos indispon\xEDvel agora." });
-  }
-  const texto2 = await req.text();
-  if (texto2.length > 16 * 1024) return json(413, { ok: false, erro: "Confira os dados e tente de novo." });
-  let corpo;
-  try {
-    corpo = JSON.parse(texto2);
-    if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw 0;
-  } catch {
-    return json(400, { ok: false, erro: "Confira os dados e tente de novo." });
-  }
-  const r = await tratarPedido(req.headers.get("authorization"), corpo, d);
-  return json(r.status, r.body);
-});
+function servirBanco(sandbox) {
+  Deno.serve(async (req) => {
+    const origem = req.headers.get("origin");
+    if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origem) });
+    const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...cors(origem), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    if (req.method !== "POST") return json(405, { ok: false, erro: "M\xE9todo n\xE3o permitido." });
+    if (!ORIGENS.length || origem && !ORIGENS.includes(origem)) return json(403, { ok: false, erro: "Origem n\xE3o autorizada." });
+    let d;
+    try {
+      d = await dependencias("banco", sandbox);
+    } catch (e) {
+      console.log(JSON.stringify({ fn: "banco", evento: "configuracao", codigo: e instanceof Error ? e.message.slice(0, 40) : "?" }));
+      return json(503, { ok: false, erro: "Conex\xE3o com bancos indispon\xEDvel agora." });
+    }
+    const texto2 = await req.text();
+    if (texto2.length > 16 * 1024) return json(413, { ok: false, erro: "Confira os dados e tente de novo." });
+    let corpo;
+    try {
+      corpo = JSON.parse(texto2);
+      if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) throw 0;
+    } catch {
+      return json(400, { ok: false, erro: "Confira os dados e tente de novo." });
+    }
+    const r = await tratarPedido(req.headers.get("authorization"), corpo, d);
+    return json(r.status, r.body);
+  });
+}
+
+// supabase/functions/banco/index.ts
+servirBanco();

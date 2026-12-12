@@ -243,6 +243,7 @@ export async function sairDaConta(ctx) {
   if (id && !ficou) apagarLocal(id);
   ctx.avisoSaida = ficou ? "Ficaram alterações deste aparelho que ainda não foram enviadas. Entre de novo com internet para enviá-las." : null;
   ctx.conta = null; ctx.recuperar = false;
+  ctx.bank = null; // Bank Connect: dados e liberação são da sessão (a próxima conta pergunta de novo)
 }
 
 // Troca de conta neste aparelho (link de e-mail de outra pessoa): guarda o
@@ -251,6 +252,7 @@ export async function trocarDeConta(ctx) {
   await limparSessao(ctx);
   await backend.sairLocal();
   ctx.conta = null; ctx.recuperar = false;
+  ctx.bank = null;
 }
 
 export async function iniciar(ctx) {

@@ -3,14 +3,30 @@
 //  · Ler: tabelas bank_* do Supabase com a sessão da pessoa (RLS: só as próprias linhas).
 //    Abrir a página NUNCA chama a Plaid (custo e privacidade): só lê o que já foi sincronizado.
 //  · Agir: função `banco` (servidor), que confere a sessão, o dono e o ambiente.
-//  · Disponível só em PREVIEW (Supabase de teste + Plaid Sandbox) e DEMONSTRAÇÃO (dados fictícios).
-//    No domínio oficial (produção) a conexão com bancos não aparece até a B6, com aprovação.
+//  · DEMONSTRAÇÃO: sempre (dados fictícios). Banco de verdade (preview de teste ou produção): só para
+//    quem o SERVIDOR liberou (bank_liberado(), migração 0016). Sem a 0016 ou sem liberação → escondido.
+//    A função `banco` confere a mesma liberação antes de qualquer ação (não depende desta tela).
 // =========================================================
 import { AMBIENTE } from "../config/ambiente.js";
 import { clienteSupabase, backend } from "../core/backend.js";
 
-export const disponivel = () => AMBIENTE.nome === "preview" || AMBIENTE.nome === "demo";
 export const demonstracao = () => AMBIENTE.nome === "demo";
+// B6.4: liberação por pessoa, decidida no servidor. null = ainda não perguntei.
+let liberadoServidor = null;
+export const podeTerBancos = () => AMBIENTE.nome === "demo" || AMBIENTE.nome === "preview" || AMBIENTE.nome === "production";
+export const disponivel = () => demonstracao() || (podeTerBancos() && liberadoServidor === true);
+export async function verificarLiberacao(forcar = false) {
+  if (demonstracao()) return true;
+  if (!podeTerBancos()) return false;
+  if (liberadoServidor !== null && !forcar) return liberadoServidor;
+  try {
+    const c = await clienteSupabase();
+    const { data, error } = await c.rpc("bank_liberado");
+    liberadoServidor = !error && data === true;
+  } catch { liberadoServidor = false; }
+  return liberadoServidor;
+}
+export const esquecerLiberacao = () => { liberadoServidor = null; };
 
 const MSG_FALHA = "Não consegui concluir agora. Tente de novo.";
 const COLUNAS_TX = "id,conta_id,conexao_id,id_externo,id_pendente_origem,data,valor,moeda,descricao,estabelecimento,categoria_provedor,pendente,removida_em,motivo_remocao,revisar";
@@ -70,7 +86,20 @@ const real = {
   async desfazerConciliacaoServidor(id) {
     const c = await clienteSupabase();
     const { error } = await c.rpc("bank_desfazer_conciliacao", { p_id: id });
-    return { ok: !error };
+    return error ? { ok: false, codigo: error.code || null } : { ok: true };
+  },
+  // B6.2: decisão automática por regra — o servidor confere regra (ativa, versão, autorização) e transação
+  async conciliarPorRegra(linha, regra, periodo, operacoes) {
+    const c = await clienteSupabase();
+    const { data, error } = await c.rpc("bank_conciliar_por_regra", { p_transacao: linha, p_regra: regra, p_periodo: periodo, p_operacoes: operacoes || [] });
+    if (!error) return { ok: true, id: data };
+    // Já aceita antes (o app fechou entre o servidor e a carteira): adota, se foi esta mesma regra
+    if (error.code === "23505") {
+      const r = await c.from("bank_conciliacoes").select("id,origem,regra_id").eq("transacao_id", linha).is("desfeita_em", null).limit(1);
+      const x = r.data && r.data[0];
+      if (x && x.origem === "regra" && x.regra_id === regra) return { ok: true, id: x.id, jaExistia: true };
+    }
+    return { ok: false, codigo: error.code || null };
   },
   async vincular(contaId, tipo, id) {
     const c = await clienteSupabase();
@@ -149,6 +178,11 @@ const demo = {
     return { ok: true };
   },
   async desfazerConciliacaoServidor() { return { ok: true }; },
+  async conciliarPorRegra(linha, regra) {
+    const d = await lerDemo();
+    const r = (d.regras || []).find((x) => x.id === regra);
+    return r && r.ativa ? { ok: true, id: "demo-" + id() } : { ok: false, codigo: "22023" };
+  },
   async vincular(contaId, tipo, alvo) {
     const d = await lerDemo();
     if (tipo && d.contas.some((x) => x.id !== contaId && x.vinculo_tipo === tipo && x.vinculo_id === alvo && !x.encerrada_em)) return { ok: false, erro: "Esse item já está ligado a outra conta do banco." };
