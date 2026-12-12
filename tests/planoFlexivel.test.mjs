@@ -267,7 +267,7 @@ t("reserva não vira devolução", () => {
 });
 
 // ---------------- Compatibilidade com o Bank Connect ----------------
-t("Bank Connect: pendente → processando, confirmada → paga, repetida não muda nada, estorno → devolvido", () => {
+t("Bank Connect: pendente → processando, confirmada → paga, repetida não muda nada; só pagamento devolvido CONFIRMADO vira devolução", () => {
   const st = carteira();
   const alvo = { iso: DEZ11, id: "net", nome: "Internet", banco: "chase", isoRegistro: DEZ11, isoDestino: DEZ18, conta: conta(st, DEZ11, "net") };
   const pend = { chave: "plaid:cx1:tx-p", pendente: true, valor: -55, data: "2026-12-12" };
@@ -278,9 +278,15 @@ t("Bank Connect: pendente → processando, confirmada → paga, repetida não mu
   eq(EP.aplicarTransacao(st, alvo, conf).estado, "pago");
   eq(Object.keys(st.pagos[DEZ11]).length, 1, "um pagamento só");
   eq(saldoAtual(st, st.bancos[0], Date.parse("2026-12-15T00:00:00Z")), 945, "saiu uma vez");
-  const est = { chave: "plaid:cx1:tx-e", pendente: false, valor: 55, data: "2026-12-16" };
+  // Crédito qualquer (reembolso, estorno comercial…) NÃO vira devolução
+  const credito = { chave: "plaid:cx1:tx-r", pendente: false, valor: 55, data: "2026-12-16" };
+  eq(EP.aplicarTransacao(st, alvo, credito).erro, "NAO_E_DEVOLUCAO", "estorno não classificado não restaura a dívida");
+  eq((st.devolucoes || []).length, 0);
+  // Classificado como pagamento devolvido mas sem confirmação: nada
+  eq(EP.aplicarTransacao(st, alvo, { ...credito, chave: "plaid:cx1:tx-e", tipo: "pagamento_cartao_devolvido" }).erro, "NAO_E_DEVOLUCAO", "sem confirmação: nada");
+  const est = { chave: "plaid:cx1:tx-e", pendente: false, valor: 55, data: "2026-12-16", tipo: "pagamento_cartao_devolvido", confirmado: true };
   eq(EP.aplicarTransacao(st, alvo, est).estado, "devolvido");
-  sim(!EP.aplicarTransacao(st, alvo, est).aplicado, "estorno repetido: nada");
+  sim(!EP.aplicarTransacao(st, alvo, est).aplicado, "devolução repetida: nada");
   eq((st.devolucoes || []).length, 1, "uma devolução só");
   eq(st.devolucoes[0].chave, "plaid:cx1:tx-e>registrar_devolucao>conta:net@2026-12-11", "chave no formato das operações da B1");
   eq(saldoAtual(st, st.bancos[0], Date.parse("2026-12-17T00:00:00Z")), 1000, "o dinheiro que voltou aparece uma vez");
