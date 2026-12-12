@@ -1025,7 +1025,7 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
 - **Merge** em `main`: `cea5042` (merge commit). Vercel: "Deployment has completed".
 - gosavia.com publica a nova `main` (hashes idênticos de `hoje.js`, `devolucoes.js`, `estadoPagamento.js`, `devolucaoFolha.js`, `app.js`); nada do Bank Connect publicado (404).
 - Abertura pública do app: tela de login normal; único erro no console = renovação de uma sessão expirada deste navegador (400 em `/auth/v1/token`), comportamento esperado.
-- Regressão na `main` nova: regras 146/146; interface pe003 36 · hoje 36 · pagamentos 32 · saldo 18 · acessibilidade 56 · redesign 29 · fase3–5 · rotas (ver 22.6).
+- Regressão na `main` nova: regras 146/146; interface pe003 36 · hoje 36 · pagamentos 32 · saldo 18 · acessibilidade 56 · redesign 29 · fase3 40 · fase4 31 · fase5 31 · rotas 44 — tudo ok.
 - **Validação na carteira real**: depende do login da dona (eu não digito senha). Roteiro em 22.5. Nenhum lançamento fictício foi criado em carteira real.
 
 ### 22.4 Privacidade — 0011 revista (só `savia-dev`; produção **não** alterada)
