@@ -7,8 +7,7 @@ export const SUPABASE_ANON_KEY = "sb_publishable_oFpmOcH5DwPCR-Jhm7mN2g_rhEg6-UO
 // savia-wallet.vercel.app continua até a transição terminar (docs/DOMAIN_MIGRATION.md).
 export const PRODUCAO_HOSTS = ["savia-wallet.vercel.app", "gosavia.com"];
 
-// Transição do login (Release 001). true SÓ até a migração 0011:
-// se a Edge Function "entrar" ainda não existir (404), usa o login antigo.
-// Etapa J da release: passar para false e remover o caminho antigo.
-// Falha da função (rede, 5xx) NUNCA usa o login antigo.
-export const LOGIN_TRANSICAO = true;
+// Transição do login (Release 001) ENCERRADA (B6.3, junto com a 0011): login, cadastro e
+// recuperação só pela Edge Function "entrar". O navegador nunca mais consulta @ → e-mail.
+// Se a função faltar (404) ou falhar, a tela diz "indisponível" — nunca usa o caminho antigo.
+export const LOGIN_TRANSICAO = false;
