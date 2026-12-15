@@ -21,6 +21,9 @@ Integração **somente leitura**: nada de Auth (números de conta), Transfer, AC
 | 9 | B6.5: conectar **só o Citibank** (dona faz o login no Plaid Link) | dona 🔐 | Desconectar (revoga na Plaid) |
 | 10 | B6.6: validação real; segundo banco só depois da aprovação | dona 🔐 | — |
 
+## Próximo passo (aguarda autorização)
+Migrações bancárias 0013 → 0016 em produção: ver BANK_CONNECT §23.3 (ordem, cópia datada, reversão). Site URL → gosavia.com: §23.5.
+
 ## Secrets de produção (projeto `savia-wallet`, *Edge Functions → Secrets*)
 Nunca reaproveitar os do `savia-dev`; nunca no chat, no Git ou em capturas.
 `SAVIA_BANK_PROJETO=producao` · `PLAID_ENV=production` · `PLAID_CLIENT_ID` · `PLAID_SECRET` (de **Production**) ·

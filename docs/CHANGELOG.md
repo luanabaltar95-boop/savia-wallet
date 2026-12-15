@@ -4,6 +4,7 @@
 - Login validado no savia-dev com a 0011 e a transição desligada (@teste1 por @ e por e-mail, digitados pela dona).
 - **PR #27 publicado** (`bfc1433`): `LOGIN_TRANSICAO=false`; gosavia.com confere com a `main`.
 - **0011 aplicada em produção** depois da publicação: antes 3/3, depois 8/8. Visitante recebe 401 nas consultas de @ → e-mail; a função `entrar` segue funcionando; carteiras idênticas (mesma impressão, 3/3).
+- 14/12: login em produção validado pela dona; com a sessão dela, consultas de e-mail → 403. Etapa B: ensaio das bancárias sobre base igual à produção 37/37 + testes combinados; cópia datada das carteiras em produção. Etapa C: painel da Plaid lido (Trial 0/10). Etapa E: proposta da Site URL. **0013–0016 não aplicadas.**
 - Etapa D (só código, nada publicado): Plaid Production atrás de travas — par projeto↔ambiente, pacote de teste só no Sandbox, origens e redirect de produção obrigatórios; tela sem selo nem simulação em produção.
 
 ## 2026-12-12 — B6.3: primeira publicação controlada (produção)

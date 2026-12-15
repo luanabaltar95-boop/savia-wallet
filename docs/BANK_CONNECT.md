@@ -1065,6 +1065,9 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
 - Carteiras depois: idênticas às de antes.
 - Recuperação, se o login falhar: `rollback/0011_reverter.sql` só com decisão da dona (reabre a consulta pública) + reverter o merge do #27.
 
+- **Validação final (14/12)**: a dona entrou no gosavia.com; com a sessão dela, `wallet_email_do_usuario` (própria e de outra pessoa), `wallet_email_para_login` e `wallet_usuario_livre` → 403 (42501), sem e-mail; `wallet_buscar_usuario` → 200 sem e-mail.
+- Carteiras: a da dona foi da versão 1 para a 30 entre 12 e 14/12 pelo uso normal do app (última gravação 14/12 21:04, horário de Nova York); as outras duas não mudaram. Nenhuma gravação veio dos testes.
+
 ### 23.2 Etapa D — produção da Plaid no código (preparada, não publicada)
 - `PLAID_ENV=production` só com `SAVIA_BANK_PROJETO=producao`; `sandbox` só com `teste`. Qualquer outro par: a função não sobe.
 - `banco-teste` (ferramentas do Sandbox) recusa subir fora do Sandbox (`PACOTE_DE_TESTE_FORA_DO_SANDBOX`).
@@ -1072,3 +1075,35 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
 - Liberação continua no servidor (`bank_privado.liberacoes`, vazia = todos bloqueados) e a tela não mostra selo nem simulação em produção.
 - Secrets exclusivos de produção (nomes, sem valores): `SAVIA_BANK_PROJETO=producao`, `PLAID_ENV=production`, `PLAID_CLIENT_ID`, `PLAID_SECRET` (de produção), `SAVIA_BANK_CHAVES` (gerada nova, nunca a do savia-dev), `SAVIA_ORIGENS`, `SAVIA_BANK_REDIRECT_URI`, `SAVIA_WEBHOOK_URL`.
 - Testes: unidade 9/9, ponta a ponta 31/31, regras 267/267, pacote de produção limpo.
+
+### 23.3 Etapa B — migrações bancárias prontas (NÃO aplicadas)
+- `bank-connect-001` atualizada com a `main` (PR #27).
+- `tests/rls/ensaio_producao_b64.sh` (**37/37**): base igual à de produção (0001, 0003, 0005–0012, inclusive a 0011) com carteiras fictícias → 0013, 0014, 0015, 0016, cada uma com verificação antes/depois e carteiras conferidas → 0011 e 0012 continuam valendo → ninguém liberado, nenhuma conexão → reversão 0016→0013 (nada do Bank Connect sobra, 0011/0012 intactas, carteiras idênticas) → reaplicação duas vezes.
+- `0012_depois.sql`: a linha "0011 continua sem aplicar" valia só até a B6.3; o ensaio ignora só essa linha.
+- Combinados: regras 267/267; RLS completo (`rodar.sh`) sem falhas; ensaios 0013 7/7, 0014 8/8, 0015 8/8, 0016 9/9; funções 9 + 31; login local `auth` 33/33, `ui_auth` 15/15, `sessoes` 14/14.
+- **Pendência anterior ao #27** (igual na `main` de 12/12): `links.test.py` 90/94. Convite reutilizado, confirmação já usada e convite expirado mostram "Este link não é válido" em vez de "expirou ou já foi usado"; Ajustes com senha atual errada não mostra mensagem. O link continua recusado (segurança igual); é texto/fluxo a corrigir separadamente.
+- Produção (14/12, só leitura e cópia): `0013_antes` 5/5. Cópia nova `savia_copias.wallet_carteiras_antes_bank_20261215_0402` (3 = 3, idêntica, não exposta), via `backup/bank_copia_antes.sql` (cada execução cria uma cópia datada; refazer no dia). Restauração só com decisão da dona: `backup/bank_restaurar.sql`.
+- Indicadores de 14/12: 3 carteiras, 3 perfis, impressão `1096ac28…`, 34405 bytes, 54 chaves, última gravação 15/12 02:04 UTC.
+- Ordem proposta para aplicar (com autorização): nova cópia → indicadores → para cada 0013…0016: antes → migração → depois → indicadores iguais → `bank_privado.liberacoes` vazia. Fora da janela de manutenção do Supabase (15/12, 09:15–10:15). Reversão: `rollback/0016…0013_reverter.sql` na ordem inversa (não tocam nas carteiras).
+
+### 23.4 Etapa C — painel da Plaid (lido em 14/12, nada alterado)
+- Conta individual. **Free trial ativo: 0/10 conexões usadas.**
+- Chaves de Production do Trial existem (client ID visível no painel; secret mascarado). Não copiadas para nenhum lugar.
+- Produtos: **Transactions, Balance e Liabilities = Trial** (também Auth, Identity, Investments, Assets, Statements e add-ons como Trial). Transfer: não elegível.
+- Allowed redirect URIs: **nenhuma cadastrada** → antes da primeira conexão OAuth: cadastrar `https://gosavia.com/contas/bancos`.
+- Webhooks de conta: nenhum (o Savia manda a URL do webhook em cada Link; não é preciso cadastrar).
+- Company profile: nome, entidade, endereço preenchidos; **LEI, contato e e-mail de cobrança vazios**.
+- App profile (público, usado para registrar o app nos bancos OAuth): nome atual "Luana Porto Santos Baltar App" (sugestão: "Savia"), site `https://gosavia.com/`, e-mail preenchido; **ícone 1024×1024 e "Reason for data access" vazios**.
+- Compliance: "Up to date"; documento "Security practices" listado em Required documents.
+- Uso por produto só com acesso completo de produção (não pedido). "Get full access"/"Request access" **não** foram clicados.
+
+### 23.5 Etapa E — Site URL (proposta, nada alterado)
+- Hoje: Site URL `https://savia-wallet.vercel.app`; Redirect URLs `https://savia-wallet.vercel.app/**` e `https://gosavia.com/**`. `savia-wallet.vercel.app` serve a mesma versão da `main` (conferido).
+- Os modelos de e-mail de produção usam `{{ .ConfirmationURL }}` (o link passa pelo Supabase e volta para o `redirect_to`, se estiver na lista; senão, para a Site URL). Os modelos de `supabase/templates/` (com `{{ .SiteURL }}`) não estão publicados.
+- Impacto da troca para `https://gosavia.com`:
+  - Cadastro e troca de e-mail: o app já manda `emailRedirectTo` = endereço atual → não muda.
+  - Recuperação pela `entrar`: o destino passa pelo `SAVIA_ORIGENS` da função, que já tem gosavia.com (login por @ funciona lá) → não muda.
+  - Convite enviado pelo painel do Supabase e qualquer link sem destino válido: passa a cair em gosavia.com (hoje cai em savia-wallet.vercel.app). É o efeito desejado.
+  - Links antigos já enviados: continuam funcionando enquanto `https://savia-wallet.vercel.app/**` ficar na lista e o domínio no ar; o token não depende do domínio.
+  - Sessão é por domínio: quem abrir um link no domínio novo entra lá (sem perder dados; a carteira vem do servidor).
+- Proposta: trocar só a Site URL para `https://gosavia.com`; manter as duas Redirect URLs; não mexer nos modelos. Depois: um teste de recuperação e um convite com contas de teste. Reversão: voltar a Site URL (1 campo).
