@@ -1156,3 +1156,47 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
 3. Convite expirado → mesma troca de mensagem.
 4. Ajustes → senha atual errada não mostra mensagem.
 Origem: `tests/e2e/links.test.py` 90/94, igual desde a `main` de 12/12. O link continua recusado; corrigir depois sem mudar a segurança.
+
+## 25. B6.4 — Controle de conexões (0017), Citibank e plano da publicação final (17/12/2026)
+
+### 25.1 0017 — controle de novas conexões (só savia-dev; NÃO aplicada em produção)
+Por quê: no Trial da Plaid cada Item criado em produção gasta 1 das 10 vagas; `/item/remove` não devolve a vaga; o Item nasce quando o Link termina, antes da troca do public_token (documentação e suporte da Plaid). Update mode reabre o mesmo Item e não cria outro.
+
+- **Reserva antes do link_token**: `criar_link` (conexão nova) chama `bank_srv_vaga_reservar` com trava do ambiente (advisory lock). Sem vaga: 409 `SEM_VAGAS`, sem chamar a Plaid. Uma reserva aberta por pessoa: outra aba/sessão recebe 409 `EM_ANDAMENTO`.
+- **Validade**: a reserva vale até o link_token vencer. Link fechado sem conexão → app chama `link_saiu` → vaga volta (`cancelada`). link_token que falha → `link_falhou` (não conta).
+- **Consumo**: `trocar` gasta a vaga **antes** da troca (o Item já existe); falha depois não devolve. Sem vaga informada: usa a reserva aberta da pessoa; sem nenhuma, reserva e gasta respeitando os limites. Mesma vaga repetida não conta de novo.
+- **Contador persistente**: linhas em `bank_privado.vagas` nunca são apagadas; consumida é definitiva (gatilho); registro imutável em `bank_privado.vagas_eventos` (reservada, reserva_negada+motivo, link_criado, cancelada, link_falhou, consumida, conexao_registrada, troca_falhou). Sem tokens.
+- **Reserva vencida sem resposta continua contando** (pode ter virado Item); só a dona resolve, depois de conferir o painel.
+- **Limites no banco, sem publicar o app**: `bank_privado.cotas` (por ambiente: limite global, padrão por pessoa, número do painel) e `bank_privado.cotas_pessoa` (exceção). Produção nasce **0/0 (bloqueada)**; sandbox 1000/100.
+- **Conferência com o painel**: `itens_painel` + `conferido_em`; uso efetivo = maior entre a conta local e o painel (+ o que entrou depois da conferência).
+- **Reconectar não usa vaga** (testado).
+- App: a vaga vai junto na troca; `link_saiu` ao fechar sem conexão; o pedido pendente do OAuth fica no `localStorage` por até 30 min (o banco pode devolver numa aba nova no celular/Safari), apagado ao terminar.
+- Operação (`supabase/operacao/`): `vagas_situacao.sql` (leitura), `vagas_liberar_uma_para_dona.sql`, `vagas_conferir_painel.sql`, `vagas_bloquear_novas.sql`.
+
+Testes: `33_vagas.sql` 29/29; `ensaio_0017.sh` 15/15 (20 sessões simultâneas com limite 1 → 1 reserva; mesma pessoa em 10 abas → 1; reversão e reaplicação; carteiras iguais); RLS completo 194 OK; funções 9 + 35 (novos 32–35); UI b5/b51 17 + 17; `plaidLink.test.mjs` 8/8.
+savia-dev: `0017_antes` 4/4 → aplicada → `0017_depois` 14/14; função `banco` (pacote de teste) atualizada; pelo preview: reserva, segunda aba `EM_ANDAMENTO`, `link_saiu` devolve, repetir não tem efeito; registro confere.
+
+### 25.2 Citibank (sem gastar vaga)
+- Catálogo da Plaid (pela função do savia-dev, `/institutions/search`): **Citibank Online, `ins_5`, OAuth, Transactions e Liabilities**.
+- Tabela de cobertura da Plaid (cópia de 16/12): `ins_5` com **balance = 1, transactions = 1, liabilities = 1**.
+- Uma conexão (Item) do Citi traz as contas e cartões do mesmo login que a dona escolher na tela do Citi → uma vaga para todas.
+- Falta conferir no painel (precisa do login da dona): página de instituições OAuth (registro do Citi liberado no Trial?) e status atual do Citi.
+
+### 25.3 Pendências registradas (fora desta publicação)
+- Mensagens de links (§24.6, 4 casos).
+- `tests/b51.test.mjs` 18/19 desde 15/12: o teste fixa "agora" em 15/12 mas parte do cálculo usa a data real (falha também sem as mudanças da 0017). Corrigir o teste depois.
+
+### 25.4 Plano único da publicação final (aguarda autorização)
+Cada passo tem verificação; **qualquer item falso interrompe** e segue a recuperação indicada. Nada de credencial no chat/Git/logs.
+
+| # | Passo | Verificação | Interromper se / recuperação |
+|---|---|---|---|
+| 0 | Preparação | status.supabase.com ok; projeto `savia-wallet`; cópia datada (`bank_copia_antes.sql`) + indicadores; painel Plaid: Trial ativo, X/10 anotado; perfil Savia + redirect salvos | incidente/manutenção, painel ≠ 0/10 sem explicação → parar |
+| 1 | 0017 em produção | `0017_antes` 4/4 → aplicar → `0017_depois` 14/14; carteiras idênticas; produção 0/0 | qualquer f → `rollback/0017_reverter.sql` (sem dados ainda) |
+| 2 | Secrets (dona cola no painel) | presentes por nome: `SAVIA_BANK_PROJETO=producao`, `PLAID_ENV=production`, `PLAID_CLIENT_ID`, `PLAID_SECRET`, `SAVIA_BANK_CHAVES` (nova, gerada no navegador), `SAVIA_BANK_CHAVE_ATUAL=1`, `SAVIA_ORIGENS=https://gosavia.com`, `SAVIA_BANK_REDIRECT_URI=https://gosavia.com/contas/bancos` | faltando/valor de teste → não publicar |
+| 3 | Publicar `banco` e `banco-webhook` (pacotes de produção, Verify JWT desligado) | sobe sem erro de configuração; anônimo → 401; dona ainda não liberada → 403 `NAO_LIBERADO`; webhook sem assinatura ou adulterado → recusado; CORS só gosavia.com | erro de travas (`PRODUCAO_BLOQUEADA`, `ORIGENS_DE_PRODUCAO`…) → corrigir secret; comportamento errado → apagar as duas funções (app continua sem Bank Connect) |
+| 4 | Webhook | URL padrão `<projeto>/functions/v1/banco-webhook` vai em cada Link; recusa sem assinatura válida (passo 3); o primeiro real é conferido no passo 8 | — |
+| 5 | Merge do PR #25 | Vercel ok; gosavia.com = `main`; sem liberação a seção de bancos não aparece; regressão (regras, UI) | deploy falhou ou tela mudou para quem não está liberado → reverter o merge |
+| 6 | Liberar só a dona + limite 1 | `liberar_dona.sql` → 1 liberada (é a dona); `vagas_liberar_uma_para_dona.sql` → 1 | 0 \| 1 \| 1 \| true; `vagas_conferir_painel.sql` com o número do painel | qualquer outro resultado → `bloquear_todos.sql` |
+| 7 | Primeira conexão Citibank (a dona entra no Citi; a Savia não vê senha) | Conectar → Citibank → OAuth → contas escolhidas → volta para /contas/bancos; vaga consumida = 1; conexão ativa; contas listadas; segunda tentativa → `SEM_VAGAS`; painel 1/10 | retorno do OAuth falhou: **não tentar de novo às cegas** — conferir o painel (se 1/10, o Item existe; recuperar sem nova vaga); erro de produto → parar |
+| 8 | Depois da conexão | transações, saldos e cartões chegam; webhook `SYNC_UPDATES_AVAILABLE` recebido e assinado; carteiras só mudam pelo que a dona confirmar; token nunca no navegador; logs limpos; isolamento | dado errado/duplicado → `vagas_bloquear_novas.sql` e análise; nada de desconectar para "liberar vaga" (não libera) |

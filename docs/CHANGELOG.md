@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17 — B6.4: 0017 controle de novas conexões (savia-dev) e plano da publicação final
+- 0017: vaga reservada antes do link_token, gasta quando o Link conclui, limites global/por pessoa no banco (produção nasce bloqueada), corrida e abas duplicadas protegidas, contador que nunca diminui, registro de tentativas, conferência com o painel. Aplicada e testada **só no savia-dev**.
+- App: vaga acompanha a troca; Link fechado devolve a vaga; retorno do OAuth funciona em aba nova (celular/Safari).
+- Citibank (`ins_5`): OAuth + Transactions, Balance e Liabilities conferidos sem gastar vaga.
+- Plano da publicação final com critérios de interrupção (BANK_CONNECT §25.4).
+
 ## 2026-12-17 — B6.4: infraestrutura bancária publicada no banco (sem funções, ninguém liberado)
 - **0013–0016 aplicadas em produção**, cada uma com verificação antes/depois (5/11, 3/9, 3/8, 4/11 itens ok); carteiras idênticas; 0 conexões; 0 liberações; RLS em 9 tabelas; 0011/0012 preservadas. Cópia `wallet_carteiras_antes_bank_20261217_0511`.
 - **Site URL do Supabase Auth → https://gosavia.com**; redirects dos dois domínios mantidos; modelos de e-mail intactos.

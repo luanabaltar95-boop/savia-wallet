@@ -23,7 +23,8 @@ Integração **somente leitura**: nada de Auth (números de conta), Transfer, AC
 
 ## Situação (17/12)
 - ✅ 0013 → 0016 em produção (BANK_CONNECT §24.1). ✅ Site URL → gosavia.com (§24.2).
-- Próximo (aguarda autorização): secrets de produção → publicar `banco` e `banco-webhook` → liberar só a dona → primeira conexão real (B6.5). Ordem e travas: §24.3.
+- 0017 (controle de vagas) pronta e testada no savia-dev (§25.1).
+- Próximo (aguarda autorização): plano único em BANK_CONNECT §25.4 — 0017 em produção → secrets → funções → webhook → merge do PR #25 → liberar só a dona com limite 1 → primeira conexão Citibank → testes.
 
 ## Secrets de produção (projeto `savia-wallet`, *Edge Functions → Secrets*)
 Nunca reaproveitar os do `savia-dev`; nunca no chat, no Git ou em capturas.
