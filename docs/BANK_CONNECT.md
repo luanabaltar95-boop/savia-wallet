@@ -1073,7 +1073,7 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
 - `banco-teste` (ferramentas do Sandbox) recusa subir fora do Sandbox (`PACOTE_DE_TESTE_FORA_DO_SANDBOX`).
 - Em produção: `SAVIA_ORIGENS` só https, sem preview/localhost; `SAVIA_BANK_REDIRECT_URI` obrigatório (`https://gosavia.com/contas/bancos`).
 - Liberação continua no servidor (`bank_privado.liberacoes`, vazia = todos bloqueados) e a tela não mostra selo nem simulação em produção.
-- Secrets exclusivos de produção (nomes, sem valores): `SAVIA_BANK_PROJETO=producao`, `PLAID_ENV=production`, `PLAID_CLIENT_ID`, `PLAID_SECRET` (de produção), `SAVIA_BANK_CHAVES` (gerada nova, nunca a do savia-dev), `SAVIA_ORIGENS`, `SAVIA_BANK_REDIRECT_URI`, `SAVIA_WEBHOOK_URL`.
+- Secrets exclusivos de produção (nomes, sem valores): `SAVIA_BANK_PROJETO=producao`, `PLAID_ENV=production`, `PLAID_CLIENT_ID`, `PLAID_SECRET` (de produção), `SAVIA_BANK_CHAVES` (gerada nova, nunca a do savia-dev), `SAVIA_ORIGENS`, `SAVIA_BANK_REDIRECT_URI`, `SAVIA_BANK_CHAVE_ATUAL`; `SAVIA_BANK_WEBHOOK_URL` é opcional (padrão: `<projeto>/functions/v1/banco-webhook`).
 - Testes: unidade 9/9, ponta a ponta 31/31, regras 267/267, pacote de produção limpo.
 
 ### 23.3 Etapa B — migrações bancárias prontas (NÃO aplicadas)
@@ -1107,3 +1107,52 @@ Autorizado: cópia de segurança, 0012 (condicionada às verificações), merge 
   - Links antigos já enviados: continuam funcionando enquanto `https://savia-wallet.vercel.app/**` ficar na lista e o domínio no ar; o token não depende do domínio.
   - Sessão é por domínio: quem abrir um link no domínio novo entra lá (sem perder dados; a carteira vem do servidor).
 - Proposta: trocar só a Site URL para `https://gosavia.com`; manter as duas Redirect URLs; não mexer nos modelos. Depois: um teste de recuperação e um convite com contas de teste. Reversão: voltar a Site URL (1 campo).
+
+## 24. B6.4 — Publicação controlada da infraestrutura (17/12/2026)
+
+### 24.1 Migrações 0013–0016 em produção (feito, autorizado)
+- Antes: projeto `savia-wallet` (Luana Portifolio, PRODUCTION) conferido; status.supabase.com sem incidente; manutenção de 15/12 já encerrada.
+- Arquivos do commit `6992a28` (o mesmo do ensaio 37/37).
+- Cópia nova: `savia_copias.wallet_carteiras_antes_bank_20261217_0511` (3 = 3, idêntica, não exposta).
+- Indicadores antes: 3 carteiras, 3 perfis, impressão `73618223…`, 34407 bytes, 54 chaves, última gravação 16/12 19:23 UTC; versões 1, 35, 1.
+- 0011 em vigor (8/8); 0012 em vigor (11/11; a linha antiga "0011 continua sem aplicar" dá f de propósito).
+
+| Migração | Antes | Aplicação | Depois | Carteiras |
+|---|---|---|---|---|
+| 0013 estrutura | 5/5 | ok | 11/11 (RLS nas 7) | iguais |
+| 0014 servidor | 3/3 | ok | 9/9 (16 funções só do servidor) | iguais |
+| 0015 conciliação | 3/3 | ok | 8/8 | iguais |
+| 0016 rastreio e liberação | 4/4 | ok | 11/11 | iguais |
+
+- O SQL Editor mostrou "Potential issues detected" (operações destrutivas / tabelas sem RLS). São falsos positivos: o RLS é ligado num laço dinâmico (confirmado depois: 7/7) e os "destrutivos" são `drop … if exists` e `delete` dentro de funções. Usado "Run without RLS"/"Run query" (o arquivo exato do ensaio).
+- Conferência final: 0 conexões, 0 contas/transações/passivos, 0 conciliações/regras/eventos, 0 segredos, 0 liberações, nenhuma conta liberada; `bank_privado` sem acesso de anon/authenticated (tokens fora do navegador); `bank_eventos` sem escrita pelo navegador; RLS em 9 tabelas (carteiras, perfis, 7 bank_*); 0011 e 0012 preservadas.
+- Indicadores depois: **idênticos** (mesma impressão, versões e última gravação). Nenhuma cópia antiga foi restaurada.
+
+### 24.2 Site URL (feito, autorizado)
+- `https://savia-wallet.vercel.app` → **`https://gosavia.com`**. Redirect URLs mantidas: `https://savia-wallet.vercel.app/**` e `https://gosavia.com/**`. Modelos de e-mail não alterados.
+- Testes sem enviar e-mail (link de verificação inválido de propósito): destino savia-wallet.vercel.app → continua lá (links antigos aceitos); destino gosavia.com → gosavia.com; destino fora da lista e sem destino → gosavia.com (nova Site URL). As telas mostram "Este link expirou ou já foi usado".
+- `entrar` no gosavia.com: 200. Cadastro aberto, com confirmação por e-mail.
+- Falta (precisa de caixa de e-mail): recuperação real, cadastro real e convite real com contas de teste — ver 24.5.
+
+### 24.3 Publicação bancária — preparada, NÃO publicada
+- PR #25: 42 commits à frente da `main`, 0 atrás → sem conflito.
+- Pacotes: `banco.js` e `banco-webhook.js` sem ferramentas do Sandbox; `banco-teste.js` (com as ferramentas) só para o savia-dev e recusa subir fora do Sandbox.
+- Travas: `PLAID_ENV=production` só com `SAVIA_BANK_PROJETO=producao`; origens só https sem preview/localhost; redirect `https://gosavia.com/contas/bancos` obrigatório; webhook verificado pela assinatura da Plaid; limites por ação/pessoa/conexão (ex.: trocar 5/h por pessoa, 60/h por pessoa, 30 webhooks/h por item).
+- Secrets do projeto de produção (só nomes; valores colados pela dona no painel, nunca no chat/Git/logs): `SAVIA_BANK_PROJETO=producao`, `PLAID_ENV=production`, `PLAID_CLIENT_ID`, `PLAID_SECRET` (de produção), `SAVIA_BANK_CHAVES` (gerada nova no próprio navegador, nunca a do savia-dev), `SAVIA_BANK_CHAVE_ATUAL=1`, `SAVIA_ORIGENS=https://gosavia.com`, `SAVIA_BANK_REDIRECT_URI=https://gosavia.com/contas/bancos`. `SUPABASE_*` vêm do próprio Supabase.
+- Liberação só para a dona: `supabase/operacao/liberar_dona.sql` (por @, confere que fica exatamente 1). Interruptor de emergência: `supabase/operacao/bloquear_todos.sql`.
+
+### 24.4 Riscos restantes
+- **Vagas do Trial**: não existe teto de Items no servidor. Na Plaid o Item nasce quando o Link termina (antes da troca), e `/item/remove` não devolve vaga. Proposta antes de liberar: teto no `criar_link` em produção (ex.: 3 conexões novas no total, contando as removidas), com uma função de servidor nova (migração 0017) — a decidir.
+- Sessões antigas abertas em savia-wallet.vercel.app continuam lá; quem abrir links novos passa a entrar em gosavia.com.
+- Pendências de mensagens (24.6), sem efeito na segurança.
+
+### 24.5 Testes que precisam da dona (e-mail de verdade)
+1. Recuperação: no gosavia.com, "Esqueci minha senha" com o seu @ → o e-mail chega → o link abre em **gosavia.com** (pode fechar sem trocar a senha).
+2. Convite/cadastro: só com um e-mail de teste seu autorizado; confirmar que o link abre em gosavia.com.
+
+### 24.6 Pendências de experiência (registradas, fora desta publicação)
+1. Convite reutilizado → mostra "Este link não é válido" (esperado: "expirou ou já foi usado").
+2. Confirmação já usada → mesma troca de mensagem.
+3. Convite expirado → mesma troca de mensagem.
+4. Ajustes → senha atual errada não mostra mensagem.
+Origem: `tests/e2e/links.test.py` 90/94, igual desde a `main` de 12/12. O link continua recusado; corrigir depois sem mudar a segurança.
