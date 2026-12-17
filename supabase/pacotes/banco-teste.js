@@ -327,7 +327,9 @@ var MSG = {
   jaConectado: "Este banco j\xE1 est\xE1 conectado.",
   ocupado: "J\xE1 estou atualizando este banco. Tente de novo em instantes.",
   falha: "N\xE3o consegui concluir agora. Tente de novo.",
-  naoLiberado: "A conex\xE3o com bancos ainda n\xE3o est\xE1 dispon\xEDvel para esta conta."
+  naoLiberado: "A conex\xE3o com bancos ainda n\xE3o est\xE1 dispon\xEDvel para esta conta.",
+  semVagas: "N\xE3o h\xE1 vaga para uma nova conex\xE3o agora. Os bancos j\xE1 conectados continuam funcionando.",
+  emAndamento: "J\xE1 existe uma conex\xE3o em andamento. Termine ou feche a anterior antes de abrir outra."
 };
 var LIMITES = {
   criar_link: { max: 10, por: "pessoa" },
@@ -340,7 +342,8 @@ var LIMITES = {
   passivos: { max: 12, por: "conexao" },
   revogar: { max: 10, por: "conexao" },
   desconectar: { max: 10, por: "conexao" },
-  instituicoes: { max: 5, por: "pessoa" }
+  instituicoes: { max: 5, por: "pessoa" },
+  link_saiu: { max: 20, por: "pessoa" }
 };
 var LIMITE_PESSOA_HORA = 60;
 var ESCOPOS = ["transactions", "liabilities", "balance"];
@@ -446,6 +449,10 @@ async function executar(acao, user, corpo, d) {
       return criarLink(user, null, d);
     case "trocar":
       return trocar(user, corpo, d);
+    case "link_saiu": {
+      if (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga)) return erro(400, MSG.dados);
+      return ok({ cancelada: !!await d.rpc("bank_srv_vaga_cancelar", { p_vaga: corpo.vaga, p_user: user, p_motivo: "link_saiu" }) });
+    }
     case "instituicoes": {
       const lista = [];
       for (const busca of PRIORIDADE) {
@@ -508,7 +515,16 @@ async function registrarFalha(cx, e, d) {
   if (status) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: status, p_erro: e.codigo }).catch(() => {
   });
 }
+function recusaVaga(motivo) {
+  return motivo === "EM_ANDAMENTO" ? erro(409, MSG.emAndamento, "EM_ANDAMENTO") : erro(409, MSG.semVagas, "SEM_VAGAS");
+}
 async function criarLink(user, tokenUpdate, d) {
+  let vaga = null;
+  if (!tokenUpdate) {
+    const v = await d.rpc("bank_srv_vaga_reservar", { p_user: user, p_ambiente: d.ambiente });
+    if (!v?.ok || typeof v.vaga !== "string") return recusaVaga(v?.motivo);
+    vaga = v.vaga;
+  }
   const base = {
     client_name: "Savia",
     language: "en",
@@ -518,13 +534,38 @@ async function criarLink(user, tokenUpdate, d) {
     ...d.redirectUri ? { redirect_uri: d.redirectUri } : {}
   };
   const pedido = tokenUpdate ? { ...base, access_token: tokenUpdate } : { ...base, products: PRODUTOS.obrigatorios, optional_products: PRODUTOS.opcionais, transactions: { days_requested: 90 } };
-  const r = await d.plaid("/link/token/create", pedido);
-  return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo" });
+  let r;
+  try {
+    r = await d.plaid("/link/token/create", pedido);
+  } catch (e) {
+    if (vaga) await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: "link_falhou" }).catch(() => {
+    });
+    throw e;
+  }
+  if (vaga) await d.rpc("bank_srv_vaga_link", { p_vaga: vaga, p_user: user, p_expira: r.expiration || null }).catch(() => {
+  });
+  return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo", ...vaga ? { vaga } : {} });
 }
 async function trocar(user, corpo, d) {
   const pub = corpo.public_token;
   if (typeof pub !== "string" || !pub.startsWith(`public-${d.ambiente}-`) || pub.length > 200) return erro(400, MSG.dados);
   const nome = typeof corpo.instituicao_nome === "string" ? corpo.instituicao_nome.slice(0, 80) : null;
+  if (corpo.vaga !== void 0 && (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga))) return erro(400, MSG.dados);
+  const cv = await d.rpc("bank_srv_vaga_consumir", { p_vaga: corpo.vaga ?? null, p_user: user, p_ambiente: d.ambiente });
+  if (!cv?.ok) return recusaVaga(cv?.motivo);
+  const vaga = cv.vaga;
+  const resultado = (ok_, codigo) => d.rpc("bank_srv_vaga_resultado", { p_vaga: vaga, p_user: user, p_ambiente: d.ambiente, p_ok: ok_, p_codigo: codigo }).catch(() => {
+  });
+  try {
+    const r = await trocarComVaga(user, pub, nome, corpo, d);
+    await resultado(r.status < 400, r.status < 400 ? null : String(r.body?.codigo || r.status));
+    return r;
+  } catch (e) {
+    await resultado(false, codigoDe(e));
+    throw e;
+  }
+}
+async function trocarComVaga(user, pub, nome, corpo, d) {
   if (typeof corpo.instituicao_id === "string" && await d.rpc("bank_srv_conexao_viva", { p_user: user, p_instituicao: corpo.instituicao_id })) {
     return erro(409, MSG.jaConectado, "JA_CONECTADO");
   }

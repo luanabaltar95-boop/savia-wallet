@@ -237,11 +237,16 @@ const aviso = (r) => toast(r.erro || "Não consegui concluir agora. Tente de nov
 
 async function concluirLink(ctx, pedido, l) {
   const b = est(ctx);
-  if (!l.ok) { toast(l.codigo ? "O banco não concluiu a conexão. Tente de novo." : "Conexão cancelada."); return; }
   const s = servico();
+  if (!l.ok) {
+    // 0017: Link fechado sem conexão → a vaga reservada volta (o servidor só devolve se ainda estiver reservada)
+    if (pedido.vaga) await s.acao("link_saiu", { vaga: pedido.vaga }).catch(() => {});
+    toast(l.codigo ? "O banco não concluiu a conexão. Tente de novo." : "Conexão cancelada.");
+    return;
+  }
   const r = pedido.modo === "reconectar"
     ? await s.acao("reconectado", { conexao: pedido.conexao })
-    : await s.acao("trocar", { public_token: l.publicToken, instituicao_id: l.instituicao?.id, instituicao_nome: l.instituicao?.nome });
+    : await s.acao("trocar", { public_token: l.publicToken, instituicao_id: l.instituicao?.id, instituicao_nome: l.instituicao?.nome, ...(pedido.vaga ? { vaga: pedido.vaga } : {}) });
   if (r.ok === false) aviso(r);
   else toast(pedido.modo === "reconectar" ? "Banco reconectado" : "Banco conectado");
   b.ocupado = null;
@@ -257,7 +262,7 @@ async function conectar(ctx, automatico = false) {
   }
   const r = await s.acao("criar_link");
   if (r.ok === false || !r.link_token) return aviso(r);
-  const pedido = { token: r.link_token, modo: "novo" };
+  const pedido = { token: r.link_token, modo: "novo", vaga: r.vaga || null };
   await concluirLink(ctx, pedido, await abrirLink(pedido));
 }
 

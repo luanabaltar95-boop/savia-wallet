@@ -460,6 +460,79 @@ Deno.test({ name: "31. B6.4: pessoa sem liberação recebe 403 em toda ação, s
   await q(`insert into bank_privado.liberacoes (user_id) values ('${Y}') on conflict do nothing`);
 } });
 
+// ---------- 0017: controle de novas conexões (vagas do Trial) ----------
+const fecharReservas = () => q(`update bank_privado.vagas set estado = 'cancelada', resolvida_em = now(), motivo = 'teste' where user_id in ('${X}', '${Y}') and estado = 'reservada'`);
+const vagaDe = (id: string) => q(`select estado from bank_privado.vagas where id = '${id}'`);
+
+Deno.test({ name: "32. 0017: criar link reserva vaga; segunda aba recusada; Link sem conexão devolve; Y não cancela a de X", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const a = await pedir("x", { acao: "criar_link" });
+  igual(a.status, 200, "primeiro link"); verdade(typeof a.body.vaga === "string", "resposta traz a vaga (id, sem token)");
+  igual(await vagaDe(String(a.body.vaga)), "reservada", "vaga reservada");
+  const antes = plaid.chamadasDe("/link/token/create").length;
+  const b = await pedir("x", { acao: "criar_link" });
+  igual([b.status, b.body.codigo], [409, "EM_ANDAMENTO"], "segunda aba ao mesmo tempo");
+  igual(plaid.chamadasDe("/link/token/create").length, antes, "sem link_token novo na Plaid");
+  igual((await pedir("y", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, false, "Y não cancela a vaga de X");
+  igual((await pedir("x", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, true, "Link fechado sem conexão: vaga volta");
+  igual(await vagaDe(String(a.body.vaga)), "cancelada", "cancelada");
+  igual((await pedir("x", { acao: "link_saiu", vaga: "nao-e-uuid" })).status, 400, "vaga inválida");
+  const c = await pedir("x", { acao: "criar_link" });
+  igual(c.status, 200, "depois de fechar, abre de novo"); await fecharReservas();
+} });
+
+Deno.test({ name: "33. 0017: sem vaga (limite global ou por pessoa) → SEM_VAGAS antes da Plaid; reconectar não usa vaga", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const usadas = Number(await q(`select count(*) from bank_privado.vagas where ambiente = 'sandbox' and estado in ('reservada', 'consumida')`));
+  await q(`update bank_privado.cotas set limite_global = ${usadas} where ambiente = 'sandbox'`);
+  try {
+  const antes = plaid.chamadasDe("/link/token/create").length;
+  const r = await pedir("x", { acao: "criar_link" });
+  igual([r.status, r.body.codigo], [409, "SEM_VAGAS"], "limite global atingido");
+  igual(plaid.chamadasDe("/link/token/create").length, antes, "nenhum link_token criado");
+  const sim = await pedir("x", { acao: "sandbox_simular" });
+  igual([sim.status, sim.body.codigo], [409, "SEM_VAGAS"], "troca sem vaga também respeita o limite");
+  const viva = await q(`select id from bank_conexoes where user_id = '${X}' and status in ('ativa', 'reconectar', 'indisponivel', 'atualizando') and ambiente = 'sandbox' limit 1`);
+  const l = await pedir("x", { acao: "reconectar", conexao: viva });
+  igual([l.status, l.body.modo, l.body.vaga ?? null], [200, "reconectar", null], `reconectar (update mode) funciona sem vaga (${l.body.codigo || ""})`);
+  await q(`update bank_privado.cotas set limite_global = 1000 where ambiente = 'sandbox'; insert into bank_privado.cotas_pessoa values ('${Y}', 'sandbox', 0) on conflict (user_id, ambiente) do update set limite = 0`);
+  igual((await pedir("y", { acao: "criar_link" })).body.codigo, "SEM_VAGAS", "limite individual 0");
+  igual((await pedir("x", { acao: "criar_link" })).status, 200, "X continua com vaga");
+  } finally {
+    await fecharReservas();
+    await q(`update bank_privado.cotas set limite_global = 1000 where ambiente = 'sandbox'; delete from bank_privado.cotas_pessoa where user_id = '${Y}'`);
+  }
+} });
+
+Deno.test({ name: "34. 0017: link_token falhou → vaga não conta; Link concluído → vaga gasta mesmo se a troca falhar", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  plaid.falhar("/link/token/create", "INTERNAL_SERVER_ERROR", 1, "API_ERROR", 500);
+  const f = await pedir("x", { acao: "criar_link" });
+  verdade(f.status >= 500, `erro da Plaid (${f.status} ${f.body.codigo || ""})`);
+  igual(await q(`select estado from bank_privado.vagas where user_id = '${X}' order by criada_em desc limit 1`), "link_falhou", "vaga devolvida (link_falhou)");
+  const a = await pedir("x", { acao: "criar_link" });
+  plaid.falhar("/item/public_token/exchange", "INVALID_PUBLIC_TOKEN", 1, "INVALID_INPUT", 400);
+  const t = await pedir("x", { acao: "trocar", public_token: plaid.novoItem("ins_teste_vaga"), vaga: a.body.vaga });
+  verdade(t.status >= 400, "troca falhou");
+  igual(await vagaDe(String(a.body.vaga)), "consumida", "vaga gasta: o Item já existia na Plaid");
+  igual((await pedir("x", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, false, "vaga gasta não volta");
+  igual(await q(`select string_agg(evento, ',' order by id) from bank_privado.vagas_eventos where vaga_id = '${a.body.vaga}'`), "reservada,link_criado,consumida,troca_falhou", "registro da tentativa");
+} });
+
+Deno.test({ name: "35. 0017: conexão concluída com vaga → registrada; repetir a mesma vaga não gasta outra", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const a = await pedir("y", { acao: "criar_link" });
+  const consumidas = await q(`select count(*) from bank_privado.vagas where estado = 'consumida'`);
+  const t = await pedir("y", { acao: "trocar", public_token: plaid.novoItem("ins_teste_vaga2"), vaga: a.body.vaga });
+  igual(t.status, 201, `conectado (${t.body.codigo || ""} ${t.body.erro || ""})`);
+  igual(await vagaDe(String(a.body.vaga)), "consumida", "vaga gasta");
+  igual(Number(await q(`select count(*) from bank_privado.vagas where estado = 'consumida'`)), Number(consumidas) + 1, "uma vaga a mais");
+  const r = await pedir("y", { acao: "trocar", public_token: plaid.novoItem("ins_teste_vaga3"), vaga: a.body.vaga });
+  igual(Number(await q(`select count(*) from bank_privado.vagas where estado = 'consumida'`)), Number(consumidas) + 1, "mesma vaga repetida não conta de novo (${r.status})");
+  igual((await pedir("x", { acao: "trocar", public_token: plaid.novoItem("ins_x"), vaga: a.body.vaga })).body.codigo, "SEM_VAGAS", "X não usa a vaga de Y");
+  igual(await q(`select string_agg(distinct evento, ',' order by evento) from bank_privado.vagas_eventos where vaga_id = '${a.body.vaga}'`), "conexao_registrada,consumida,link_criado,reservada", "registro do sucesso");
+} });
+
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {
   const tudo = logs.join("\n");
   verdade(logs.length > 30, "houve logs");

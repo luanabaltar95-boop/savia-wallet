@@ -18,3 +18,4 @@ psql -q -v ON_ERROR_STOP=1 -d $DB -f tests/rls/20_sincronizacao.sql
 psql -q -d $DB -f tests/rls/30_bank.sql
 psql -q -d $DB -f tests/rls/31_b5.sql
 psql -q -d $DB -f tests/rls/32_b6.sql
+psql -q -d $DB -f tests/rls/33_vagas.sql

@@ -51,6 +51,8 @@ export const MSG = {
   ocupado: "Já estou atualizando este banco. Tente de novo em instantes.",
   falha: "Não consegui concluir agora. Tente de novo.",
   naoLiberado: "A conexão com bancos ainda não está disponível para esta conta.",
+  semVagas: "Não há vaga para uma nova conexão agora. Os bancos já conectados continuam funcionando.",
+  emAndamento: "Já existe uma conexão em andamento. Termine ou feche a anterior antes de abrir outra.",
 } as const;
 
 // Limites por hora
@@ -58,7 +60,7 @@ export const LIMITES: Record<string, { max: number; por: "pessoa" | "conexao" }>
   criar_link: { max: 10, por: "pessoa" }, reconectar: { max: 10, por: "conexao" }, reconectado: { max: 10, por: "conexao" },
   trocar: { max: 5, por: "pessoa" }, contas: { max: 12, por: "conexao" }, sincronizar: { max: 12, por: "conexao" },
   saldos: { max: 6, por: "conexao" }, passivos: { max: 12, por: "conexao" }, revogar: { max: 10, por: "conexao" },
-  desconectar: { max: 10, por: "conexao" }, instituicoes: { max: 5, por: "pessoa" },
+  desconectar: { max: 10, por: "conexao" }, instituicoes: { max: 5, por: "pessoa" }, link_saiu: { max: 20, por: "pessoa" },
 };
 export const LIMITE_PESSOA_HORA = 60;
 export const LIMITE_WEBHOOK_ITEM_HORA = 30;
@@ -159,6 +161,10 @@ async function executar(acao: string, user: string, corpo: Record<string, unknow
   switch (acao) {
     case "criar_link": return criarLink(user, null, d);
     case "trocar": return trocar(user, corpo, d);
+    case "link_saiu": { // o Link fechou sem conexão: a reserva de vaga volta (só a da própria pessoa, só se ainda reservada)
+      if (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga)) return erro(400, MSG.dados);
+      return ok({ cancelada: !!(await d.rpc("bank_srv_vaga_cancelar", { p_vaga: corpo.vaga, p_user: user, p_motivo: "link_saiu" })) });
+    }
     case "instituicoes": {
       // Cobertura priorizada (Citi e Chase), direto do catálogo da Plaid. Sandbox mostra o catálogo,
       // mas não garante que cada banco real entregue todos os dados: conferir de novo ao conectar.
@@ -222,7 +228,19 @@ async function registrarFalha(cx: Conexao, e: unknown, d: Deps) {
   if (status) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: status, p_erro: e.codigo }).catch(() => {});
 }
 
+// B6.4/0017: conexão NOVA reserva uma vaga no servidor antes do link_token (a vaga do Trial é gasta
+// quando o Link termina). Reconectar (update mode) abre o mesmo Item e não usa vaga.
+function recusaVaga(motivo: unknown): Resposta {
+  return motivo === "EM_ANDAMENTO" ? erro(409, MSG.emAndamento, "EM_ANDAMENTO") : erro(409, MSG.semVagas, "SEM_VAGAS");
+}
+
 async function criarLink(user: string, tokenUpdate: string | null, d: Deps): Promise<Resposta> {
+  let vaga: string | null = null;
+  if (!tokenUpdate) {
+    const v = await d.rpc("bank_srv_vaga_reservar", { p_user: user, p_ambiente: d.ambiente });
+    if (!v?.ok || typeof v.vaga !== "string") return recusaVaga(v?.motivo);
+    vaga = v.vaga;
+  }
   const base: Record<string, unknown> = {
     client_name: "Savia", language: "en", country_codes: ["US"], user: { client_user_id: user }, webhook: d.webhookUrl,
     ...(d.redirectUri ? { redirect_uri: d.redirectUri } : {}),
@@ -230,8 +248,13 @@ async function criarLink(user: string, tokenUpdate: string | null, d: Deps): Pro
   // Update mode (reconectar): sem lista de produtos, com o access_token (documentação da Plaid)
   const pedido = tokenUpdate ? { ...base, access_token: tokenUpdate }
     : { ...base, products: PRODUTOS.obrigatorios, optional_products: PRODUTOS.opcionais, transactions: { days_requested: 90 } };
-  const r = await d.plaid("/link/token/create", pedido);
-  return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo" });
+  let r: any;
+  try { r = await d.plaid("/link/token/create", pedido); } catch (e) {
+    if (vaga) await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: "link_falhou" }).catch(() => {});
+    throw e;
+  }
+  if (vaga) await d.rpc("bank_srv_vaga_link", { p_vaga: vaga, p_user: user, p_expira: r.expiration || null }).catch(() => {});
+  return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo", ...(vaga ? { vaga } : {}) });
 }
 
 async function trocar(user: string, corpo: Record<string, unknown>, d: Deps): Promise<Resposta> {
@@ -239,6 +262,24 @@ async function trocar(user: string, corpo: Record<string, unknown>, d: Deps): Pr
   // O public_token também diz o ambiente: public-sandbox-…
   if (typeof pub !== "string" || !pub.startsWith(`public-${d.ambiente}-`) || pub.length > 200) return erro(400, MSG.dados);
   const nome = typeof corpo.instituicao_nome === "string" ? corpo.instituicao_nome.slice(0, 80) : null;
+  // 0017: o Link concluiu = o Item já existe na Plaid → a vaga é gasta AGORA, antes da troca (mesmo que algo falhe depois).
+  // Sem vaga (ferramenta do Sandbox): o servidor reserva e gasta na hora, respeitando os limites.
+  if (corpo.vaga !== undefined && (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga))) return erro(400, MSG.dados);
+  const cv = await d.rpc("bank_srv_vaga_consumir", { p_vaga: corpo.vaga ?? null, p_user: user, p_ambiente: d.ambiente });
+  if (!cv?.ok) return recusaVaga(cv?.motivo);
+  const vaga: string = cv.vaga;
+  const resultado = (ok_: boolean, codigo: string | null) => d.rpc("bank_srv_vaga_resultado", { p_vaga: vaga, p_user: user, p_ambiente: d.ambiente, p_ok: ok_, p_codigo: codigo }).catch(() => {});
+  try {
+    const r = await trocarComVaga(user, pub, nome, corpo, d);
+    await resultado(r.status < 400, r.status < 400 ? null : String(r.body?.codigo || r.status));
+    return r;
+  } catch (e) {
+    await resultado(false, codigoDe(e));
+    throw e;
+  }
+}
+
+async function trocarComVaga(user: string, pub: string, nome: string | null, corpo: Record<string, unknown>, d: Deps): Promise<Resposta> {
   // Pré-checagem com o id que o Link informou (evita trocar à toa); a checagem que vale é a do servidor, abaixo
   if (typeof corpo.instituicao_id === "string" && await d.rpc("bank_srv_conexao_viva", { p_user: user, p_instituicao: corpo.instituicao_id })) {
     return erro(409, MSG.jaConectado, "JA_CONECTADO");

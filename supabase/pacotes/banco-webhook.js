@@ -377,7 +377,9 @@ var MSG = {
   jaConectado: "Este banco j\xE1 est\xE1 conectado.",
   ocupado: "J\xE1 estou atualizando este banco. Tente de novo em instantes.",
   falha: "N\xE3o consegui concluir agora. Tente de novo.",
-  naoLiberado: "A conex\xE3o com bancos ainda n\xE3o est\xE1 dispon\xEDvel para esta conta."
+  naoLiberado: "A conex\xE3o com bancos ainda n\xE3o est\xE1 dispon\xEDvel para esta conta.",
+  semVagas: "N\xE3o h\xE1 vaga para uma nova conex\xE3o agora. Os bancos j\xE1 conectados continuam funcionando.",
+  emAndamento: "J\xE1 existe uma conex\xE3o em andamento. Termine ou feche a anterior antes de abrir outra."
 };
 var LIMITE_WEBHOOK_ITEM_HORA = 30;
 var PEDE_RECONEXAO = /* @__PURE__ */ new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ACCESS_NOT_GRANTED", "INVALID_UPDATED_USERNAME", "ITEM_LOCKED", "USER_SETUP_REQUIRED"]);
