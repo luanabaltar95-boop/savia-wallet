@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-18 — Bank Connect 002: correções depois da primeira conexão (savia-dev, branch `bank-connect-002`)
+- **Saldo:** a Plaid manda o saldo guardado da última atualização do banco (`/transactions/sync`); o Citibank não informa a hora (`last_updated_datetime` vazio). 0018 grava quando a Savia recebeu e de onde veio (`saldo_obtido_em`, `saldo_fonte`). A tela separa disponível, atual, calculado e "pode estar desatualizado"; desconhecido continua vazio (nunca zero); saldo velho não oferece "Usar o saldo do banco".
+- **Avisos que não se perdem:** aviso com outra sincronização em curso vira pedido gravado (`bank_privado.sync_pendentes`), consumido a cada volta e mantido em falha ou interrupção; retomado no próximo aviso, ao abrir Bancos ou ao atualizar. Resultado do webhook passa a ser `PEDIDO_GUARDADO`.
+- **Fuso financeiro** configurável (Ajustes › Fuso horário; padrão: o do aparelho): hoje, início da conexão e importações no dia da pessoa; data do banco preservada; semanas fechadas intactas.
+- **Reconhecimento financeiro** (`integracao/reconhecer.js`): salário, renda extra, compra, reembolso, pagamento devolvido, pagamento de cartão, transferência própria, remessa internacional, juros/tarifas, rendimento — por vários sinais, não só categoria ou sinal. Remessa internacional pergunta o propósito.
+- **Salário variável:** depósito diferente do previsto sugere confirmar a mesma entrada com o valor recebido (previsão guardada, semana recalcula, nunca outro salário).
+- **Bancos** mais simples: banco, disponível, hora do saldo, estado; detalhes recolhidos; diferenças só quando relevantes.
+- Testes: integração 44/44 (novos 41–44), RLS 212 + `34_sync_saldo` 18/18, ensaio 0018 11/11, `reconhecer.test.mjs` 35/35, UI b5 17, b51 17, fase3 40, fase5 31, saldo 18, hoje 36, pe003 36, rotas 44. **Nada em produção.**
+
 ## 2026-12-17 (2) — B6.4: confirmação pelo servidor e pendências
 - 0017 (savia-dev): o aviso do navegador sozinho não devolve vaga; o servidor confere com a Plaid (`/link/token/get`, link_token cifrado) e pelo webhook LINK; conclui conexões de abas fechadas; nunca Multi-Item.
 - Entrada conciliada usa a data do depósito (corrige o teste b51 dependente de data).
