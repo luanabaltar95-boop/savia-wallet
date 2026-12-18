@@ -19,3 +19,4 @@ psql -q -d $DB -f tests/rls/30_bank.sql
 psql -q -d $DB -f tests/rls/31_b5.sql
 psql -q -d $DB -f tests/rls/32_b6.sql
 psql -q -d $DB -f tests/rls/33_vagas.sql
+psql -q -d $DB -f tests/rls/34_sync_saldo.sql

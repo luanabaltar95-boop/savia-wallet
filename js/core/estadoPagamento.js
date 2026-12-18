@@ -13,11 +13,12 @@
 // ({ chave, pendente, idPendenteOrigem, valor, data }) mudam o MESMO registro, com a
 // chave guardada para não aplicar duas vezes (mesma regra de idempotência de operacoes.js).
 // =========================================================
+import { hojeNoFuso } from "./fuso.js";
 import { devolvidoDe, registrarDevolucao } from "./devolucoes.js";
 
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(v * 100) / 100;
-const hojeISO = (agora = Date.now()) => new Date(agora).toISOString().slice(0, 10);
+const hojeISO = (agora = Date.now()) => hojeNoFuso(agora); // fuso financeiro, não UTC
 const reg = (state, iso, id) => { const p = ((state.pagos || {})[iso] || {})[id]; return p && typeof p === "object" ? p : p === true ? {} : null; };
 
 export function estadoPagamento(state, iso, id, hoje = hojeISO()) {

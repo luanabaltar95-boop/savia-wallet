@@ -16,6 +16,7 @@
 //  · desfazer apaga o registro e tudo o que ele gerou (bloqueado se já paguei de novo).
 // Módulo puro: não importa o plano (evita ciclo de importação).
 // =========================================================
+import { hojeNoFuso } from "./fuso.js";
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -71,7 +72,7 @@ export function registrarDevolucao(state, dados, agora = Date.now()) {
     banco: p.banco || null, cartao: c.cartao || null,
     destino: dados.destino, isoDestino: dados.isoDestino, isoRegistro: dados.isoRegistro,
     conta: { grupo: ["minimos", "pedidos"].includes(c.grupo) ? c.grupo : "contas", vence: c.vence || null, naoAtrasa: !!c.naoAtrasa, semParcial: !!c.semParcial },
-    data: new Date(agora).toISOString().slice(0, 10), ts: agora,
+    data: hojeNoFuso(agora), ts: agora,
     origem: chave ? "integracao" : "manual", chave: chave || `manual>registrar_devolucao>conta:${item}@${iso}>${id}`,
   };
   state.devolucoes = [...lista(state), d];

@@ -20,6 +20,7 @@ import { AMBIENTE } from "../config/ambiente.js";
 const ehProducao = () => AMBIENTE.nome === "production";
 const ehTeste = () => AMBIENTE.nome === "preview";
 import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, ehRestrito, resumo } from "../integracao/painel.js";
+import { situacaoDoSaldo, horaSaldo } from "../integracao/saldos.js";
 import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
 import { aplicarAutomaticas } from "./conferirMovimentos.js";
 
@@ -57,6 +58,11 @@ export async function carregarBancos(ctx, forcar = false) {
     else if (!demonstracao()) {
       // 0017: reservas sem resposta (aba fechada, internet caiu, OAuth interrompido) — o SERVIDOR confere com a Plaid.
       // Se a Plaid mostrar a conexão, ela é concluída agora; sem confirmação, a vaga continua reservada.
+      // 002: sincronizações pedidas que não terminaram (aviso durante outra, queda) — retoma sem eu pedir
+      try {
+        const r = await servico().acao("retomar");
+        if ((r?.retomadas || []).some((x) => x.ok)) { b.dados = null; await carregarBancos(ctx, true); }
+      } catch { /* nunca quebra a página */ }
       try {
         const r = await servico().acao("conferir_vagas");
         if ((r?.vagas || []).some((v) => v.situacao === "concluida_pelo_servidor" && v.status < 400)) {
@@ -76,6 +82,14 @@ export function marcaConectado(ctx, bancoId) {
   return ` · <span class="bc-marca ${cx?.estado.tom || ""}">${cx && cx.status !== "ativa" ? esc(cx.estado.rotulo) : `conectado, ${haQuanto(cx?.ultimaSync)}`}</span>`;
 }
 
+// Diferença que vale mostrar: US$ 1 ou 1% (centavos de arredondamento não)
+const relevante = (dif, base) => dif != null && Math.abs(dif) >= Math.max(1, Math.abs(base || 0) * 0.01);
+// Linhas gravadas antes da 0018 não têm a hora em que o saldo chegou: o saldo vem junto com cada
+// sincronização, então a última sincronização é o melhor dado que existe (nunca inventa data)
+const comHora = (c, cx) => (c.saldoObtidoEm || !cx?.ultimaSync ? c : { ...c, saldoObtidoEm: cx.ultimaSync });
+// "atualizado há …" do saldo: data do próprio banco ou, sem ela, quando a Savia recebeu
+const quandoSaldo = (sit, cx) => (sit && sit.quando ? haQuanto(sit.quando) : haQuanto(cx?.ultimaSync));
+
 // Bloco dentro da folha do banco: o que o banco diz × o que a Savia calcula
 export function blocoSaldoBanco(ctx, banco) {
   const d = est(ctx).dados;
@@ -83,14 +97,18 @@ export function blocoSaldoBanco(ctx, banco) {
   const s = saldoComBanco(d.contas, banco.id, saldoBanco(ctx.state, banco));
   if (!s.ext) return "";
   const cx = d.conexoes.find((c) => c.id === s.ext.conexao);
-  if (!s.banco) return `<div class="bc-bloco"><p class="hint">Ligado a ${nomeConta(s.ext)} (${esc(cx?.nome || "banco")}). O banco ainda não informou o saldo; continuo com o calculado.</p></div>`;
+  const sit = situacaoDoSaldo(comHora(s.ext, cx));
+  if (!s.banco) return `<div class="bc-bloco"><p class="hint">${esc(cx?.nome || "O banco")} ainda não informou o saldo. Sigo com o calculado.</p></div>`;
   const dif = s.diferenca;
+  const mostrarDif = relevante(dif, s.banco.valor);
+  const disp = sit && sit.disponivel != null && Math.abs(sit.disponivel - s.banco.valor) >= 0.005 ? sit.disponivel : null;
   return `<div class="bc-bloco" aria-label="Saldo segundo o banco">
-    <p class="bc-linha"><span>O banco diz</span><b class="num">${valor(s.banco.valor, s.banco.moeda)}</b></p>
-    <p class="bc-sub">${esc(cx?.nome || "Banco")} · ${haQuanto(s.banco.em || cx?.ultimaSync)}</p>
+    <p class="bc-linha"><span>No banco</span><b class="num">${valor(s.banco.valor, s.banco.moeda)}</b></p>
+    ${disp != null ? `<p class="bc-sub">Disponível <span class="num">${valor(disp, s.banco.moeda)}</span></p>` : ""}
+    <p class="bc-sub">${esc(horaSaldo(sit) || quandoSaldo(sit, cx))}${sit && sit.desatualizado ? ` · <span class="bc-velho">pode estar desatualizado</span>` : ""}</p>
     ${s.calculado ? `<p class="bc-linha"><span>Calculado pela Savia</span><b class="num">${valor(s.calculado.valor)}</b></p>` : ""}
-    ${dif != null && Math.abs(dif) >= 0.005 ? `<p class="bc-sub">Diferença de ${valor(Math.abs(dif))}. Não vira gasto: se o banco estiver certo, uso o saldo dele.</p>
-      <button type="button" class="btn block" data-bc-usar="${esc(banco.id)}" data-valor="${s.banco.valor}">Usar o saldo do banco</button>` : s.calculado ? `<p class="bc-sub">Bate com o calculado.</p>` : ""}
+    ${mostrarDif ? `<p class="bc-sub">Diferença de ${valor(Math.abs(dif))}. Não vira gasto.</p>
+      ${sit && sit.desatualizado ? `<p class="bc-sub">Atualizo o banco antes de usar esse saldo.</p>` : `<button type="button" class="btn block" data-bc-usar="${esc(banco.id)}" data-valor="${s.banco.valor}">Usar o saldo do banco</button>`}` : ""}
   </div>`;
 }
 
@@ -106,16 +124,17 @@ export function secaoConexoesHtml(ctx) {
   else {
     const { conexoes, contas } = b.dados;
     const tot = resumo(contas);
-    corpo = `${conexoes.some((c) => c.contas.some((x) => !x.vinculo && (ehDinheiro(x) || ehCartao(x)))) ? `<p class="bc-dica">Toque em “ligar” para juntar cada conta do banco ao banco ou cartão que já cadastrei. Nada é duplicado.</p>` : ""}
-      ${conexoes.length ? `<ul class="bc-lista">${conexoes.map((cx) => conexaoHtml(ctx, cx)).join("")}</ul>` : `<p class="hint">Conecto um banco para o saldo e os movimentos chegarem sozinhos. Bancos que não conectar continuam do jeito de hoje.</p>`}
-      ${conexoes.length && (tot.conhecidas || tot.faltando.length) ? `<p class="bc-sub">Nos bancos conectados: <b class="num">${tot.total == null ? "—" : valor(tot.total)}</b>${tot.completo ? "" : " · algum saldo ainda não informado (fora da soma)"}${tot.multiplasMoedas ? " · moedas diferentes" : ""}. Só contas e poupanças entram; cartões, empréstimos e investimentos ficam fora.</p>` : ""}`;
+    const semLigar = conexoes.some((c) => c.contas.some((x) => !x.vinculo && (ehDinheiro(x) || ehCartao(x))));
+    corpo = `${semLigar ? `<p class="bc-dica">Ligo cada conta ao banco ou cartão que já cadastrei. Nada duplica.</p>` : ""}
+      ${conexoes.length ? `<ul class="bc-lista">${conexoes.map((cx) => conexaoHtml(ctx, cx)).join("")}</ul>` : `<p class="hint">Conecto um banco e o saldo e os movimentos chegam sozinhos.</p>`}
+      ${tot.conhecidas && contas.filter((x) => ehDinheiro(x) && !x.encerrada).length > 1 ? `<p class="bc-sub">Nos bancos conectados: <b class="num">${valor(tot.total)}</b>${tot.completo ? "" : " · falta algum saldo"}${tot.multiplasMoedas ? " · moedas diferentes" : ""}</p>` : ""}`;
   }
   return `<section class="card bc-card" aria-labelledby="bc-tit">
     <div class="bc-topo"><h2 id="bc-tit">${ICO.banco}<span>Bancos conectados</span></h2>${selo ? `<span class="chip plan">${selo}</span>` : ""}</div>
     ${corpo}
     <button class="btn primary add-btn" type="button" data-bc-conectar ${b.ocupado ? "disabled" : ""}>${b.ocupado === "conectar" ? "Conectando…" : "+ Conectar banco"}</button>
     ${ehTeste() ? `<button type="button" class="link bc-teste" data-bc-teste ${b.ocupado ? "disabled" : ""}>Usar o banco de teste da Plaid sem abrir o Link</button>` : ""}
-    <p class="bc-nota">Só leitura: a Savia não move dinheiro. A senha do banco é digitada na tela do banco, nunca aqui.</p>
+    <p class="bc-nota">Só leitura. A senha fica no banco, nunca aqui.</p>
   </section>
   ${folhaHtml(ctx)}`;
 }
@@ -129,7 +148,7 @@ function conexaoHtml(ctx, cx) {
       <span class="bk-txt"><b>${esc(cx.nome)}</b><small><span class="chip ${cx.estado.tom === "ok" ? "ok" : cx.estado.tom === "atencao" ? "part" : ""}">${esc(cx.estado.rotulo)}</span> ${haQuanto(cx.ultimaSync)}</small></span>
       <button type="button" class="btn icon" data-bc-gerir="${esc(cx.id)}" aria-label="Gerenciar ${esc(cx.nome)}">⋯</button>
     </div>
-    ${cx.estado.acao === "reconectar" ? `<p class="bc-aviso">O login neste banco expirou. Reconecto para voltar a atualizar; nada do que já veio se perde.</p>
+    ${cx.estado.acao === "reconectar" ? `<p class="bc-aviso">O login expirou. Reconecto e nada se perde.</p>
       <button type="button" class="btn block" data-bc-reconectar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Abrindo…" : "Reconectar"}</button>` : ""}
     ${cx.contas.length ? `<ul class="bc-contas">${cx.contas.map((c) => contaHtml(ctx, cx, c)).join("")}</ul>` : ""}
     ${cx.estado.acao === "atualizar" ? `<button type="button" class="btn block" data-bc-atualizar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Atualizando…" : "Atualizar agora"}</button>` : ""}
@@ -149,7 +168,7 @@ function difCartao(ctx, c) {
   if (!k) return "";
   const savia = saldoDoCartao(ctx.state, k);
   const dif = Math.round((Number(c.divida) - savia) * 100) / 100;
-  return Math.abs(dif) >= 1 ? `<p class="bc-aviso">Para revisar: a Savia calcula ${valor(savia)} de dívida; o banco diz ${valor(c.divida, c.moeda)} (diferença ${valor(Math.abs(dif))}). Não troco sozinha: se o banco estiver certo, ajusto o saldo do cartão.</p>` : "";
+  return Math.abs(dif) >= 1 ? `<p class="bc-aviso">Dívida: banco ${valor(c.divida, c.moeda)}, Savia ${valor(savia)}. Nada muda sozinho.</p>` : "";
 }
 
 // Empréstimo: só o que a instituição informou; o que faltar, completo à mão
@@ -163,16 +182,24 @@ function detalheEmprestimo(ctx, c) {
 
 function contaHtml(ctx, cx, c) {
   const ligado = alvoNome(ctx, c.vinculo);
-  const val = ehDinheiro(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b>`
+  const sit = ehDinheiro(c) ? situacaoDoSaldo(comHora(c, cx)) : null;
+  const dinheiro = () => {
+    if (!sit || !sit.conhecido) return `<b class="num">—</b><small>o banco não informou</small>`;
+    const principal = sit.disponivel ?? sit.atual;
+    const outro = sit.disponivel != null && sit.atual != null && Math.abs(sit.atual - sit.disponivel) >= 0.005 ? `atual ${valor(sit.atual, c.moeda)} · ` : "";
+    return `<b class="num">${valor(principal, c.moeda)}</b><small>${sit.disponivel != null ? "disponível · " : ""}${esc(horaSaldo(sit))}</small>${outro ? `<small>${outro.replace(/ · $/, "")}</small>` : ""}${sit.desatualizado ? `<small class="bc-velho">pode estar desatualizado</small>` : ""}`;
+  };
+  const val = ehDinheiro(c) ? dinheiro()
     : ehCartao(c) ? `<b class="num">${valor(c.divida, c.moeda)}</b><small>dívida${c.creditoDisponivel != null ? ` · limite livre ${valor(c.creditoDisponivel, c.moeda)} (não é dinheiro)` : ""}</small>`
     : c.tipo === "emprestimo" ? `<b class="num">${valor(c.divida ?? c.saldoAtual, c.moeda)}</b><small>dívida</small>`
     : ehRestrito(c) ? `<b class="num">${valor(c.saldoAtual, c.moeda)}</b><small>restrito · fora da soma</small>`
     : `<b class="num">${valor(c.saldoAtual ?? c.divida, c.moeda)}</b><small>fora da soma</small>`;
   const podeLigar = (ehDinheiro(c) || ehCartao(c)) && cx.status !== "desconectada";
   return `<li class="bc-conta">
-    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${esc(ehRestrito(c) ? "Conta de saúde (HSA/FSA)" : TIPO_TXT[c.tipo] || "Conta")}${ligado ? ` · ligada a <b>${esc(ligado)}</b>` : ""}</small></span>
+    <span class="bk-txt"><b>${nomeConta(c)}</b><small>${ligado ? `ligada a <b>${esc(ligado)}</b>` : esc(ehRestrito(c) ? "Conta de saúde (HSA/FSA)" : TIPO_TXT[c.tipo] || "Conta")}</small></span>
     <span class="bc-val">${val}</span>
-    ${(() => { const nota = detalheEmprestimo(ctx, c) + difCartao(ctx, c); return nota ? `<div class="bc-detalhe">${nota}</div>` : ""; })()}
+    ${difCartao(ctx, c) ? `<div class="bc-detalhe">${difCartao(ctx, c)}</div>` : ""}
+    ${detalheEmprestimo(ctx, c) ? `<details class="cm-dobra bc-detalhe"><summary>Detalhes</summary>${detalheEmprestimo(ctx, c)}</details>` : ""}
     ${podeLigar ? `<button type="button" class="link" data-bc-ligar="${esc(c.id)}">${ligado ? "trocar" : "ligar"}</button>` : ""}
   </li>`;
 }

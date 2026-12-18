@@ -171,7 +171,9 @@ t("duas contas iguais → pede confirmação com as opções", () => {
   eq([d.nivel, d.candidatos.sort()], ["confirmar", ["net", "net2"]]);
 });
 t("alvo já conciliado no período não é sugerido de novo", () => {
-  eq(C.decidir(T(salario), ctx({ conciliados: new Set(["entrada:sal@2026-12-11"]) })).tipo, "entrada_nao_prevista");
+  const d = C.decidir(T(salario), ctx({ conciliados: new Set(["entrada:sal@2026-12-11"]) }));
+  // 002: reconhecido como salário, mas a previsão já foi usada → pergunta, sem operação (nunca outro salário)
+  eq([d.tipo, d.nivel, d.alvo, d.operacoes.length], ["salario", "confirmar", null, 0]);
 });
 t("pagamento de fatura = transferência, uma operação só; compra no cartão conta uma vez", () => {
   const rec = [T(pagFatura), T(pagFaturaCc)];

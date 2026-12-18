@@ -527,7 +527,14 @@ async function abrirToken(cx, user, d) {
 async function salvarContas(cx, token, d, agora = false) {
   const r = agora ? await d.plaid("/accounts/balance/get", { access_token: token }, 45e3) : await d.plaid("/accounts/get", { access_token: token });
   const linhas = (r.accounts || []).map((a) => linhaConta(conta(cx.id, a)));
-  return await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: linhas });
+  const desde = new Date(d.agora() - 5e3).toISOString();
+  const n = await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: linhas });
+  await marcarSaldo(cx.id, agora ? "tempo_real" : "sincronizacao", desde, d);
+  return n;
+}
+async function marcarSaldo(conexao, fonte, desde, d) {
+  await d.rpc("bank_srv_marcar_saldo", { p_conexao: conexao, p_fonte: fonte, p_desde: desde }).catch(() => {
+  });
 }
 async function salvarPassivos(cx, token, d) {
   try {
@@ -592,34 +599,52 @@ async function sincronizar(cx, token, d, trava) {
       p_modificadas: lote2.modificadas.map(linhaTransacao),
       p_removidas: lote2.removidas
     });
+    if ((contas || []).length) await marcarSaldo(cx.id, "sincronizacao", new Date(inicio - 5e3).toISOString(), d);
     if (res?.semMudanca) return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
     return { novas: res?.novas ?? 0, alteradas: res?.alteradas ?? 0, removidas: res?.removidas ?? 0, revisar: res?.revisar ?? 0, reenvio: res?.aplicado === false };
   }
   throw new ErroPlaid("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "TRANSACTIONS_ERROR", 400, null);
 }
-async function sincronizarComTrava(cx, token, d) {
+var VOLTAS_MAX = 5;
+async function sincronizarComTrava(cx, token, d, motivo = "AVISO") {
   const segundos = d.travaSegundos ?? TRAVA_SEGUNDOS;
   const chave3 = `sync:${cx.id}`;
   const dono = await d.rpc("bank_srv_trava", { p_chave: chave3, p_segundos: segundos });
-  if (!dono) return null;
+  if (!dono) {
+    await d.rpc("bank_srv_sync_pedir", { p_conexao: cx.id, p_motivo: motivo }).catch(() => {
+    });
+    return null;
+  }
   const trava = { chave: chave3, dono, segundos };
-  const soltar = () => d.rpc("bank_srv_soltar", { p_chave: chave3, p_dono: dono, p_segundos: segundos });
+  const soltar = () => d.rpc("bank_srv_soltar", { p_chave: chave3, p_dono: trava.dono, p_segundos: segundos });
   const soltarTudo = async () => {
     for (let i = 0; i < 3 && await soltar(); i++) ;
   };
   try {
     let total = { novas: 0, alteradas: 0, removidas: 0, revisar: 0 };
-    for (let volta = 0; volta < 3; volta++) {
+    for (let volta = 0; volta < VOLTAS_MAX; volta++) {
+      await d.rpc("bank_srv_sync_consumir", { p_conexao: cx.id });
       const atual = await d.rpc("bank_srv_conexao", { p_conexao: cx.id });
       if (!atual || !["ativa", "atualizando", "reconectar", "indisponivel"].includes(atual.status)) break;
       const r = await sincronizar({ ...cx, cursor: atual.cursor }, token, d, trava);
       for (const k of ["novas", "alteradas", "removidas", "revisar"]) total[k] += Number(r[k] || 0);
       total = { ...r, ...Object.fromEntries(["novas", "alteradas", "removidas", "revisar"].map((k) => [k, total[k]])), voltas: volta + 1 };
-      if (!await soltar()) return total;
+      const outraVolta = await soltar();
+      const pedido = !!await d.rpc("bank_srv_sync_pendentes", { p_user: cx.user_id }).then((l) => (l || []).includes(cx.id)).catch(() => false);
+      if (!outraVolta && !pedido) return total;
+      if (!outraVolta) {
+        const novo = await d.rpc("bank_srv_trava", { p_chave: chave3, p_segundos: segundos });
+        if (!novo) return total;
+        trava.dono = novo;
+      }
     }
+    await d.rpc("bank_srv_sync_pedir", { p_conexao: cx.id, p_motivo: "MUITAS_VOLTAS" }).catch(() => {
+    });
     await soltarTudo();
-    return total;
+    return { ...total, pendente: true };
   } catch (e) {
+    await d.rpc("bank_srv_sync_falhou", { p_conexao: cx.id, p_motivo: codigoDe(e).slice(0, 60).replace(/[^A-Z_]/g, "_") || "FALHA" }).catch(() => {
+    });
     await soltarTudo().catch(() => {
     });
     throw e;
@@ -747,7 +772,7 @@ async function processarWebhook(cx, tipo, codigo, w, d) {
   const token = await abrirToken(cx, cx.user_id, d);
   if (tipo === "TRANSACTIONS" && ["SYNC_UPDATES_AVAILABLE", "INITIAL_UPDATE", "HISTORICAL_UPDATE", "DEFAULT_UPDATE"].includes(codigo)) {
     if (cx.status === "revogada") return "IGNORADO";
-    return await sincronizarComTrava(cx, token, d) ? "SINCRONIZADO" : "EM_ANDAMENTO";
+    return await sincronizarComTrava(cx, token, d, codigo.replace(/[^A-Z_]/g, "_") || "AVISO") ? "SINCRONIZADO" : "PEDIDO_GUARDADO";
   }
   if (tipo === "LIABILITIES" && codigo === "DEFAULT_UPDATE") {
     await salvarPassivos(cx, token, d);
