@@ -127,6 +127,7 @@ const demo = {
       case "criar_link": case "reconectar": return { ok: true, status: 200, demonstracao: true };
       case "link_saiu": return { ok: true, status: 200, cancelada: true };
       case "conferir_vagas": return { ok: true, status: 200, vagas: [] };
+      case "retomar": return { ok: true, status: 200, retomadas: [] };
       case "sandbox_simular": case "trocar": {
         if (d.conexoes.some((c) => c.instituicao_id === "ins_demo" && !["desconectada", "revogada"].includes(c.status))) return { ok: false, status: 409, erro: "Este banco já está conectado.", codigo: "JA_CONECTADO" };
         const c = { id: id(), instituicao_id: "ins_demo", instituicao_nome: "Banco de Teste (demonstração)", status: "ativa", ultima_sync: agora(), ambiente: "sandbox", erro_codigo: null, criada_em: new Date(Date.now() - 30 * 864e5).toISOString() };

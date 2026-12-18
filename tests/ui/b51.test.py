@@ -81,6 +81,7 @@ async def main():
             soma = await pg.locator(".bc-sub", has_text="Nos bancos conectados").first.inner_text()
             check("500," not in soma and "1.250,40" in soma, f"soma só com a conta corrente ({soma.strip()[:60]})")
             loan = pg.locator(".bc-conta", has_text="Empréstimo Estudantil")
+            await loan.locator("summary").click()  # 002: detalhes do empréstimo ficam recolhidos
             lt = await loan.inner_text()
             check("juros 5.25%" in lt and "vence 05/01" in lt and "completo à mão" in lt, "empréstimo: só o que o banco informou; o resto à mão")
             await foto(pg, "01_contas_320", ".bc-cx")
@@ -89,8 +90,8 @@ async def main():
             cc = pg.locator(".bc-conta", has_text="Cartão de Teste")
             ct = await cc.inner_text()
             savia = await pg.evaluate(f"(()=>{{const m={MEU}; return m.config.cartoes[0].saldo}})()")
-            check(("Para revisar" in ct) == (abs(410 - float(savia or 0)) >= 1), f"diferença banco × Savia só aparece quando existe (Savia {savia})")
-            check("Não troco sozinha" in ct or "Para revisar" not in ct, "nunca troca sozinha")
+            check(("Dívida: banco" in ct) == (abs(410 - float(savia or 0)) >= 1), f"diferença banco × Savia só aparece quando existe (Savia {savia})")
+            check("Nada muda sozinho" in ct or "Dívida: banco" not in ct, "nunca troca sozinha")
 
             print("\n== 3. Antes da conexão ==")
             card = pg.locator("#conferir")

@@ -28,7 +28,10 @@ const ROTULO = {
   reembolso_compra: "Reembolso", estorno_comercial: "Estorno", transferencia_revertida: "Transferência revertida", pendente_removida: "Pendente sumiu",
   transacao_cancelada: "Cancelada", ignorada: "Ignorado", entrada_nao_prevista: "Entrada", credito_cartao: "Crédito no cartão",
   assinatura_no_cartao: "Assinatura no cartão", juros_taxas: "Juros/tarifa", ja_registrado: "Já registrado",
+  salario: "Salário", salario_diferente: "Salário", salario_variavel: "Salário", renda_extra: "Renda extra", reembolso: "Reembolso",
+  juros_recebidos: "Rendimento", transferencia_propria: "Entre minhas contas", pagamento_cartao: "Pagamento de cartão", remessa_internacional: "Remessa internacional",
 };
+const CREDITO_SEM_PREVISAO = ["entrada_nao_prevista", "credito_cartao", "salario", "renda_extra", "reembolso", "juros_recebidos", "transferencia_propria"];
 const nomeTx = (tx) => esc(tx.estabelecimento || tx.descricao || "Movimento");
 const valorTx = (v) => `${v < 0 ? "− " : "+ "}${money(Math.abs(v), true)}`;
 
@@ -206,7 +209,14 @@ function acoes(ctx, d, aberto) {
   if (d.tipo === "transacao_cancelada" && d.conciliacao) return `<button type="button" class="btn mini" data-cm-manter="${k}">Manter</button><button type="button" class="link" data-cm-desfazer-c="${esc(d.conciliacao.id)}">desfazer a conferência</button>`;
   if (d.candidatos && d.candidatos.length > 1) return `${d.candidatos.slice(0, 3).map((id) => `<button type="button" class="link" data-cm-escolher="${k}" data-id="${esc(id)}">é ${esc(nomeCandidato(ctx, d, id))}</button>`).join("")}<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
   // Crédito sem previsão: pode ser reembolso (nunca renda sem eu dizer)
-  if ((d.tipo === "entrada_nao_prevista" || d.tipo === "credito_cartao") && d.tx.valor > 0) return `<button type="button" class="btn mini" data-cm-reembolso="${k}">É reembolso</button>${escolhaHtml(ctx, d)}<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
+  // Remessa internacional: eu digo para que foi (nada é decidido sozinho)
+  if (d.tipo === "remessa_internacional" && !d.operacoes.length) return d.tx.valor < 0
+    ? `<button type="button" class="btn mini" data-cm-gasto="${k}">É despesa</button>${escolhaHtml(ctx, d)}<button type="button" class="link" data-cm-ignorar="${k}">para mim · não é gasto</button>`
+    : `${escolhaHtml(ctx, d)}<button type="button" class="btn mini" data-cm-reembolso="${k}">É reembolso</button><button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
+  // Pagamento de cartão ou transferência minha sem o outro lado: nunca gasto sem eu dizer
+  if ((d.tipo === "pagamento_cartao" || d.tipo === "transferencia_propria") && d.tx.valor < 0 && !d.operacoes.length)
+    return `${escolhaHtml(ctx, d)}<button type="button" class="link" data-cm-gasto="${k}">é um gasto</button><button type="button" class="link" data-cm-ignorar="${k}">não é gasto</button>`;
+  if (CREDITO_SEM_PREVISAO.includes(d.tipo) && d.tx.valor > 0 && !d.operacoes.length) return `<button type="button" class="btn mini" data-cm-reembolso="${k}">É reembolso</button>${escolhaHtml(ctx, d)}<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
   if (d.operacoes.length) return `<button type="button" class="btn mini" data-cm-ok="${k}">${d.tipo === "gasto" ? "Registrar gasto" : "Sim"}</button>${escolhaHtml(ctx, d)}<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;
   if (d.tipo === "conta_nao_vinculada") return `<span class="hint">Ligue a conta acima</span>`;
   return `<button type="button" class="link" data-cm-ignorar="${k}">ignorar</button>`;

@@ -746,12 +746,14 @@ label.check { display: flex; gap: var(--s2); align-items: flex-start; margin: va
 .bc-conta .bk-txt { grid-area: txt; min-width: 0; }
 .bc-conta .bk-txt b { overflow-wrap: anywhere; }
 .bc-conta .bc-val { grid-area: val; text-align: right; display: grid; justify-items: end; }
+.bc-conta .bc-val > b { font-size: var(--t-md); }
 .bc-conta .bc-val small { font-size: var(--t-xs); color: var(--ink-2); max-width: 16ch; text-align: right; }
 .bc-conta .bc-detalhe { grid-area: det; min-width: 0; }
 .bc-conta .link { grid-area: acao; justify-self: start; }
 .bc-aviso { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--amber-soft); color: var(--amber-ink); font-size: var(--t-sm); }
 .bc-sub, .bc-nota { margin: 0; font-size: var(--t-xs); color: var(--ink-2); }
 .bc-teste { justify-self: center; font-size: var(--t-sm); }
+.bc-velho { color: var(--amber-ink); font-weight: 600; }
 .bc-marca { font-weight: 600; color: var(--green-ink); }
 .bc-marca.atencao { color: var(--amber-ink); }
 .bc-bloco { margin: var(--s3) 0; padding: var(--s3); border-radius: var(--r-md); background: var(--surface-2); display: grid; gap: var(--s1); }
