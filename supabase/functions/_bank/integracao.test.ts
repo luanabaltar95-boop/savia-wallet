@@ -474,7 +474,8 @@ Deno.test({ name: "32. 0017: criar link reserva vaga; segunda aba recusada; Link
   igual([b.status, b.body.codigo], [409, "EM_ANDAMENTO"], "segunda aba ao mesmo tempo");
   igual(plaid.chamadasDe("/link/token/create").length, antes, "sem link_token novo na Plaid");
   igual((await pedir("y", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, false, "Y não cancela a vaga de X");
-  igual((await pedir("x", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, true, "Link fechado sem conexão: vaga volta");
+  plaid.sessaoSemConexao(String(a.body.link_token));
+  igual((await pedir("x", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, true, "Link fechado e a Plaid confirma sem conexão: vaga volta");
   igual(await vagaDe(String(a.body.vaga)), "cancelada", "cancelada");
   igual((await pedir("x", { acao: "link_saiu", vaga: "nao-e-uuid" })).status, 400, "vaga inválida");
   const c = await pedir("x", { acao: "criar_link" });
@@ -531,6 +532,76 @@ Deno.test({ name: "35. 0017: conexão concluída com vaga → registrada; repeti
   igual(Number(await q(`select count(*) from bank_privado.vagas where estado = 'consumida'`)), Number(consumidas) + 1, "mesma vaga repetida não conta de novo (${r.status})");
   igual((await pedir("x", { acao: "trocar", public_token: plaid.novoItem("ins_x"), vaga: a.body.vaga })).body.codigo, "SEM_VAGAS", "X não usa a vaga de Y");
   igual(await q(`select string_agg(distinct evento, ',' order by evento) from bank_privado.vagas_eventos where vaga_id = '${a.body.vaga}'`), "conexao_registrada,consumida,link_criado,reservada", "registro do sucesso");
+} });
+
+Deno.test({ name: "36. 0017: o aviso do navegador sozinho não devolve vaga; a Plaid confirmando sem conexão devolve", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const a = await pedir("x", { acao: "criar_link" });
+  const s1 = await pedir("x", { acao: "link_saiu", vaga: a.body.vaga });
+  igual([s1.body.cancelada, s1.body.situacao], [false, "sem_confirmacao"], "Plaid sem dados da sessão: vaga continua reservada");
+  igual(await vagaDe(String(a.body.vaga)), "reservada", "reservada (conta)");
+  const c1 = await pedir("x", { acao: "conferir_vagas" });
+  igual((c1.body.vagas as any)?.[0]?.situacao, "sem_confirmacao", "ao abrir a página: continua sem confirmação");
+  plaid.falhar("/link/token/get", "INTERNAL_SERVER_ERROR", 1, "API_ERROR", 500);
+  igual((await pedir("x", { acao: "link_saiu", vaga: a.body.vaga })).body.cancelada, false, "Plaid fora do ar: não devolve");
+  plaid.sessaoSemConexao(String(a.body.link_token));
+  const c2 = await pedir("x", { acao: "conferir_vagas" });
+  igual((c2.body.vagas as any)?.[0]?.situacao, "plaid_confirmou_sem_conexao", "Plaid confirma: sessão terminou sem conexão");
+  igual(await vagaDe(String(a.body.vaga)), "cancelada", "vaga devolvida");
+} });
+
+Deno.test({ name: "37. 0017: aba fechada / internet caiu depois de concluir o Link → o servidor conclui a conexão pela Plaid", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const a = await pedir("x", { acao: "criar_link" });
+  plaid.sessaoConcluida(String(a.body.link_token), plaid.novoItem("ins_aba_fechada"), "ins_aba_fechada");
+  const c = await pedir("x", { acao: "conferir_vagas" });
+  igual([(c.body.vagas as any)?.[0]?.situacao, (c.body.vagas as any)?.[0]?.status], ["concluida_pelo_servidor", 201], "concluída pelo servidor");
+  igual(await vagaDe(String(a.body.vaga)), "consumida", "vaga gasta");
+  igual(await q(`select count(*) from bank_conexoes where user_id = '${X}' and instituicao_id = 'ins_aba_fechada'`), "1", "conexão registrada");
+  igual(((await pedir("x", { acao: "conferir_vagas" })).body.vagas as any[]).length, 0, "nada mais pendente");
+} });
+
+Deno.test({ name: "38. 0017: navegador diz 'fechou sem conexão' mas a Plaid mostra a conexão → vaga NÃO volta; conexão concluída", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const a = await pedir("y", { acao: "criar_link" });
+  plaid.sessaoConcluida(String(a.body.link_token), plaid.novoItem("ins_oauth_interrompido"), "ins_oauth_interrompido");
+  const s1 = await pedir("y", { acao: "link_saiu", vaga: a.body.vaga });
+  igual([s1.body.cancelada, s1.body.situacao], [false, "concluida_pelo_servidor"], "servidor não devolve: conclui");
+  igual(await vagaDe(String(a.body.vaga)), "consumida", "vaga consumida continua consumida");
+} });
+
+Deno.test({ name: "39. 0017: webhook LINK assinado conclui pelo servidor; sem assinatura, link desconhecido e sessão sem sucesso", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await fecharReservas();
+  const { privada, jwk } = await parDeChaves("kid-link");
+  const dw = { ...d, chave: async () => jwk };
+  const enviar = async (obj: unknown, assinado = true) => {
+    const b = new TextEncoder().encode(JSON.stringify(obj));
+    return tratarWebhook(assinado ? await assinar(privada, jwk.kid, b, Math.floor(Date.now() / 1000)) : null, b, dw);
+  };
+  const a = await pedir("x", { acao: "criar_link" });
+  const pub = plaid.novoItem("ins_webhook_link");
+  igual((await enviar({ webhook_type: "LINK", webhook_code: "ITEM_ADD_RESULT", link_token: a.body.link_token, public_token: pub, environment: "sandbox" }, false)).status, 401, "sem assinatura: recusado");
+  igual(await vagaDe(String(a.body.vaga)), "reservada", "nada muda sem assinatura");
+  const r = await enviar({ webhook_type: "LINK", webhook_code: "ITEM_ADD_RESULT", link_token: a.body.link_token, public_token: pub, environment: "sandbox" });
+  igual(r.status, 200, "assinado: aceito");
+  igual(await vagaDe(String(a.body.vaga)), "consumida", "vaga gasta pelo servidor");
+  igual(await q(`select count(*) from bank_conexoes where user_id = '${X}' and instituicao_id = 'ins_webhook_link'`), "1", "conexão registrada pelo webhook");
+  const t = await pedir("x", { acao: "trocar", public_token: pub, vaga: a.body.vaga });
+  verdade(t.status >= 400, "navegador chegando depois: mesma conexão não duplica");
+  igual(await q(`select count(*) from bank_conexoes where user_id = '${X}' and instituicao_id = 'ins_webhook_link'`), "1", "continua 1");
+  igual((await enviar({ webhook_type: "LINK", webhook_code: "ITEM_ADD_RESULT", link_token: "link-sandbox-desconhecido", public_token: plaid.novoItem("ins_z"), environment: "sandbox" })).status, 200, "link desconhecido: ignorado");
+  igual(await q(`select count(*) from bank_conexoes where instituicao_id = 'ins_z'`), "0", "nenhuma conexão de link desconhecido");
+  const b = await pedir("y", { acao: "criar_link" });
+  await enviar({ webhook_type: "LINK", webhook_code: "SESSION_FINISHED", status: "EXITED", link_token: b.body.link_token, environment: "sandbox" });
+  igual(await vagaDe(String(b.body.vaga)), "cancelada", "sessão terminou sem sucesso (Plaid): vaga volta");
+} });
+
+Deno.test({ name: "40. 0017: nunca Multi-Item Link; link_token guardado só cifrado", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  verdade(plaid.chamadasDe("/link/token/create").every((c) => !c.corpo.enable_multi_item_link), "nenhum link_token com vários Items por sessão");
+  verdade(!plaid.multiItem, "Plaid simulada nunca recebeu enable_multi_item_link");
+  igual(await q(`select count(*) from bank_privado.vagas where link_cifrado like '%link-sandbox%'`), "0", "link_token não aparece em texto aberto");
+  verdade(Number(await q(`select count(*) from bank_privado.vagas where link_cifrado is not null and link_hash ~ '^[0-9a-f]{64}$'`)) > 0, "cifrado + hash gravados");
+  igual(await q(`select count(*) from bank_privado.vagas_eventos where detalhe ilike '%link-%' or detalhe ilike '%public-%'`), "0", "registro sem tokens");
 } });
 
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {

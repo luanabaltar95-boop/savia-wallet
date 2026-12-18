@@ -49,7 +49,7 @@ function aplicarOp(seed, state, op, dec, info) {
       const antes = clonar((sem || {}).entradas?.[a.id]);
       const marcas = { tinhaSemana: !!sem, tinhaEntradas: !!(sem && sem.entradas) };
       if (!state.renda) state.renda = {};
-      confirmarEntrada(state, a.periodo, a.id, n(op.valor));
+      confirmarEntrada(state, a.periodo, a.id, n(op.valor), tsDe(op.data)); // entrou no dia do depósito, não no dia da conferência
       return { tipo: "entrada", periodo: a.periodo, id: a.id, antes, ...marcas };
     }
     case "marcar_paga": case "marcar_processando": {
@@ -136,7 +136,7 @@ function aplicarOp(seed, state, op, dec, info) {
       const sem = (state.renda || {})[a.periodo] || {};
       const antes = clonar((sem.entradas || {})[a.id]);
       if (!antes || !antes.confirmado) throw Object.assign(new Error("entrada ainda não confirmada"), { codigo: "SEM_ENTRADA" });
-      confirmarEntrada(state, a.periodo, a.id, Math.round((n(antes.valor) + n(op.valor)) * 100) / 100);
+      confirmarEntrada(state, a.periodo, a.id, Math.round((n(antes.valor) + n(op.valor)) * 100) / 100, tsDe(op.data));
       return { tipo: "entrada", periodo: a.periodo, id: a.id, antes, tinhaSemana: true, tinhaEntradas: true };
     }
     case "atualizar_saldo": return { tipo: "nada" }; // feito pela folha do banco (salvarSaldo), não aqui

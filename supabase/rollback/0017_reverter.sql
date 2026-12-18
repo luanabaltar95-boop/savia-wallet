@@ -6,6 +6,9 @@ drop function if exists public.bank_srv_vaga_resultado(uuid, uuid, text, boolean
 drop function if exists public.bank_srv_vaga_consumir(uuid, uuid, text);
 drop function if exists public.bank_srv_vaga_cancelar(uuid, uuid, text);
 drop function if exists public.bank_srv_vaga_link(uuid, uuid, timestamptz);
+drop function if exists public.bank_srv_vaga_link(uuid, uuid, timestamptz, text, text);
+drop function if exists public.bank_srv_vagas_pendentes(uuid, text);
+drop function if exists public.bank_srv_vaga_por_link(text, text);
 drop function if exists public.bank_srv_vaga_reservar(uuid, text);
 drop function if exists bank_privado.vagas_uso(text, uuid);
 drop function if exists bank_privado.vaga_evento(uuid, uuid, text, text, text);

@@ -54,6 +54,16 @@ export async function carregarBancos(ctx, forcar = false) {
     b.oauthVisto = true;
     const p = linkPendente();
     if (p) await concluirLink(ctx, p, await abrirLink(p));
+    else if (!demonstracao()) {
+      // 0017: reservas sem resposta (aba fechada, internet caiu, OAuth interrompido) — o SERVIDOR confere com a Plaid.
+      // Se a Plaid mostrar a conexão, ela é concluída agora; sem confirmação, a vaga continua reservada.
+      try {
+        const r = await servico().acao("conferir_vagas");
+        if ((r?.vagas || []).some((v) => v.situacao === "concluida_pelo_servidor" && v.status < 400)) {
+          toast("Conexão concluída."); b.dados = null; await carregarBancos(ctx, true);
+        }
+      } catch { /* nunca quebra a página */ }
+    }
   }
 }
 
@@ -240,7 +250,9 @@ async function concluirLink(ctx, pedido, l) {
   const s = servico();
   if (!l.ok) {
     // 0017: Link fechado sem conexão → a vaga reservada volta (o servidor só devolve se ainda estiver reservada)
-    if (pedido.vaga) await s.acao("link_saiu", { vaga: pedido.vaga }).catch(() => {});
+    // O servidor confere com a Plaid antes de devolver a vaga (o aviso do navegador sozinho não basta)
+    const c = pedido.vaga ? await s.acao("link_saiu", { vaga: pedido.vaga }).catch(() => null) : null;
+    if (c?.situacao === "concluida_pelo_servidor" && c.status < 400) { toast("Conexão concluída."); est(ctx).dados = null; await carregarBancos(ctx, true); return; }
     toast(l.codigo ? "O banco não concluiu a conexão. Tente de novo." : "Conexão cancelada.");
     return;
   }

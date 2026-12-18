@@ -13,7 +13,7 @@ export const URL_AMBIENTE: Record<Ambiente, string> = { sandbox: "https://sandbo
 const PAR: Record<Ambiente, string> = { sandbox: "teste", production: "producao" };
 
 const PERMITIDOS = new Set([
-  "/link/token/create", "/item/public_token/exchange", "/item/get", "/item/remove", "/item/webhook/update",
+  "/link/token/create", "/link/token/get", "/item/public_token/exchange", "/item/get", "/item/remove", "/item/webhook/update",
   "/accounts/get", "/accounts/balance/get", "/transactions/sync", "/liabilities/get",
   "/webhook_verification_key/get", "/institutions/get_by_id", "/institutions/search",
 ]);
@@ -28,7 +28,7 @@ export const PRODUTOS = Object.freeze({ obrigatorios: ["transactions"], opcionai
 // Sem custo próprio: /accounts/get, /item/*, /link/token/create, /institutions/*, webhooks.
 export const CUSTO: Record<string, "assinatura" | "por_chamada" | "sem_custo"> = {
   "/transactions/sync": "assinatura", "/liabilities/get": "assinatura", "/accounts/balance/get": "por_chamada",
-  "/accounts/get": "sem_custo", "/link/token/create": "sem_custo", "/item/public_token/exchange": "sem_custo", "/item/get": "sem_custo",
+  "/accounts/get": "sem_custo", "/link/token/create": "sem_custo", "/link/token/get": "sem_custo", "/item/public_token/exchange": "sem_custo", "/item/get": "sem_custo",
   "/item/remove": "sem_custo", "/institutions/search": "sem_custo", "/institutions/get_by_id": "sem_custo", "/webhook_verification_key/get": "sem_custo",
 };
 

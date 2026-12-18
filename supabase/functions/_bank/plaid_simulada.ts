@@ -13,6 +13,7 @@ export class PlaidSimulada {
   porToken = new Map<string, Item>();
   publicos = new Map<string, Item>();
   chamadas: { caminho: string; corpo: any }[] = [];
+  multiItem = false;
   falhas = new Map<string, { codigo: string; tipo?: string; status?: number; vezes: number }>();
   mutarNaPagina: number | null = null;
   falharNaPagina: number | null = null;
@@ -24,6 +25,11 @@ export class PlaidSimulada {
   private servidor: Deno.HttpServer | null = null;
   url = "";
 
+  // /link/token/get: o que a "Plaid" contaria de cada sessão (padrão: sem dados, como um Link comum sem "Link events")
+  sessoes = new Map<string, any[]>();
+  sessaoConcluida(linkToken: string, publicToken: string, instituicao = "ins_teste") { this.sessoes.set(linkToken, [{ link_session_id: "s1", finished_at: "2026-12-17T12:00:00Z", results: { item_add_results: [{ public_token: publicToken, institution: { institution_id: instituicao, name: "Banco Teste" } }] } }]); }
+  sessaoSemConexao(linkToken: string) { this.sessoes.set(linkToken, [{ link_session_id: "s2", finished_at: "2026-12-17T12:00:00Z", on_exit: { error: null }, results: { item_add_results: [] } }]); }
+  ultimoLink(): string { const c = this.chamadasDe("/link/token/create"); return (c[c.length - 1] as any)?.resposta || ""; }
   falhar(caminho: string, codigo: string, vezes = 1, tipo = "ITEM_ERROR", status = 400) { this.falhas.set(caminho, { codigo, tipo, status, vezes }); }
   chamadasDe(caminho: string) { return this.chamadas.filter((c) => c.caminho === caminho); }
 
@@ -67,7 +73,13 @@ export class PlaidSimulada {
     const item = corpo.access_token ? this.porToken.get(corpo.access_token) : null;
     if (corpo.access_token && (!item || item.removido)) return erro("ITEM_NOT_FOUND", "ITEM_ERROR");
     switch (caminho) {
-      case "/link/token/create": return resp(200, { link_token: `link-sandbox-${crypto.randomUUID()}`, expiration: "2026-12-08T12:00:00Z", request_id: "r" });
+      case "/link/token/create": {
+        const lt = `link-sandbox-${crypto.randomUUID()}`;
+        const c = this.chamadas[this.chamadas.length - 1] as any; if (c) c.resposta = lt;
+        if (corpo.enable_multi_item_link) this.multiItem = true;
+        return resp(200, { link_token: lt, expiration: "2026-12-08T12:00:00Z", request_id: "r" });
+      }
+      case "/link/token/get": return resp(200, { link_token: corpo.link_token, link_sessions: this.sessoes.get(corpo.link_token) || [], request_id: "r" });
       case "/sandbox/public_token/create": return resp(200, { public_token: this.novoItem(corpo.institution_id), request_id: "r" });
       case "/item/public_token/exchange": {
         const it = this.publicos.get(corpo.public_token);

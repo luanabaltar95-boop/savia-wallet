@@ -12,7 +12,7 @@
 // Reaproveita a B1 (normalização Plaid) e a B2/0014 (gravação idempotente no banco).
 // =========================================================
 import * as normal from "../../../js/integracao/provedores/plaid.js";
-import { type Cofre, cifrar, decifrar, contexto, precisaRecifrar } from "./cripto.ts";
+import { type Cofre, cifrar, decifrar, contexto, precisaRecifrar, sha256Hex } from "./cripto.ts";
 import { type Plaid, type Ambiente, ErroPlaid, ErroConfig, PRODUTOS, tokenDoAmbiente } from "./plaid.ts";
 import { verificarWebhook, type BuscarChave } from "./webhook.ts";
 
@@ -60,7 +60,7 @@ export const LIMITES: Record<string, { max: number; por: "pessoa" | "conexao" }>
   criar_link: { max: 10, por: "pessoa" }, reconectar: { max: 10, por: "conexao" }, reconectado: { max: 10, por: "conexao" },
   trocar: { max: 5, por: "pessoa" }, contas: { max: 12, por: "conexao" }, sincronizar: { max: 12, por: "conexao" },
   saldos: { max: 6, por: "conexao" }, passivos: { max: 12, por: "conexao" }, revogar: { max: 10, por: "conexao" },
-  desconectar: { max: 10, por: "conexao" }, instituicoes: { max: 5, por: "pessoa" }, link_saiu: { max: 20, por: "pessoa" },
+  desconectar: { max: 10, por: "conexao" }, instituicoes: { max: 5, por: "pessoa" }, link_saiu: { max: 20, por: "pessoa" }, conferir_vagas: { max: 20, por: "pessoa" },
 };
 export const LIMITE_PESSOA_HORA = 60;
 export const LIMITE_WEBHOOK_ITEM_HORA = 30;
@@ -161,9 +161,15 @@ async function executar(acao: string, user: string, corpo: Record<string, unknow
   switch (acao) {
     case "criar_link": return criarLink(user, null, d);
     case "trocar": return trocar(user, corpo, d);
-    case "link_saiu": { // o Link fechou sem conexão: a reserva de vaga volta (só a da própria pessoa, só se ainda reservada)
+    case "link_saiu": { // o navegador diz que o Link fechou sem conexão: o SERVIDOR confere com a Plaid antes de devolver a vaga
       if (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga)) return erro(400, MSG.dados);
-      return ok({ cancelada: !!(await d.rpc("bank_srv_vaga_cancelar", { p_vaga: corpo.vaga, p_user: user, p_motivo: "link_saiu" })) });
+      return ok(await conferirVaga(user, corpo.vaga, "link_saiu", d));
+    }
+    case "conferir_vagas": { // ao abrir a página: resolve reservas que ficaram sem resposta (aba fechada, internet caiu, OAuth interrompido)
+      const pend: any[] = (await d.rpc("bank_srv_vagas_pendentes", { p_user: user, p_ambiente: d.ambiente })) || [];
+      const res = [];
+      for (const v of pend.slice(0, 3)) res.push({ vaga: v.vaga, ...(await conferirVaga(user, v.vaga, "conferir", d, v)) });
+      return ok({ vagas: res });
     }
     case "instituicoes": {
       // Cobertura priorizada (Citi e Chase), direto do catálogo da Plaid. Sandbox mostra o catálogo,
@@ -228,6 +234,61 @@ async function registrarFalha(cx: Conexao, e: unknown, d: Deps) {
   if (status) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: status, p_erro: e.codigo }).catch(() => {});
 }
 
+// B6.4/0017 — confirmação pelo servidor. O aviso do navegador sozinho nunca devolve vaga:
+//  · a Plaid mostra conexão na sessão (public_token) → o servidor conclui a conexão (gasta a vaga);
+//  · a Plaid mostra que a sessão terminou sem conexão → a vaga volta;
+//  · a Plaid não informa (sessão sem dados, erro, rede) → a vaga continua reservada até a dona conferir o painel.
+// Sem a liberação de "Link events" na Plaid, /link/token/get pode não trazer a sessão de um Link comum: cai no 3º caso.
+type Sessao = { publicos: { token: string; instituicao_id: string | null; instituicao_nome: string | null }[]; terminouSemConexao: boolean; semDados: boolean };
+
+export function lerSessaoDoLink(r: any): Sessao {
+  const sessoes: any[] = Array.isArray(r?.link_sessions) ? r.link_sessions : [];
+  const publicos: Sessao["publicos"] = [];
+  let terminou = false;
+  for (const s of sessoes) {
+    const itens: any[] = Array.isArray(s?.results?.item_add_results) ? s.results.item_add_results : [];
+    for (const it of itens) if (typeof it?.public_token === "string") publicos.push({ token: it.public_token, instituicao_id: it.institution?.institution_id ?? null, instituicao_nome: it.institution?.name ?? null });
+    const ps = s?.on_success?.public_token;
+    if (typeof ps === "string" && !publicos.some((p) => p.token === ps)) publicos.push({ token: ps, instituicao_id: s.on_success?.metadata?.institution?.institution_id ?? null, instituicao_nome: s.on_success?.metadata?.institution?.name ?? null });
+    if (s?.finished_at || s?.on_exit || s?.exit) terminou = true;
+  }
+  return { publicos, terminouSemConexao: terminou && publicos.length === 0, semDados: sessoes.length === 0 };
+}
+
+async function conferirVaga(user: string, vaga: string, motivo: string, d: Deps, linha?: any): Promise<Record<string, unknown>> {
+  if (!linha) {
+    const pend: any[] = (await d.rpc("bank_srv_vagas_pendentes", { p_user: user, p_ambiente: d.ambiente })) || [];
+    linha = pend.find((v) => v.vaga === vaga);
+  }
+  if (!linha) return { cancelada: false, situacao: "resolvida" }; // já consumida/cancelada ou de outra pessoa
+  if (!linha.link_cifrado) { // link_token nem foi guardado: não houve sessão possível
+    const antiga = Date.parse(linha.criada_em) < d.agora() - 10 * 60 * 1000;
+    if (motivo === "link_saiu" || antiga) {
+      const c = await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: "sem_link" });
+      return { cancelada: !!c, situacao: "sem_link" };
+    }
+    return { cancelada: false, situacao: "aguardando" };
+  }
+  let sessao: Sessao;
+  try {
+    const link = await decifrar(d.cofre, JSON.parse(linha.link_cifrado), contexto({ ambiente: d.ambiente, provedor: "plaid-link", item: vaga, user }));
+    sessao = lerSessaoDoLink(await d.plaid("/link/token/get", { link_token: link }));
+  } catch (e) {
+    d.log({ fn: "banco", evento: "vaga_sem_confirmacao", erro: codigoDe(e) });
+    return { cancelada: false, situacao: "sem_confirmacao" };
+  }
+  if (sessao.publicos.length) {
+    const p = sessao.publicos[0]; // sem Multi-Item Link: no máximo uma conexão por sessão
+    const r = await trocar(user, { public_token: p.token, vaga, instituicao_id: p.instituicao_id, instituicao_nome: p.instituicao_nome }, d);
+    return { cancelada: false, situacao: "concluida_pelo_servidor", status: r.status };
+  }
+  if (sessao.terminouSemConexao) {
+    const c = await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: motivo === "link_saiu" ? "link_saiu" : "plaid_sem_conexao" });
+    return { cancelada: !!c, situacao: "plaid_confirmou_sem_conexao" };
+  }
+  return { cancelada: false, situacao: "sem_confirmacao" }; // continua contando; a dona confere o painel
+}
+
 // B6.4/0017: conexão NOVA reserva uma vaga no servidor antes do link_token (a vaga do Trial é gasta
 // quando o Link termina). Reconectar (update mode) abre o mesmo Item e não usa vaga.
 function recusaVaga(motivo: unknown): Resposta {
@@ -253,7 +314,11 @@ async function criarLink(user: string, tokenUpdate: string | null, d: Deps): Pro
     if (vaga) await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: "link_falhou" }).catch(() => {});
     throw e;
   }
-  if (vaga) await d.rpc("bank_srv_vaga_link", { p_vaga: vaga, p_user: user, p_expira: r.expiration || null }).catch(() => {});
+  if (vaga) {
+    // Confirmação pelo servidor: guarda o link_token cifrado (para perguntar à Plaid o que aconteceu) e o hash (webhook LINK)
+    const cif = JSON.stringify(await cifrar(d.cofre, r.link_token, contexto({ ambiente: d.ambiente, provedor: "plaid-link", item: vaga, user })));
+    await d.rpc("bank_srv_vaga_link", { p_vaga: vaga, p_user: user, p_expira: r.expiration || null, p_link_cifrado: cif, p_link_hash: await sha256Hex(r.link_token) }).catch(() => {});
+  }
   return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo", ...(vaga ? { vaga } : {}) });
 }
 
@@ -471,6 +536,10 @@ export async function tratarWebhook(assinatura: string | null, bruto: Uint8Array
     log("repetido", { tipo, codigo }); return ok({ repetido: true });
   }
   const resultado = (r: string) => d.rpc("bank_srv_webhook_resultado", { p_sha: v.sha, p_resultado: r }).catch(() => {});
+  if (tipo === "LINK") { // ITEM_ADD_RESULT / SESSION_FINISHED: confirmação da Plaid pelo servidor, sem depender do navegador
+    const r = await webhookDoLink(codigo, w, d).catch((e) => `FALHOU_${codigoDe(e)}`.slice(0, 60));
+    await resultado(r); log("link", { codigo, resultado: r }); return ok({ recebido: true });
+  }
   const cx: Conexao | null = item ? await d.rpc("bank_srv_conexao", { p_item: item }) : null;
   if (!cx || cx.ambiente !== d.ambiente || ["desconectada", "desconectando"].includes(cx.status)) {
     await resultado("IGNORADO"); log("ignorado", { tipo, codigo }); return ok({ ignorado: true });
@@ -490,6 +559,22 @@ export async function tratarWebhook(assinatura: string | null, bruto: Uint8Array
     }
   };
   return { ...ok({ recebido: true }), depois };
+}
+
+async function webhookDoLink(codigo: string, w: any, d: Deps): Promise<string> {
+  if (!["ITEM_ADD_RESULT", "SESSION_FINISHED"].includes(codigo) || typeof w.link_token !== "string") return "SEM_ACAO";
+  const v = await d.rpc("bank_srv_vaga_por_link", { p_link_hash: await sha256Hex(w.link_token), p_ambiente: d.ambiente });
+  if (!v?.vaga || !v.user_id) return "VAGA_DESCONHECIDA";
+  const publicos: string[] = [w.public_token, ...(Array.isArray(w.public_tokens) ? w.public_tokens : [])].filter((x) => typeof x === "string");
+  if (!publicos.length) {
+    if (codigo === "SESSION_FINISHED" && v.estado === "reservada" && String(w.status || "").toUpperCase() !== "SUCCESS") {
+      await d.rpc("bank_srv_vaga_cancelar", { p_vaga: v.vaga, p_user: v.user_id, p_motivo: "plaid_sem_conexao" });
+      return "VAGA_DEVOLVIDA";
+    }
+    return "SEM_CONEXAO";
+  }
+  const r = await trocar(v.user_id, { public_token: publicos[0], vaga: v.vaga }, d);
+  return r.status < 400 ? "CONEXAO_PELO_SERVIDOR" : `TROCA_${r.body?.codigo || r.status}`.slice(0, 60);
 }
 
 async function processarWebhook(cx: Conexao, tipo: string, codigo: string, w: any, d: Deps): Promise<string> {

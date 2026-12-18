@@ -57,6 +57,11 @@ create table if not exists bank_privado.vagas (
   resolvida_em timestamptz,
   motivo text check (motivo is null or motivo ~ '^[a-z_]{3,40}$')
 );
+-- Confirmação pelo servidor: o link_token fica CIFRADO (mesmo cofre dos tokens; só o servidor abre)
+-- para perguntar à Plaid (/link/token/get) o que aconteceu na sessão; hash para achar a vaga pelo webhook LINK.
+alter table bank_privado.vagas add column if not exists link_cifrado text check (link_cifrado is null or length(link_cifrado) <= 2000);
+alter table bank_privado.vagas add column if not exists link_hash text check (link_hash is null or link_hash ~ '^[0-9a-f]{64}$');
+create unique index if not exists bank_vagas_link_hash on bank_privado.vagas (link_hash) where link_hash is not null;
 create index if not exists bank_vagas_uso on bank_privado.vagas (ambiente, estado);
 create index if not exists bank_vagas_pessoa on bank_privado.vagas (user_id, ambiente, estado);
 
@@ -144,12 +149,14 @@ begin
   return jsonb_build_object('ok', true, 'vaga', nova);
 end $$;
 
--- link_token criado: a reserva vale até o link_token vencer
-create or replace function public.bank_srv_vaga_link(p_vaga uuid, p_user uuid, p_expira timestamptz)
+-- link_token criado: a reserva vale até o link_token vencer; guarda o link_token cifrado e o hash
+drop function if exists public.bank_srv_vaga_link(uuid, uuid, timestamptz);
+create or replace function public.bank_srv_vaga_link(p_vaga uuid, p_user uuid, p_expira timestamptz, p_link_cifrado text, p_link_hash text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare amb text;
 begin
-  update bank_privado.vagas set expira_em = least(greatest(p_expira, now() + interval '5 minutes'), now() + interval '24 hours')
+  update bank_privado.vagas set expira_em = least(greatest(p_expira, now() + interval '5 minutes'), now() + interval '24 hours'),
+      link_cifrado = coalesce(p_link_cifrado, link_cifrado), link_hash = coalesce(p_link_hash, link_hash)
     where id = p_vaga and user_id = p_user and estado = 'reservada' returning ambiente into amb;
   if amb is null then return false; end if;
   perform bank_privado.vaga_evento(p_vaga, p_user, amb, 'link_criado');
@@ -199,6 +206,20 @@ begin
   return jsonb_build_object('ok', true, 'vaga', v);
 end $$;
 
+-- Vagas da pessoa que ainda precisam de resposta da Plaid (reservadas; a Plaid guarda a sessão por 6 h depois do fim)
+create or replace function public.bank_srv_vagas_pendentes(p_user uuid, p_ambiente text)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('vaga', id, 'link_cifrado', link_cifrado, 'expira_em', expira_em, 'criada_em', criada_em) order by criada_em), '[]'::jsonb)
+  from bank_privado.vagas where user_id = p_user and ambiente = p_ambiente and estado = 'reservada'
+$$;
+
+-- Webhook LINK (ITEM_ADD_RESULT / SESSION_FINISHED): acha a vaga e a pessoa pelo hash do link_token
+create or replace function public.bank_srv_vaga_por_link(p_link_hash text, p_ambiente text)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('vaga', id, 'user_id', user_id, 'estado', estado)
+  from bank_privado.vagas where link_hash = p_link_hash and ambiente = p_ambiente
+$$;
+
 -- Resultado da troca (conexão registrada ou falha), só para o registro
 create or replace function public.bank_srv_vaga_resultado(p_vaga uuid, p_user uuid, p_ambiente text, p_ok boolean, p_codigo text)
 returns void language sql security definer set search_path = '' as $$
@@ -207,7 +228,7 @@ $$;
 
 -- ---------- 5. Permissões ----------
 do $$ declare f record; begin
-  for f in select p.oid::regprocedure as sig from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'bank\_srv\_vaga\_%' loop
+  for f in select p.oid::regprocedure as sig from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'bank\_srv\_vaga%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     execute format('grant execute on function %s to service_role', f.sig);
   end loop;

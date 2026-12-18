@@ -52,7 +52,7 @@ select pg_temp.ok((select (valor::jsonb->>'ok')::boolean from v7 where nome = 'r
 
 -- 4. Link concluiu: vaga consumida (definitiva); limite atingido
 select pg_temp.como(null, 'service_role');
-select public.bank_srv_vaga_link(((select valor from v7 where nome = 'r3')::jsonb->>'vaga')::uuid, :D, now() + interval '4 hours');
+select public.bank_srv_vaga_link(((select valor from v7 where nome = 'r3')::jsonb->>'vaga')::uuid, :D, now() + interval '4 hours', null, null);
 insert into v7 values ('k1', (public.bank_srv_vaga_consumir(((select valor from v7 where nome = 'r3')::jsonb->>'vaga')::uuid, :D, 'production'))::text);
 insert into v7 values ('k2', (public.bank_srv_vaga_consumir(((select valor from v7 where nome = 'r3')::jsonb->>'vaga')::uuid, :D, 'production'))::text);
 insert into v7 values ('x1', public.bank_srv_vaga_cancelar(((select valor from v7 where nome = 'r3')::jsonb->>'vaga')::uuid, :D, 'link_saiu')::text);

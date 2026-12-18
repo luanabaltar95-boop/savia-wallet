@@ -55,6 +55,7 @@ var URL_AMBIENTE = { sandbox: "https://sandbox.plaid.com", production: "https://
 var PAR = { sandbox: "teste", production: "producao" };
 var PERMITIDOS = /* @__PURE__ */ new Set([
   "/link/token/create",
+  "/link/token/get",
   "/item/public_token/exchange",
   "/item/get",
   "/item/remove",
@@ -382,6 +383,8 @@ var MSG = {
   emAndamento: "J\xE1 existe uma conex\xE3o em andamento. Termine ou feche a anterior antes de abrir outra."
 };
 var LIMITE_WEBHOOK_ITEM_HORA = 30;
+var ESCOPOS = ["transactions", "liabilities", "balance"];
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var PEDE_RECONEXAO = /* @__PURE__ */ new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ACCESS_NOT_GRANTED", "INVALID_UPDATED_USERNAME", "ITEM_LOCKED", "USER_SETUP_REQUIRED"]);
 var INDISPONIVEL = /* @__PURE__ */ new Set(["INSTITUTION_DOWN", "INSTITUTION_NOT_RESPONDING", "INSTITUTION_NOT_AVAILABLE", "INSTITUTION_NO_LONGER_SUPPORTED", "SEM_RESPOSTA"]);
 var SEM_PASSIVOS = /* @__PURE__ */ new Set(["PRODUCTS_NOT_SUPPORTED", "NO_LIABILITY_ACCOUNTS", "PRODUCT_NOT_ENABLED", "NO_ACCOUNTS"]);
@@ -438,6 +441,76 @@ async function registrarFalha(cx, e, d) {
   const status = PEDE_RECONEXAO.has(e.codigo) ? "reconectar" : INDISPONIVEL.has(e.codigo) ? "indisponivel" : null;
   if (status) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: status, p_erro: e.codigo }).catch(() => {
   });
+}
+function recusaVaga(motivo) {
+  return motivo === "EM_ANDAMENTO" ? erro(409, MSG.emAndamento, "EM_ANDAMENTO") : erro(409, MSG.semVagas, "SEM_VAGAS");
+}
+async function trocar(user, corpo, d) {
+  const pub = corpo.public_token;
+  if (typeof pub !== "string" || !pub.startsWith(`public-${d.ambiente}-`) || pub.length > 200) return erro(400, MSG.dados);
+  const nome = typeof corpo.instituicao_nome === "string" ? corpo.instituicao_nome.slice(0, 80) : null;
+  if (corpo.vaga !== void 0 && (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga))) return erro(400, MSG.dados);
+  const cv = await d.rpc("bank_srv_vaga_consumir", { p_vaga: corpo.vaga ?? null, p_user: user, p_ambiente: d.ambiente });
+  if (!cv?.ok) return recusaVaga(cv?.motivo);
+  const vaga = cv.vaga;
+  const resultado = (ok_, codigo) => d.rpc("bank_srv_vaga_resultado", { p_vaga: vaga, p_user: user, p_ambiente: d.ambiente, p_ok: ok_, p_codigo: codigo }).catch(() => {
+  });
+  try {
+    const r = await trocarComVaga(user, pub, nome, corpo, d);
+    await resultado(r.status < 400, r.status < 400 ? null : String(r.body?.codigo || r.status));
+    return r;
+  } catch (e) {
+    await resultado(false, codigoDe(e));
+    throw e;
+  }
+}
+async function trocarComVaga(user, pub, nome, corpo, d) {
+  if (typeof corpo.instituicao_id === "string" && await d.rpc("bank_srv_conexao_viva", { p_user: user, p_instituicao: corpo.instituicao_id })) {
+    return erro(409, MSG.jaConectado, "JA_CONECTADO");
+  }
+  const tr = await d.plaid("/item/public_token/exchange", { public_token: pub });
+  const token = tr.access_token, item = tr.item_id;
+  if (!tokenDoAmbiente(token, d.ambiente) || typeof item !== "string") throw new Error("AMBIENTE_TOKEN");
+  let cxId = null;
+  try {
+    const info = await d.plaid("/item/get", { access_token: token });
+    const instituicao = info?.item?.institution_id || "desconhecida";
+    if (await d.rpc("bank_srv_conexao_viva", { p_user: user, p_instituicao: instituicao })) {
+      await d.plaid("/item/remove", { access_token: token }).catch(() => {
+      });
+      return erro(409, MSG.jaConectado, "JA_CONECTADO");
+    }
+    const c = await cifrar(d.cofre, token, contexto({ ambiente: d.ambiente, provedor: "plaid", item, user }));
+    cxId = await d.rpc("bank_srv_registrar_conexao", {
+      p_user: user,
+      p_ambiente: d.ambiente,
+      p_item: item,
+      p_instituicao: instituicao,
+      p_instituicao_nome: nome,
+      p_escopos: ESCOPOS,
+      p_token: c.token,
+      p_iv: c.iv,
+      p_chave_versao: c.versao
+    });
+  } catch (e) {
+    if (!cxId) await d.plaid("/item/remove", { access_token: token }).catch(() => {
+    });
+    throw e;
+  }
+  const cx = { id: cxId, item, user_id: user };
+  const contas = await salvarContas(cx, token, d);
+  const extras = {};
+  try {
+    extras.transacoes = await sincronizarComTrava({ ...cx, cursor: null }, token, d) ?? { emAndamento: true };
+  } catch (e) {
+    extras.transacoes = { adiado: codigoDe(e) };
+  }
+  try {
+    extras.passivos = await salvarPassivos(cx, token, d);
+  } catch (e) {
+    extras.passivos = { adiado: codigoDe(e) };
+  }
+  return ok({ conexao: cxId, contas, ...extras }, 201);
 }
 async function abrirToken(cx, user, d) {
   const cif = { token: cx.token, iv: cx.iv, versao: cx.chave_versao };
@@ -596,6 +669,12 @@ async function tratarWebhook(assinatura, bruto, d) {
   }
   const resultado = (r) => d.rpc("bank_srv_webhook_resultado", { p_sha: v.sha, p_resultado: r }).catch(() => {
   });
+  if (tipo === "LINK") {
+    const r = await webhookDoLink(codigo, w, d).catch((e) => `FALHOU_${codigoDe(e)}`.slice(0, 60));
+    await resultado(r);
+    log("link", { codigo, resultado: r });
+    return ok({ recebido: true });
+  }
   const cx = item ? await d.rpc("bank_srv_conexao", { p_item: item }) : null;
   if (!cx || cx.ambiente !== d.ambiente || ["desconectada", "desconectando"].includes(cx.status)) {
     await resultado("IGNORADO");
@@ -619,6 +698,21 @@ async function tratarWebhook(assinatura, bruto, d) {
     }
   };
   return { ...ok({ recebido: true }), depois };
+}
+async function webhookDoLink(codigo, w, d) {
+  if (!["ITEM_ADD_RESULT", "SESSION_FINISHED"].includes(codigo) || typeof w.link_token !== "string") return "SEM_ACAO";
+  const v = await d.rpc("bank_srv_vaga_por_link", { p_link_hash: await sha256Hex(w.link_token), p_ambiente: d.ambiente });
+  if (!v?.vaga || !v.user_id) return "VAGA_DESCONHECIDA";
+  const publicos = [w.public_token, ...Array.isArray(w.public_tokens) ? w.public_tokens : []].filter((x) => typeof x === "string");
+  if (!publicos.length) {
+    if (codigo === "SESSION_FINISHED" && v.estado === "reservada" && String(w.status || "").toUpperCase() !== "SUCCESS") {
+      await d.rpc("bank_srv_vaga_cancelar", { p_vaga: v.vaga, p_user: v.user_id, p_motivo: "plaid_sem_conexao" });
+      return "VAGA_DEVOLVIDA";
+    }
+    return "SEM_CONEXAO";
+  }
+  const r = await trocar(v.user_id, { public_token: publicos[0], vaga: v.vaga }, d);
+  return r.status < 400 ? "CONEXAO_PELO_SERVIDOR" : `TROCA_${r.body?.codigo || r.status}`.slice(0, 60);
 }
 async function processarWebhook(cx, tipo, codigo, w, d) {
   const status = (s, e = null) => d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: s, p_erro: e });

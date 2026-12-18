@@ -39,12 +39,17 @@ async function decifrar(cofre, c, aad) {
   }
 }
 var precisaRecifrar = (cofre, c) => Number(c.versao) !== cofre.atual;
+async function sha256Hex(dados) {
+  const b = typeof dados === "string" ? te.encode(dados) : dados;
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
 
 // supabase/functions/_bank/plaid.ts
 var URL_AMBIENTE = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" };
 var PAR = { sandbox: "teste", production: "producao" };
 var PERMITIDOS = /* @__PURE__ */ new Set([
   "/link/token/create",
+  "/link/token/get",
   "/item/public_token/exchange",
   "/item/get",
   "/item/remove",
@@ -343,7 +348,8 @@ var LIMITES = {
   revogar: { max: 10, por: "conexao" },
   desconectar: { max: 10, por: "conexao" },
   instituicoes: { max: 5, por: "pessoa" },
-  link_saiu: { max: 20, por: "pessoa" }
+  link_saiu: { max: 20, por: "pessoa" },
+  conferir_vagas: { max: 20, por: "pessoa" }
 };
 var LIMITE_PESSOA_HORA = 60;
 var ESCOPOS = ["transactions", "liabilities", "balance"];
@@ -451,7 +457,13 @@ async function executar(acao, user, corpo, d) {
       return trocar(user, corpo, d);
     case "link_saiu": {
       if (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga)) return erro(400, MSG.dados);
-      return ok({ cancelada: !!await d.rpc("bank_srv_vaga_cancelar", { p_vaga: corpo.vaga, p_user: user, p_motivo: "link_saiu" }) });
+      return ok(await conferirVaga(user, corpo.vaga, "link_saiu", d));
+    }
+    case "conferir_vagas": {
+      const pend = await d.rpc("bank_srv_vagas_pendentes", { p_user: user, p_ambiente: d.ambiente }) || [];
+      const res = [];
+      for (const v of pend.slice(0, 3)) res.push({ vaga: v.vaga, ...await conferirVaga(user, v.vaga, "conferir", d, v) });
+      return ok({ vagas: res });
     }
     case "instituicoes": {
       const lista = [];
@@ -515,6 +527,52 @@ async function registrarFalha(cx, e, d) {
   if (status) await d.rpc("bank_srv_marcar_status", { p_conexao: cx.id, p_status: status, p_erro: e.codigo }).catch(() => {
   });
 }
+function lerSessaoDoLink(r) {
+  const sessoes = Array.isArray(r?.link_sessions) ? r.link_sessions : [];
+  const publicos = [];
+  let terminou = false;
+  for (const s of sessoes) {
+    const itens = Array.isArray(s?.results?.item_add_results) ? s.results.item_add_results : [];
+    for (const it of itens) if (typeof it?.public_token === "string") publicos.push({ token: it.public_token, instituicao_id: it.institution?.institution_id ?? null, instituicao_nome: it.institution?.name ?? null });
+    const ps = s?.on_success?.public_token;
+    if (typeof ps === "string" && !publicos.some((p) => p.token === ps)) publicos.push({ token: ps, instituicao_id: s.on_success?.metadata?.institution?.institution_id ?? null, instituicao_nome: s.on_success?.metadata?.institution?.name ?? null });
+    if (s?.finished_at || s?.on_exit || s?.exit) terminou = true;
+  }
+  return { publicos, terminouSemConexao: terminou && publicos.length === 0, semDados: sessoes.length === 0 };
+}
+async function conferirVaga(user, vaga, motivo, d, linha) {
+  if (!linha) {
+    const pend = await d.rpc("bank_srv_vagas_pendentes", { p_user: user, p_ambiente: d.ambiente }) || [];
+    linha = pend.find((v) => v.vaga === vaga);
+  }
+  if (!linha) return { cancelada: false, situacao: "resolvida" };
+  if (!linha.link_cifrado) {
+    const antiga = Date.parse(linha.criada_em) < d.agora() - 10 * 60 * 1e3;
+    if (motivo === "link_saiu" || antiga) {
+      const c = await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: "sem_link" });
+      return { cancelada: !!c, situacao: "sem_link" };
+    }
+    return { cancelada: false, situacao: "aguardando" };
+  }
+  let sessao;
+  try {
+    const link = await decifrar(d.cofre, JSON.parse(linha.link_cifrado), contexto({ ambiente: d.ambiente, provedor: "plaid-link", item: vaga, user }));
+    sessao = lerSessaoDoLink(await d.plaid("/link/token/get", { link_token: link }));
+  } catch (e) {
+    d.log({ fn: "banco", evento: "vaga_sem_confirmacao", erro: codigoDe(e) });
+    return { cancelada: false, situacao: "sem_confirmacao" };
+  }
+  if (sessao.publicos.length) {
+    const p = sessao.publicos[0];
+    const r = await trocar(user, { public_token: p.token, vaga, instituicao_id: p.instituicao_id, instituicao_nome: p.instituicao_nome }, d);
+    return { cancelada: false, situacao: "concluida_pelo_servidor", status: r.status };
+  }
+  if (sessao.terminouSemConexao) {
+    const c = await d.rpc("bank_srv_vaga_cancelar", { p_vaga: vaga, p_user: user, p_motivo: motivo === "link_saiu" ? "link_saiu" : "plaid_sem_conexao" });
+    return { cancelada: !!c, situacao: "plaid_confirmou_sem_conexao" };
+  }
+  return { cancelada: false, situacao: "sem_confirmacao" };
+}
 function recusaVaga(motivo) {
   return motivo === "EM_ANDAMENTO" ? erro(409, MSG.emAndamento, "EM_ANDAMENTO") : erro(409, MSG.semVagas, "SEM_VAGAS");
 }
@@ -542,8 +600,11 @@ async function criarLink(user, tokenUpdate, d) {
     });
     throw e;
   }
-  if (vaga) await d.rpc("bank_srv_vaga_link", { p_vaga: vaga, p_user: user, p_expira: r.expiration || null }).catch(() => {
-  });
+  if (vaga) {
+    const cif = JSON.stringify(await cifrar(d.cofre, r.link_token, contexto({ ambiente: d.ambiente, provedor: "plaid-link", item: vaga, user })));
+    await d.rpc("bank_srv_vaga_link", { p_vaga: vaga, p_user: user, p_expira: r.expiration || null, p_link_cifrado: cif, p_link_hash: await sha256Hex(r.link_token) }).catch(() => {
+    });
+  }
   return ok({ link_token: r.link_token, expira: r.expiration, modo: tokenUpdate ? "reconectar" : "novo", ...vaga ? { vaga } : {} });
 }
 async function trocar(user, corpo, d) {
