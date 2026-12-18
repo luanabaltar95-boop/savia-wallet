@@ -26,7 +26,9 @@ export function mensagemSenha(err) {
   }
   if (code === "same_password") return "A nova senha precisa ser diferente da atual.";
   if (code === "current_password_required") return "Digite a senha atual.";
-  if (code === "current_password_invalid" || code === "current_password_mismatch") return "A senha atual não confere.";
+  // Versões do Supabase Auth usam códigos diferentes para "senha atual errada"
+  if (code === "current_password_invalid" || code === "current_password_mismatch" || code === "invalid_credentials"
+    || /current password/i.test((err && err.message) || "")) return "A senha atual não confere.";
   if (code === "reauthentication_needed") return "Preciso confirmar que sou eu: mandei um código para o meu e-mail.";
   if (code === "reauthentication_not_valid") return "Código errado ou vencido. Peça outro.";
   if (code === "session_not_found" || code === "session_expired" || code === "bad_jwt") return "Minha sessão venceu. Entro de novo e tento outra vez.";
