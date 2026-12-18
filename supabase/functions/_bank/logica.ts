@@ -60,7 +60,7 @@ export const LIMITES: Record<string, { max: number; por: "pessoa" | "conexao" }>
   criar_link: { max: 10, por: "pessoa" }, reconectar: { max: 10, por: "conexao" }, reconectado: { max: 10, por: "conexao" },
   trocar: { max: 5, por: "pessoa" }, contas: { max: 12, por: "conexao" }, sincronizar: { max: 12, por: "conexao" },
   saldos: { max: 6, por: "conexao" }, passivos: { max: 12, por: "conexao" }, revogar: { max: 10, por: "conexao" },
-  desconectar: { max: 10, por: "conexao" }, instituicoes: { max: 5, por: "pessoa" }, link_saiu: { max: 20, por: "pessoa" }, conferir_vagas: { max: 20, por: "pessoa" },
+  desconectar: { max: 10, por: "conexao" }, instituicoes: { max: 5, por: "pessoa" }, link_saiu: { max: 20, por: "pessoa" }, conferir_vagas: { max: 20, por: "pessoa" }, retomar: { max: 20, por: "pessoa" },
 };
 export const LIMITE_PESSOA_HORA = 60;
 export const LIMITE_WEBHOOK_ITEM_HORA = 30;
@@ -164,6 +164,17 @@ async function executar(acao: string, user: string, corpo: Record<string, unknow
     case "link_saiu": { // o navegador diz que o Link fechou sem conexão: o SERVIDOR confere com a Plaid antes de devolver a vaga
       if (typeof corpo.vaga !== "string" || !UUID.test(corpo.vaga)) return erro(400, MSG.dados);
       return ok(await conferirVaga(user, corpo.vaga, "link_saiu", d));
+    }
+    case "retomar": { // ao abrir a página: sincronizações pedidas que não terminaram (aviso durante outra, queda, interrupção)
+      const ids: string[] = (await d.rpc("bank_srv_sync_pendentes", { p_user: user })) || [];
+      const feitas = [];
+      for (const id of ids.slice(0, 3)) {
+        const cx: Conexao | null = await d.rpc("bank_srv_conexao", { p_conexao: id });
+        if (!cx || cx.user_id !== user || !cx.token) continue;
+        try { const r = await sincronizarComTrava(cx, await abrirToken(cx, user, d), d, "RETOMADA"); feitas.push({ conexao: id, ok: !!r }); }
+        catch (e) { await registrarFalha(cx, e, d); feitas.push({ conexao: id, ok: false }); }
+      }
+      return ok({ retomadas: feitas });
     }
     case "conferir_vagas": { // ao abrir a página: resolve reservas que ficaram sem resposta (aba fechada, internet caiu, OAuth interrompido)
       const pend: any[] = (await d.rpc("bank_srv_vagas_pendentes", { p_user: user, p_ambiente: d.ambiente })) || [];
@@ -394,7 +405,15 @@ async function abrirToken(cx: Conexao, user: string, d: Deps): Promise<string> {
 async function salvarContas(cx: Conexao, token: string, d: Deps, agora = false): Promise<number> {
   const r = agora ? await d.plaid("/accounts/balance/get", { access_token: token }, 45000) : await d.plaid("/accounts/get", { access_token: token });
   const linhas = (r.accounts || []).map((a: any) => linhaConta(normal.conta(cx.id, a)));
-  return await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: linhas });
+  const desde = new Date(d.agora() - 5000).toISOString();
+  const n = await d.rpc("bank_srv_salvar_contas", { p_conexao: cx.id, p_contas: linhas });
+  await marcarSaldo(cx.id, agora ? "tempo_real" : "sincronizacao", desde, d);
+  return n;
+}
+
+// 0018: quando a Savia recebeu o saldo e de onde veio (a data do banco, last_updated_datetime, costuma vir vazia)
+async function marcarSaldo(conexao: string, fonte: "sincronizacao" | "tempo_real", desde: string, d: Deps) {
+  await d.rpc("bank_srv_marcar_saldo", { p_conexao: conexao, p_fonte: fonte, p_desde: desde }).catch(() => {});
 }
 
 async function salvarPassivos(cx: Conexao, token: string, d: Deps): Promise<number> {
@@ -453,35 +472,51 @@ export async function sincronizar(cx: Conexao, token: string, d: Deps, trava: Tr
       p_cursor_anterior: inicial, p_proximo_cursor: semMudanca ? inicial : lote.proximoCursor,
       p_adicionadas: lote.adicionadas.map(linhaTransacao), p_modificadas: lote.modificadas.map(linhaTransacao), p_removidas: lote.removidas,
     });
+    if ((contas || []).length) await marcarSaldo(cx.id, "sincronizacao", new Date(inicio - 5000).toISOString(), d);
     if (res?.semMudanca) return { novas: 0, alteradas: 0, removidas: 0, semMudanca: true };
     return { novas: res?.novas ?? 0, alteradas: res?.alteradas ?? 0, removidas: res?.removidas ?? 0, revisar: res?.revisar ?? 0, reenvio: res?.aplicado === false };
   }
   throw new ErroPlaid("TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION", "TRANSACTIONS_ERROR", 400, null);
 }
 
-// Uma sincronização por conexão de cada vez. Quem chega com a trava ocupada pede "mais uma volta";
-// o dono relê o cursor e repete antes de soltar — nada se perde e nada duplica. null = outra em curso.
-export async function sincronizarComTrava(cx: Conexao, token: string, d: Deps): Promise<Record<string, unknown> | null> {
+// Uma sincronização por conexão de cada vez. Quem chega com a trava ocupada deixa um PEDIDO GRAVADO
+// (0018, bank_privado.sync_pendentes); o dono consome o pedido antes de cada volta e repete enquanto
+// houver pedido. Se cair no meio, o pedido continua gravado e é retomado depois (próximo aviso, ao abrir
+// a página, ao pedir para atualizar). Nada se perde e nada duplica (o cursor é relido a cada volta).
+// null = outra em curso (o pedido ficou gravado).
+export const VOLTAS_MAX = 5;
+export async function sincronizarComTrava(cx: Conexao, token: string, d: Deps, motivo = "AVISO"): Promise<Record<string, unknown> | null> {
   const segundos = d.travaSegundos ?? TRAVA_SEGUNDOS;
   const chave = `sync:${cx.id}`;
   const dono: string | null = await d.rpc("bank_srv_trava", { p_chave: chave, p_segundos: segundos });
-  if (!dono) return null;
+  if (!dono) { await d.rpc("bank_srv_sync_pedir", { p_conexao: cx.id, p_motivo: motivo }).catch(() => {}); return null; }
   const trava = { chave, dono, segundos };
-  const soltar = () => d.rpc("bank_srv_soltar", { p_chave: chave, p_dono: dono, p_segundos: segundos });
+  const soltar = () => d.rpc("bank_srv_soltar", { p_chave: chave, p_dono: trava.dono, p_segundos: segundos });
   const soltarTudo = async () => { for (let i = 0; i < 3 && await soltar(); i++); };
   try {
     let total = { novas: 0, alteradas: 0, removidas: 0, revisar: 0 } as Record<string, any>;
-    for (let volta = 0; volta < 3; volta++) {
+    for (let volta = 0; volta < VOLTAS_MAX; volta++) {
+      await d.rpc("bank_srv_sync_consumir", { p_conexao: cx.id }); // o que chegar daqui em diante vira novo pedido
       const atual: Conexao | null = await d.rpc("bank_srv_conexao", { p_conexao: cx.id }); // cursor sempre relido do banco
       if (!atual || !["ativa", "atualizando", "reconectar", "indisponivel"].includes(atual.status)) break;
       const r = await sincronizar({ ...cx, cursor: atual.cursor }, token, d, trava);
       for (const k of ["novas", "alteradas", "removidas", "revisar"]) total[k] += Number(r[k] || 0);
       total = { ...r, ...Object.fromEntries(["novas", "alteradas", "removidas", "revisar"].map((k) => [k, total[k]])), voltas: volta + 1 };
-      if (!(await soltar())) return total;
+      const outraVolta = await soltar(); // pedido antigo (0014, na trava) …
+      const pedido: boolean = !!(await d.rpc("bank_srv_sync_pendentes", { p_user: cx.user_id }).then((l: string[]) => (l || []).includes(cx.id)).catch(() => false)); // … ou gravado (0018)
+      if (!outraVolta && !pedido) return total;
+      if (!outraVolta) { // a trava já foi solta: pega de novo para a próxima volta
+        const novo: string | null = await d.rpc("bank_srv_trava", { p_chave: chave, p_segundos: segundos });
+        if (!novo) return total; // outra pegou a trava: ela consome o pedido
+        trava.dono = novo;
+      }
     }
+    // Muitas voltas: o pedido continua gravado (não se perde) e é retomado depois
+    await d.rpc("bank_srv_sync_pedir", { p_conexao: cx.id, p_motivo: "MUITAS_VOLTAS" }).catch(() => {});
     await soltarTudo();
-    return total;
+    return { ...total, pendente: true };
   } catch (e) {
+    await d.rpc("bank_srv_sync_falhou", { p_conexao: cx.id, p_motivo: codigoDe(e).slice(0, 60).replace(/[^A-Z_]/g, "_") || "FALHA" }).catch(() => {});
     await soltarTudo().catch(() => {}); // só solta se ainda for o dono (conferido no banco)
     throw e;
   }
@@ -595,7 +630,7 @@ async function processarWebhook(cx: Conexao, tipo: string, codigo: string, w: an
   const token = await abrirToken(cx, cx.user_id, d);
   if (tipo === "TRANSACTIONS" && ["SYNC_UPDATES_AVAILABLE", "INITIAL_UPDATE", "HISTORICAL_UPDATE", "DEFAULT_UPDATE"].includes(codigo)) {
     if (cx.status === "revogada") return "IGNORADO";
-    return (await sincronizarComTrava(cx, token, d)) ? "SINCRONIZADO" : "EM_ANDAMENTO";
+    return (await sincronizarComTrava(cx, token, d, codigo.replace(/[^A-Z_]/g, "_") || "AVISO")) ? "SINCRONIZADO" : "PEDIDO_GUARDADO";
   }
   if (tipo === "LIABILITIES" && codigo === "DEFAULT_UPDATE") { await salvarPassivos(cx, token, d); return "PASSIVOS"; }
   if (tipo === "ITEM" && codigo === "NEW_ACCOUNTS_AVAILABLE") { await salvarContas(cx, token, d); return "CONTAS"; }

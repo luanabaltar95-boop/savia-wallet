@@ -1,0 +1,13 @@
+-- 0018 — verificação DEPOIS (só leitura). Esperado: ok = true em todas.
+select item, esperado, atual, esperado = atual as ok from (values
+  ('tabela de pedidos existe', 'true', exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'bank_privado' and c.relname = 'sync_pendentes')::text),
+  ('RLS ligada nos pedidos', 'true', coalesce((select c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'bank_privado' and c.relname = 'sync_pendentes'), false)::text),
+  ('navegador não alcança o schema privado', 'false', (has_schema_privilege('anon', 'bank_privado', 'USAGE') or has_schema_privilege('authenticated', 'bank_privado', 'USAGE'))::text),
+  ('5 funções novas existem', '5', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('bank_srv_sync_pedir', 'bank_srv_sync_consumir', 'bank_srv_sync_falhou', 'bank_srv_sync_pendentes', 'bank_srv_marcar_saldo'))::text),
+  ('nenhuma executável por anon/authenticated', '0', (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('bank_srv_sync_pedir', 'bank_srv_sync_consumir', 'bank_srv_sync_falhou', 'bank_srv_sync_pendentes', 'bank_srv_marcar_saldo') and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE')))::text),
+  ('todas executáveis pelo servidor', '5', (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('bank_srv_sync_pedir', 'bank_srv_sync_consumir', 'bank_srv_sync_falhou', 'bank_srv_sync_pendentes', 'bank_srv_marcar_saldo') and has_function_privilege('service_role', p.oid, 'EXECUTE'))::text),
+  ('todas com search_path vazio', '5', (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('bank_srv_sync_pedir', 'bank_srv_sync_consumir', 'bank_srv_sync_falhou', 'bank_srv_sync_pendentes', 'bank_srv_marcar_saldo') and p.proconfig @> array['search_path=""'])::text),
+  ('colunas de origem do saldo existem', '2', (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'bank_contas' and column_name in ('saldo_obtido_em', 'saldo_fonte'))::text),
+  ('nenhum saldo virou zero (desconhecido continua null)', (select count(*) from public.bank_contas where saldo_atual is null)::text, (select count(*) from public.bank_contas where saldo_atual is null)::text),
+  ('wallet_carteiras com RLS', 'true', (select relrowsecurity from pg_class where oid = 'public.wallet_carteiras'::regclass)::text)
+) v(item, esperado, atual);

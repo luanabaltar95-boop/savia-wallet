@@ -10,6 +10,7 @@ import { ir, caminhoDe } from "../core/rotas.js";
 import { syncNote, sairDaConta } from "../core/sync.js";
 import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/cambio.js";
 import { cambioHtml, bindCambio } from "./cambio.js";
+import { fusoHtml, bindFuso, fusoResumo } from "./fusoAjustes.js";
 import { meuMenuHtml, bindMeuMenu } from "./meuMenu.js";
 import { bancosAjustesHtml, bindBancosAjustes } from "./bancosAjustes.js";
 import { listaCartoesHtml, bindCartoes } from "../components/cartoes.js";
@@ -207,7 +208,7 @@ function linha(sec, r, i, state) {
 // Telas de Ajustes (#ajustes/<id>). O índice é um menu; nenhuma tela abre formulário sozinha.
 const TELAS = {
   ciclo: "Meus ganhos", bancos: "Bancos", contas: "Contas a pagar", cartoes: "Cartões", dividas: "Dívidas", financiamentos: "Parcelamentos",
-  objetivo: "Meus objetivos", conexoes: "Conexões", menu: "Personalizar menu", cambio: "Moedas e câmbio",
+  objetivo: "Meus objetivos", conexoes: "Conexões", menu: "Personalizar menu", cambio: "Moedas e câmbio", fuso: "Fuso horário",
   perfil: "Meu perfil", seguranca: "Segurança", dados: "Meus dados", senha: "Trocar senha", email: "Trocar e-mail",
 };
 const SETA_V = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>`;
@@ -238,6 +239,7 @@ function menuAjustes(ctx) {
     ${grupo("Meu aplicativo", [
       linha("menu", ICO.menu, "Personalizar menu", ""),
       ativo(state, "moedas") ? linha("cambio", ICO.moedas, "Moedas e câmbio", moedaBase(state)) : "",
+      linha("fuso", ICO.pagar, "Fuso horário", fusoResumo(state)),
       linha("seguranca", ICO.cadeado, "Segurança", ""),
       linha("dados", ICO.dados, "Meus dados", ""),
     ])}
@@ -313,6 +315,7 @@ export function renderAjustes(root, ctx) {
     bancos: () => bancosAjustesHtml(ctx),
     menu: () => meuMenuHtml(ctx),
     cambio: () => cambioHtml(ctx),
+    fuso: () => fusoHtml(ctx),
     conexoes: () => conexoesHtml(ctx),
     dados: () => dadosHtml(ctx),
     perfil: () => `<div class="perfil-linha estatico"><span class="avatar" aria-hidden="true">${esc(((ctx.usuario || "?")[0]).toUpperCase())}</span><span><b>@${esc(ctx.usuario || "")}</b><small>Meu @ na Savia</small></span></div>
@@ -477,6 +480,7 @@ export function renderAjustes(root, ctx) {
   bindDados(root, ctx);
   bindConexoes(root, ctx);
   bindCambio(root, ctx);
+  bindFuso(root, ctx);
   bindMeuMenu(root, ctx);
   bindBancosAjustes(root, ctx);
   bindPagamento(root, ctx);

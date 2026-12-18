@@ -8,6 +8,7 @@
 //   3. conciliação comum da B1 (entrada prevista, conta do plano, transferência, cartão, gasto)
 // Nada aqui grava; quem grava é core/conciliar.js depois da confirmação.
 // =========================================================
+import { diaNoFuso, fusoDe } from "../core/fuso.js";
 import { buildWeek } from "../core/plan.js";
 import { toISO, fromISO, semanaAberta, pagamentoAnterior, pagamentoSeguinte } from "../core/calendar.js";
 import { entradasDaSemana, usaEntradas } from "../core/entradas.js";
@@ -54,8 +55,11 @@ export function regraDaLinha(l) {
 
 // Início da integração de cada conta do banco = quando a conexão foi criada. Movimentos de antes
 // ficam só para consulta (nunca sugeridos nem aplicados): a carteira já tem esse histórico à mão.
-function inicioPorConta(contas, conexoes) {
-  const desde = new Map(conexoes.map((c) => [c.id, c.criadaEm ? String(c.criadaEm).slice(0, 10) : null]));
+const explicitaDe = (state, iso, id) => ((((state.renda || {})[iso] || {}).entradas || {})[id] || {}).confirmado === true;
+
+// Dia em que a conexão começou, NO FUSO FINANCEIRO da pessoa (antes: dia UTC — às 23h em NY já era "amanhã")
+function inicioPorConta(contas, conexoes, fuso) {
+  const desde = new Map(conexoes.map((c) => [c.id, c.criadaEm ? diaNoFuso(c.criadaEm, fuso) : null]));
   const out = {};
   contas.forEach((c) => { const d = desde.get(c.conexao); if (d) out[c.id] = d; });
   return out;
@@ -75,9 +79,10 @@ export function contextoCarteira(seed, state, { contas = [], transacoes = [], re
     const pagos = (state.pagos || {})[iso] || {};
     // Semana fechada: o histórico dela não recebe entradas nem pagamentos novos pela conciliação
     if (!fechada && usaEntradas(state, iso)) entradasDaSemana(seed, state, iso, agora).forEach((e) => {
-      const x = { id: e.id, nome: e.nome, valor: n(e.valor), previsto: n(e.previsto ?? e.valor), data: e.data, banco: (e.partes && e.partes[0] && e.partes[0].conta) || pri, periodo: iso, moeda: null };
+      const x = { id: e.id, nome: e.nome, valor: n(e.valor), previsto: n(e.previsto ?? e.valor), data: e.data, banco: (e.partes && e.partes[0] && e.partes[0].conta) || pri, periodo: iso, moeda: null,
+        tipo: e.tipo === "variavel" ? "variavel" : "fixo", extra: !!e.calc, confirmada: !!e.confirmado && explicitaDe(state, iso, e.id) };
       // Fixo "entra sozinho" no dia: continua esperando o depósito do banco até eu (ou o banco) confirmar
-      const explicita = ((((state.renda || {})[iso] || {}).entradas || {})[e.id] || {}).confirmado === true;
+      const explicita = explicitaDe(state, iso, e.id);
       (explicita ? recebidas : entradas).push(x);
     });
     if (!fechada) week.items.filter((i) => i.acao === "pagar" && !pagos[i.id] && !i.debito).forEach((i) => planejadas.push({
@@ -102,7 +107,8 @@ export function contextoCarteira(seed, state, { contas = [], transacoes = [], re
   const gastos = (state.gastos || []).filter((g) => g && g.valor > 0).map((g) => ({ id: g.id, valor: n(g.valor), data: g.data, conta: g.conta || pri, desc: g.desc, transacao: g.transacao || null }));
   return {
     vinculos, entradas, recebidas, contas: planejadas, planejadas, pagamentos, assinaturas, gastos,
-    inicio: inicioPorConta(contas, conexoes),
+    inicio: inicioPorConta(contas, conexoes, fusoDe(state)),
+    fuso: fusoDe(state),
     transferencias: (state.transferencias || []).map((t) => ({ id: t.id, de: t.de, para: t.para, valor: n(t.saiu), data: t.data })),
     compras: vivas.filter((t) => !t.pendente && t.valor < 0),
     recentes: vivas,

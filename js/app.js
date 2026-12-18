@@ -2,6 +2,7 @@
 // APP — navegação (URLs limpas: core/rotas.js) e ligação entre páginas e estado.
 // =========================================================
 // 1º: tira da URL os parâmetros dos links de e-mail (antes de tudo)
+import { definirFuso, fusoDe } from "./core/fuso.js";
 import { retornoPendente, lerRetorno } from "./core/retornoLink.js";
 import { SEED } from "./config/seed.js";
 import { vazioState } from "./core/store.js";
@@ -103,6 +104,7 @@ function render(opts = {}) {
   nav.hidden = false;
   // Página de um módulo desligado: volta para a Home
   if (!paginaLiberada(ctx.state, page.startsWith("extra-") ? "extra" : page)) page = "home";
+  definirFuso(fusoDe(ctx.state)); // fuso financeiro da pessoa ("que dia é hoje")
   setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
   ctx.seed = getSeed(ctx.state);
   atualizarMercado(ctx);

@@ -8,6 +8,7 @@
 //   state.pagos[iso][id].banco  de onde saiu o pagamento
 //   state.ajustesSaldo  [{ id, iso, banco, valor, data }]  histórico antigo (só leitura)
 // =========================================================
+import { hojeNoFuso } from "./fuso.js";
 import { bancosDe, CONTA } from "./gastos.js";
 import { jurosDa, ehAgendado } from "./plan.js";
 import { parte } from "./config.js";
@@ -95,7 +96,7 @@ export function aReceberDaSemana(seed, state, iso, agora = Date.now()) {
 export function dinheiroDaSemana(seed, state, iso, efetivaValor, extraFeito = 0, agora = Date.now()) {
   const previsto = r2(efetivaValor + jurosDa(state, iso));
   const aReceber = Math.min(previsto, aReceberDaSemana(seed, state, iso, agora));
-  const hoje = new Date(agora).toISOString().slice(0, 10);
+  const hoje = hojeNoFuso(agora);
   let saiu = n(extraFeito), agendado = 0, reservado = 0;
   Object.values(state.pagos[iso] || {}).forEach((p) => {
     if (!p || typeof p !== "object") return;

@@ -1227,3 +1227,31 @@ Cada passo tem verificação; **qualquer item falso interrompe** e segue a recup
 ### 26.4 Primeiro banco — garantias que já existem
 - Ligar conta do banco à conta já cadastrada: não cria nada, não muda saldo, não duplica (folha "Ligar").
 - Lançamentos manuais preservados; semanas fechadas fora da conciliação; segunda passada não duplica; dívidas e previsões não mudam sozinhas (b51/b5).
+
+## 28. Bank Connect 002 — Correções depois da primeira conexão (savia-dev, 18/12/2026)
+Branch `bank-connect-002`. Nada publicado em produção; a carteira real, o Citibank e as vagas não foram tocados.
+
+### 28.1 Saldo do banco
+- **Origem:** o saldo da conta vem dos `accounts` que a Plaid devolve junto com `/transactions/sync` — é o saldo **guardado** pela Plaid na última atualização do banco, não uma consulta em tempo real (`/accounts/balance/get`, paga por chamada, só em "Saldo agora"). O Citibank não informa `last_updated_datetime`, por isso não havia data.
+- **0018:** `bank_contas.saldo_obtido_em` (quando a Savia recebeu) e `saldo_fonte` (`sincronizacao` | `tempo_real`), gravados por `bank_srv_marcar_saldo` logo depois de cada gravação de contas. Linhas antigas usam a última sincronização como hora (nunca inventa data).
+- **Tela:** disponível em destaque; atual só quando diferente; "agora / há 3 h / ontem"; "pode estar desatualizado" depois de 24 h ou sem hora nenhuma; desconhecido = "o banco não informou" (nunca zero). Diferença banco × Savia só a partir de US$ 1 ou 1%; nunca vira gasto; com saldo velho, "Usar o saldo do banco" não aparece. Nada restaura sozinho o saldo manual anterior.
+
+### 28.2 Avisos (webhooks) que não se perdem
+- **Por que aconteceu, apesar da B3:** a B3 já fazia "mais uma volta" quando um aviso chegava com a trava ocupada (`de_novo`), mas o pedido vivia **só na linha da trava**: (a) depois de 3 voltas, `soltarTudo` apagava um `de_novo` pendente; (b) se a função caísse ou passasse do prazo, a trava vencia e o pedido ia junto; (c) o webhook registrava `EM_ANDAMENTO`, que não dizia se o aviso ficou guardado. Em 17/12 não houve perda (a 2ª volta rodou), mas o caminho existia.
+- **Agora:** com trava ocupada, o aviso grava/soma um pedido em `bank_privado.sync_pendentes` (uma linha por conexão). O dono consome o pedido **antes** de cada volta (o que chegar depois cria outro), repete enquanto houver pedido (até 5 voltas) e, se faltar volta ou falhar, o pedido continua gravado (`tentativas` +1). Retomada: próximo aviso, `retomar` ao abrir Bancos (até 3 conexões, só da pessoa) ou "Atualizar agora". Webhook registra `PEDIDO_GUARDADO`.
+- **Testes:** concorrência (41: aviso durante sincronização lenta → as duas transações chegam, pedido consumido), falha (42: erro da Plaid guarda o pedido; retomada completa; repetir não faz nada; outra pessoa não retoma), interrupção (43: trava vencida de função morta + pedido → retomado), idempotência (sem duplicar em todos), RLS `34_sync_saldo` (18).
+
+### 28.3 Fuso financeiro
+`config.fuso` (IANA) em Ajustes › Fuso horário; sem escolha, o do aparelho; sem nenhum, UTC (avisado). Usado em "hoje" (caixa, estado de pagamento, devoluções), no início de cada conexão (antes: dia UTC — conectar às 23h em NY marcava o dia seguinte) e no que é importado. A data da transação (`data`) e a data autorizada (`data_autorizada`) continuam as do banco; a importação guarda `criada_em` (instante). Trocar o fuso não reescreve semanas fechadas.
+
+### 28.4 Reconhecimento financeiro e salário variável
+- `integracao/reconhecer.js` combina texto do banco, categoria, sinal, tipo da conta, contrapartida nas minhas contas e o nome das entradas cadastradas. Padrões em inglês e português, como dados. Exemplos reais da auditoria: payroll com categoria OTHER → salário; Lyft com TRANSPORTATION positivo → renda extra; BANK_FEES positivo → tarifa devolvida (não renda).
+- Só refina o que a conciliação comum não resolveu: entradas e contas do plano continuam tendo prioridade.
+- **Remessa internacional** (Remitly, Wise, wire internacional…): pergunta o propósito (despesa, conta minha no exterior, pagamento de dívida, família); nunca vira despesa nem transferência interna sozinha, mesmo com contrapartida.
+- **Pagamento de cartão / transferência minha sem o outro lado:** pergunta; nunca gasto sozinho.
+- **Salário ou repasse diferente do previsto:** sugestão (1 toque) para confirmar a **mesma** entrada com o valor recebido; a previsão original fica (`previsto`); a semana recalcula; uma entrada já usada não é confirmada de novo (nunca outro salário).
+
+### 28.5 Página Bancos
+Banco e estado no topo; por conta: nome, ligada a, disponível, hora; atual só quando diferente; detalhes de empréstimo recolhidos; diferença de cartão só quando ≥ US$ 1. Conferir: histórico ("Antes da conexão", "Já conferidos", "Esperando o banco") recolhido.
+
+### 28.6 Publicação (aguarda aprovação) — ver `RELEASE_004.md`.

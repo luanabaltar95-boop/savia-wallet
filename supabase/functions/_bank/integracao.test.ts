@@ -604,6 +604,96 @@ Deno.test({ name: "40. 0017: nunca Multi-Item Link; link_token guardado só cifr
   igual(await q(`select count(*) from bank_privado.vagas_eventos where detalhe ilike '%link-%' or detalhe ilike '%public-%'`), "0", "registro sem tokens");
 } });
 
+// ---------- Bank Connect 002 (0018): avisos que não se perdem e origem do saldo ----------
+// conexão ativa de X que existe na Plaid simulada (a cxN dos testes antigos já foi desconectada)
+let c2 = "";
+const conexao002 = async () => {
+  if (c2) return c2;
+  for (const l of (await q(`select c.id || '|' || c.id_externo from bank_conexoes c join bank_privado.segredos s on s.conexao_id = c.id where c.user_id = '${X}' and c.status = 'ativa' order by c.criada_em`)).split("\n")) {
+    const [id, ext] = l.split("|");
+    if (plaid.itens.get(ext)) { c2 = id; break; }
+  }
+  if (!c2) throw new Error("sem conexão ativa de teste");
+  return c2;
+};
+const item002 = async () => plaid.itens.get(await q(`select id_externo from bank_conexoes where id = '${await conexao002()}'`))!;
+const pendentesDe = (cx: string) => q(`select coalesce((select pedidos || '|' || tentativas from bank_privado.sync_pendentes where conexao_id = '${cx}'), '-')`);
+
+Deno.test({ name: "41. 0018: aviso durante outra sincronização vira pedido gravado; a sincronização em curso consome e repete", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await q(`truncate bank_privado.sync_pendentes`);
+  const { privada, jwk } = await parDeChaves("kid-002");
+  const dw = { ...d, chave: async () => jwk };
+  const cxN = await conexao002(); const it = await item002();
+  const idItem = await q(`select id_externo from bank_conexoes where id = '${cxN}'`);
+  it.paginas.push({ added: [tx("c41-1", it.contas[0].account_id, 4, "2026-12-25", "H")], modified: [], removed: [] });
+  plaid.atrasoMs = 300;
+  const pA = pedir("x", { acao: "sincronizar", conexao: cxN });
+  await new Promise((r) => setTimeout(r, 80));
+  it.paginas.push({ added: [tx("c41-2", it.contas[0].account_id, 5, "2026-12-25", "I")], modified: [], removed: [] }); // chegou depois que A leu a 1ª página
+  const b = new TextEncoder().encode(JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "SYNC_UPDATES_AVAILABLE", item_id: idItem, environment: "sandbox", n: 41 }));
+  const w = await tratarWebhook(await assinar(privada, jwk.kid, b, Math.floor(Date.now() / 1000)), b, dw);
+  await w.depois?.();
+  plaid.atrasoMs = 0;
+  igual(await q(`select resultado from bank_privado.webhooks order by recebido_em desc limit 1`), "PEDIDO_GUARDADO", "resultado honesto (não 'em andamento')");
+  const a = await pA;
+  igual(a.status, 200, "A terminou");
+  verdade(Number(a.body.voltas) >= 2, "A fez outra volta pelo pedido");
+  igual(await q(`select count(*) from bank_transacoes where id_externo in ('c41-1','c41-2')`), "2", "as duas chegaram");
+  igual(await pendentesDe(cxN), "-", "pedido consumido");
+  igual(await q(`select count(*) from bank_privado.travas`), "0", "trava solta");
+} });
+
+Deno.test({ name: "42. 0018: falha no meio guarda o pedido; retomada ao abrir a página termina sem duplicar; repetir não faz nada", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await q(`truncate bank_privado.sync_pendentes`);
+  const cxN = await conexao002(); const it = await item002();
+  it.paginas.push({ added: [tx("c42-1", it.contas[0].account_id, 6, "2026-12-26", "J")], modified: [], removed: [] });
+  it.paginas.push({ added: [tx("c42-2", it.contas[0].account_id, 7, "2026-12-26", "K")], modified: [], removed: [] });
+  plaid.falhar("/transactions/sync", "INTERNAL_SERVER_ERROR", 1, "API_ERROR", 500);
+  const f = await pedir("x", { acao: "sincronizar", conexao: cxN });
+  verdade(f.status >= 400, "a sincronização falhou");
+  igual(await pendentesDe(cxN), "1|1", "pedido gravado com 1 tentativa");
+  igual(await q(`select count(*) from bank_privado.travas`), "0", "trava solta mesmo com falha");
+  await q(`update bank_conexoes set status = 'ativa', erro_codigo = null where id = '${cxN}'`);
+  const r = await pedir("x", { acao: "retomar" });
+  igual(r.status, 200, "retomar");
+  igual((r.body.retomadas as any[]).map((x) => x.ok), [true], "retomou a conexão pendente");
+  igual(await q(`select count(*) from bank_transacoes where id_externo in ('c42-1','c42-2')`), "2", "tudo chegou");
+  igual(await pendentesDe(cxN), "-", "pedido consumido");
+  const r2 = await pedir("x", { acao: "retomar" });
+  igual((r2.body.retomadas as any[]).length, 0, "nada mais a retomar");
+  igual(await q(`select count(*) from bank_transacoes where id_externo in ('c42-1','c42-2')`), "2", "sem duplicar");
+  igual((await pedir("y", { acao: "retomar" })).body.retomadas, [], "outra pessoa não retoma conexões de X");
+} });
+
+Deno.test({ name: "43. 0018: interrupção (função morreu com a trava) — o pedido fica e é retomado depois que a trava vence", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar(); await q(`truncate bank_privado.sync_pendentes`);
+  const cxN = await conexao002(); const it = await item002();
+  it.paginas.push({ added: [tx("c43-1", it.contas[0].account_id, 8, "2026-12-27", "L")], modified: [], removed: [] });
+  // simula uma função que pegou a trava e morreu: trava vencida + pedido que chegou enquanto ela existia
+  await q(`insert into bank_privado.travas (chave, ate, dono) values ('sync:${cxN}', now() - interval '1 second', gen_random_uuid()) on conflict (chave) do update set ate = excluded.ate`);
+  await q(`select bank_srv_sync_pedir('${cxN}', 'SYNC_UPDATES_AVAILABLE')`);
+  const r = await pedir("x", { acao: "retomar" });
+  igual((r.body.retomadas as any[]).map((x) => x.ok), [true], "retomado");
+  igual(await q(`select count(*) from bank_transacoes where id_externo = 'c43-1'`), "1", "chegou uma vez");
+  igual(await pendentesDe(cxN), "-", "sem pedido");
+  igual(await q(`select count(*) from bank_privado.travas`), "0", "trava limpa");
+} });
+
+Deno.test({ name: "44. 0018: saldo guarda quando chegou e de onde veio; saldo desconhecido continua vazio (nunca zero)", sanitizeOps: false, sanitizeResources: false, fn: async () => {
+  await limpar();
+  const cxN = await conexao002(); const it = await item002();
+  const conta = it.contas[0];
+  conta.balances.current = 250; conta.balances.available = null; conta.balances.last_updated_datetime = null;
+  it.paginas.push({ added: [tx("c44-1", conta.account_id, 1, "2026-12-28", "M")], modified: [], removed: [] });
+  await pedir("x", { acao: "sincronizar", conexao: cxN });
+  const linha = await q(`select saldo_atual || '|' || coalesce(saldo_disponivel::text, 'null') || '|' || coalesce(saldo_em::text, 'null') || '|' || saldo_fonte || '|' || (saldo_obtido_em > now() - interval '1 minute')
+    from bank_contas where conexao_id = '${cxN}' and id_externo = '${conta.account_id}'`);
+  igual(linha, "250.00|null|null|sincronizacao|true", "atual 250, disponível desconhecido, sem data do banco, fonte e hora da Savia");
+  igual((await pedir("x", { acao: "saldos", conexao: cxN })).status, 200, "saldo agora");
+  igual(await q(`select saldo_fonte from bank_contas where conexao_id = '${cxN}' and id_externo = '${conta.account_id}'`), "tempo_real", "fonte: tempo real");
+  conta.balances.available = 250;
+} });
+
 Deno.test({ name: "19. logs sem tokens, credenciais, valores, nomes ou ids de pessoa", sanitizeOps: false, sanitizeResources: false, fn: async () => {
   const tudo = logs.join("\n");
   verdade(logs.length > 30, "houve logs");
