@@ -8,7 +8,8 @@
 //   PLAID_CLIENT_ID, PLAID_SECRET   (do Dashboard da Plaid; o secret do ambiente certo)
 //   SAVIA_BANK_CHAVES       "1:<base64 de 32 bytes aleatórios>" (mais versões separadas por vírgula ao trocar a chave)
 //   SAVIA_BANK_CHAVE_ATUAL  "1"
-//   SAVIA_ORIGENS           origens do app (CORS), ex.: "https://savia-wallet-git-bank-connect-001-....vercel.app"
+//   SAVIA_BANK_ORIGENS      origens das funções bancárias (CORS); obrigatória em produção: "https://gosavia.com"
+//   SAVIA_ORIGENS           (do login "entrar"; usada pelo banco só no projeto de teste, se não houver a de cima)
 //   SAVIA_BANK_WEBHOOK_URL  (opcional) padrão: <SUPABASE_URL>/functions/v1/banco-webhook
 //   SAVIA_BANK_REDIRECT_URI retorno do OAuth, igual ao cadastrado na Plaid (opcional no teste;
 //                           OBRIGATÓRIO em produção: https://gosavia.com/contas/bancos)

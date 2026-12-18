@@ -88,7 +88,7 @@ function configPlaid(env2) {
 function conferirAmbiente(ambiente, env2, pacoteDeTeste) {
   if (pacoteDeTeste && ambiente !== "sandbox") throw new ErroConfig("PACOTE_DE_TESTE_FORA_DO_SANDBOX");
   if (ambiente !== "production") return;
-  const origens = env2("SAVIA_ORIGENS").split(",").map((x) => x.trim()).filter(Boolean);
+  const origens = env2("SAVIA_BANK_ORIGENS").split(",").map((x) => x.trim()).filter(Boolean);
   if (!origens.length || origens.some((o) => !/^https:\/\/[a-z0-9.-]+$/i.test(o) || /vercel\.app$|localhost|127\.0\.0\.1/i.test(o))) throw new ErroConfig("ORIGENS_DE_PRODUCAO");
   if (!/^https:\/\/[a-z0-9.-]+\/contas\/bancos$/i.test(env2("SAVIA_BANK_REDIRECT_URI"))) throw new ErroConfig("REDIRECT_DE_PRODUCAO");
 }
@@ -872,7 +872,7 @@ function rpcServico(rest, servico) {
 }
 
 // supabase/functions/_bank/servir_banco.ts
-var ORIGENS = env("SAVIA_ORIGENS").split(",").map((s) => s.trim()).filter(Boolean);
+var ORIGENS = (env("SAVIA_BANK_ORIGENS") || env("SAVIA_ORIGENS")).split(",").map((s) => s.trim()).filter(Boolean);
 var cors = (o) => ({
   "Access-Control-Allow-Origin": o && ORIGENS.includes(o) ? o : ORIGENS[0] || "null",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",

@@ -60,7 +60,9 @@ export function configPlaid(env: (k: string) => string): ConfigPlaid {
 export function conferirAmbiente(ambiente: Ambiente, env: (k: string) => string, pacoteDeTeste: boolean): void {
   if (pacoteDeTeste && ambiente !== "sandbox") throw new ErroConfig("PACOTE_DE_TESTE_FORA_DO_SANDBOX");
   if (ambiente !== "production") return;
-  const origens = env("SAVIA_ORIGENS").split(",").map((x) => x.trim()).filter(Boolean);
+  // Em produção as funções bancárias têm origens PRÓPRIAS (SAVIA_BANK_ORIGENS): o SAVIA_ORIGENS é do login
+  // ("entrar") e ainda inclui o domínio antigo durante a transição. Sem SAVIA_BANK_ORIGENS: recusa.
+  const origens = env("SAVIA_BANK_ORIGENS").split(",").map((x) => x.trim()).filter(Boolean);
   if (!origens.length || origens.some((o) => !/^https:\/\/[a-z0-9.-]+$/i.test(o) || /vercel\.app$|localhost|127\.0\.0\.1/i.test(o))) throw new ErroConfig("ORIGENS_DE_PRODUCAO");
   if (!/^https:\/\/[a-z0-9.-]+\/contas\/bancos$/i.test(env("SAVIA_BANK_REDIRECT_URI"))) throw new ErroConfig("REDIRECT_DE_PRODUCAO");
 }

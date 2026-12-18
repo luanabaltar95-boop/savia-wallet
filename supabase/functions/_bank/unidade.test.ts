@@ -114,14 +114,15 @@ Deno.test("B6.2: cliente de produção não alcança endpoints de teste; extras 
 
 Deno.test("B6.4: travas de ambiente — pacote de teste só no Sandbox; produção exige origens e redirect de produção", () => {
   const e = (m: Record<string, string>) => (k: string) => m[k] || "";
-  const ok = { SAVIA_ORIGENS: "https://gosavia.com", SAVIA_BANK_REDIRECT_URI: "https://gosavia.com/contas/bancos" };
+  const ok = { SAVIA_BANK_ORIGENS: "https://gosavia.com", SAVIA_BANK_REDIRECT_URI: "https://gosavia.com/contas/bancos" };
   conferirAmbiente("production", e(ok), false);
   conferirAmbiente("sandbox", e({}), true);
   const casos: [string, Record<string, string>, boolean, string][] = [
     ["pacote de teste em produção", ok, true, "PACOTE_DE_TESTE_FORA_DO_SANDBOX"],
-    ["origem de preview em produção", { ...ok, SAVIA_ORIGENS: "https://gosavia.com,https://savia-wallet-git-x.vercel.app" }, false, "ORIGENS_DE_PRODUCAO"],
-    ["origem http em produção", { ...ok, SAVIA_ORIGENS: "http://gosavia.com" }, false, "ORIGENS_DE_PRODUCAO"],
-    ["sem origens", { ...ok, SAVIA_ORIGENS: "" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["origem de preview em produção", { ...ok, SAVIA_BANK_ORIGENS: "https://gosavia.com,https://savia-wallet-git-x.vercel.app" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["origem http em produção", { ...ok, SAVIA_BANK_ORIGENS: "http://gosavia.com" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["sem origens", { ...ok, SAVIA_BANK_ORIGENS: "" }, false, "ORIGENS_DE_PRODUCAO"],
+    ["só a origem do login (SAVIA_ORIGENS) com o domínio antigo", { SAVIA_ORIGENS: "https://gosavia.com,https://savia-wallet.vercel.app", SAVIA_BANK_REDIRECT_URI: "https://gosavia.com/contas/bancos" }, false, "ORIGENS_DE_PRODUCAO"],
     ["sem redirect", { ...ok, SAVIA_BANK_REDIRECT_URI: "" }, false, "REDIRECT_DE_PRODUCAO"],
     ["redirect errado", { ...ok, SAVIA_BANK_REDIRECT_URI: "https://gosavia.com/outra" }, false, "REDIRECT_DE_PRODUCAO"],
   ];

@@ -4,7 +4,9 @@
 import { dependencias, env } from "./servidor.ts";
 import { tratarPedido, type FerramentasSandbox } from "./logica.ts";
 
-const ORIGENS = env("SAVIA_ORIGENS").split(",").map((s) => s.trim()).filter(Boolean);
+// Origens das funções bancárias: SAVIA_BANK_ORIGENS (obrigatória em produção, ver conferirAmbiente);
+// no projeto de teste, sem ela, vale a SAVIA_ORIGENS de sempre.
+const ORIGENS = (env("SAVIA_BANK_ORIGENS") || env("SAVIA_ORIGENS")).split(",").map((s) => s.trim()).filter(Boolean);
 const cors = (o: string | null) => ({
   "Access-Control-Allow-Origin": o && ORIGENS.includes(o) ? o : ORIGENS[0] || "null",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
