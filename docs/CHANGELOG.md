@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-17 (2) — B6.4: confirmação pelo servidor e pendências
+- 0017 (savia-dev): o aviso do navegador sozinho não devolve vaga; o servidor confere com a Plaid (`/link/token/get`, link_token cifrado) e pelo webhook LINK; conclui conexões de abas fechadas; nunca Multi-Item.
+- Entrada conciliada usa a data do depósito (corrige o teste b51 dependente de data).
+- Mensagens de link e de senha robustas às variações do Supabase Auth.
+
 ## 2026-12-17 — B6.4: 0017 controle de novas conexões (savia-dev) e plano da publicação final
 - 0017: vaga reservada antes do link_token, gasta quando o Link conclui, limites global/por pessoa no banco (produção nasce bloqueada), corrida e abas duplicadas protegidas, contador que nunca diminui, registro de tentativas, conferência com o painel. Aplicada e testada **só no savia-dev**.
 - App: vaga acompanha a troca; Link fechado devolve a vaga; retorno do OAuth funciona em aba nova (celular/Safari).

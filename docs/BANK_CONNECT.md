@@ -1200,3 +1200,30 @@ Cada passo tem verificação; **qualquer item falso interrompe** e segue a recup
 | 6 | Liberar só a dona + limite 1 | `liberar_dona.sql` → 1 liberada (é a dona); `vagas_liberar_uma_para_dona.sql` → 1 | 0 \| 1 \| 1 \| true; `vagas_conferir_painel.sql` com o número do painel | qualquer outro resultado → `bloquear_todos.sql` |
 | 7 | Primeira conexão Citibank (a dona entra no Citi; a Savia não vê senha) | Conectar → Citibank → OAuth → contas escolhidas → volta para /contas/bancos; vaga consumida = 1; conexão ativa; contas listadas; segunda tentativa → `SEM_VAGAS`; painel 1/10 | retorno do OAuth falhou: **não tentar de novo às cegas** — conferir o painel (se 1/10, o Item existe; recuperar sem nova vaga); erro de produto → parar |
 | 8 | Depois da conexão | transações, saldos e cartões chegam; webhook `SYNC_UPDATES_AVAILABLE` recebido e assinado; carteiras só mudam pelo que a dona confirmar; token nunca no navegador; logs limpos; isolamento | dado errado/duplicado → `vagas_bloquear_novas.sql` e análise; nada de desconectar para "liberar vaga" (não libera) |
+
+## 26. B6.4 — Confirmação pelo servidor, pendências e checklist final (17/12/2026)
+
+### 26.1 Confirmação pelo servidor (0017, só savia-dev)
+- O aviso do navegador ("fechei o Link") **sozinho nunca devolve vaga**. O servidor pergunta à Plaid (`/link/token/get`, com o link_token guardado **cifrado** na vaga + hash):
+  - sessão com conexão (public_token) → o servidor conclui a conexão (gasta a vaga), mesmo com a aba fechada;
+  - sessão terminada sem conexão → vaga volta;
+  - sem resposta ou sem dados → **vaga continua reservada** (conta) até a dona conferir o painel.
+- Ao abrir a página de bancos (sem Link em andamento), o app pede `conferir_vagas`: aba fechada, internet caída ou OAuth interrompido são resolvidos pelo servidor.
+- Webhook `LINK` (`ITEM_ADD_RESULT`, `SESSION_FINISHED`), assinado: conclui pelo servidor ou devolve a vaga quando a sessão terminou sem sucesso; link desconhecido é ignorado; sem assinatura, recusado.
+- **Nunca Multi-Item Link** (`enable_multi_item_link` padrão false na Plaid e nunca enviado): no máximo 1 Item por sessão.
+- Documentação da Plaid: por padrão `/link/token/get` só garante dados completos de eventos para Hosted Link; para outras sessões depende de liberação ("Link events") pela Plaid. **No Sandbox (17/12) a Plaid devolveu a sessão de um Link comum fechado sem conexão** e a vaga voltou pelo servidor (`reservada > link_criado > cancelada:LINK_SAIU`). Em produção pode não devolver: então a vaga fica reservada (lado seguro).
+- `/link/token/get` entrou na lista de endpoints permitidos (sem custo).
+- Testes: funções 9 + **40** (36–40 novos: aviso do navegador não basta; Plaid fora do ar não devolve; aba fechada → servidor conclui; navegador "mentindo" → servidor conclui; webhook LINK; nunca Multi-Item; link_token só cifrado). 0017 no savia-dev 15/15; função de teste atualizada.
+
+### 26.2 Pendências corrigidas
+- `b51`: defeito real — entrada confirmada pela conciliação usava a hora da conferência; agora usa a **data do depósito** (`confirmar(..., ts)`; manual continua "agora"). 19/19.
+- Mensagens de link: o Supabase real responde `403 otp_expired` ("Email link is invalid or has expired") para link vencido, usado ou inexistente (conferido no savia-dev e no gosavia.com) → "Este link expirou ou já foi usado". A leitura também aceita as variações de versões locais (401/404/410/422). Senha atual errada: aceita `current_password_mismatch`, `current_password_invalid`, `invalid_credentials` e a mensagem. Produção: "Secure password change" e "Require current password" **ligados**. `tests/linkmsg.test.mjs` 10/10.
+- Não foi possível rodar `links.test.py` de novo: o binário local do Supabase Auth vem do GitHub `supabase/auth`, bloqueado nesta sessão.
+
+### 26.3 Safari / iPhone
+- WebKit do Playwright não pôde ser baixado (servidores bloqueados nesta sessão). Validado: retorno do OAuth em aba nova (`plaidLink.test.mjs`), telas em Chromium (b5/b51).
+- **Validação real no iPhone (Safari) fica no checklist (item 8)**, antes e durante a primeira conexão.
+
+### 26.4 Primeiro banco — garantias que já existem
+- Ligar conta do banco à conta já cadastrada: não cria nada, não muda saldo, não duplica (folha "Ligar").
+- Lançamentos manuais preservados; semanas fechadas fora da conciliação; segunda passada não duplica; dívidas e previsões não mudam sozinhas (b51/b5).
