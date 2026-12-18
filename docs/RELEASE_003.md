@@ -65,26 +65,26 @@ Abrir o app não chama a Plaid. Sincronização por webhook ou "Atualizar" (12/h
 - Reversão: reverter o merge. Os dados novos ficam no JSON, mas a versão antiga não os mostra: uma conta devolvida e reagendada sumiria do plano até publicar de novo.
 
 
-## Checklist final do Bank Connect (17/12 — aguarda aprovação; nada executado em produção)
+## Checklist final do Bank Connect (A–E feitos em 17/12 às 23:00 NY; F aguarda a dona)
 Cada linha só avança com a anterior ✅. Qualquer ✗ interrompe (recuperação em BANK_CONNECT §25.4).
 
 **A. Antes (sem mudar nada)**
-- [ ] status.supabase.com sem incidente (em 17/12 à noite o painel mostrava "We are investigating a technical issue": esperar)
-- [ ] Plaid: Trial ativo, **0/10**; Transactions, Balance, Liabilities em Trial; perfil Savia (nome, site, ícone, motivo) e redirect `https://gosavia.com/contas/bancos` salvos; Citibank OAuth disponível
-- [ ] Cópia datada das carteiras + indicadores (impressão anotada)
+- [x] status.supabase.com sem incidente (em 17/12 à noite o painel mostrava "We are investigating a technical issue": esperar)
+- [x] Plaid: Trial ativo, **0/10**; Transactions, Balance, Liabilities em Trial; perfil Savia (nome, site, ícone, motivo) e redirect `https://gosavia.com/contas/bancos` salvos; Citibank OAuth disponível
+- [x] Cópia datada das carteiras + indicadores (impressão anotada)
 
 **B. Banco (produção)**
-- [ ] 0017: `0017_antes` 4/4 → aplicar → `0017_depois` 15/15; carteiras idênticas; produção 0/0
+- [x] 0017: `0017_antes` 4/4 → aplicar → `0017_depois` 15/15; carteiras idênticas; produção 0/0
 
 **C. Funções**
-- [ ] Secrets de produção colados pela dona (8 nomes, §25.4) — conferidos só pelo nome
-- [ ] `banco` e `banco-webhook` (pacotes de produção, sem Sandbox) publicados; anônimo 401; dona sem liberação 403; webhook sem assinatura recusado
+- [x] Secrets de produção colados pela dona (8 nomes, §25.4) — conferidos só pelo nome
+- [x] `banco` e `banco-webhook` (pacotes de produção, sem Sandbox) publicados; anônimo 401; dona sem liberação 403; webhook sem assinatura recusado
 
 **D. Site**
-- [ ] Merge do PR #25 → Vercel ok → gosavia.com = main → nada muda para quem não está liberado
+- [x] Merge do PR #25 → Vercel ok → gosavia.com = main → nada muda para quem não está liberado
 
 **E. Liberação**
-- [ ] Só @luanabaltar liberada (1); limite global 1 e pessoal 1; painel conferido (0)
+- [x] Só @luanabaltar liberada (1); limite global 1 e pessoal 1; painel conferido (0)
 
 **F. Primeira conexão — Citibank (só com autorização)**
 - [ ] No **iPhone/Safari**: Conectar → Citibank → app/site do Citi → escolher contas e cartões → volta para gosavia.com/contas/bancos (se voltar numa aba nova, a Savia retoma)

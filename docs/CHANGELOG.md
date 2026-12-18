@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 (3) — B6.4: Bank Connect publicado, liberado só para a dona (limite 1)
+- Plaid: perfil Savia salvo; Trial 0/10; Citibank disponível.
+- Produção: 0017 aplicada; secrets configurados; `banco` e `banco-webhook` publicados e validados; PR #25 mesclado (`3a3071b`); liberação só de @luanabaltar com 1 conexão. Parado antes da primeira conexão (Citibank).
+
 ## 2026-12-17 (2) — B6.4: confirmação pelo servidor e pendências
 - 0017 (savia-dev): o aviso do navegador sozinho não devolve vaga; o servidor confere com a Plaid (`/link/token/get`, link_token cifrado) e pelo webhook LINK; conclui conexões de abas fechadas; nunca Multi-Item.
 - Entrada conciliada usa a data do depósito (corrige o teste b51 dependente de data).

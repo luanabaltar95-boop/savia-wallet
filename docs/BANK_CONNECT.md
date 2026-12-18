@@ -1227,3 +1227,23 @@ Cada passo tem verificação; **qualquer item falso interrompe** e segue a recup
 ### 26.4 Primeiro banco — garantias que já existem
 - Ligar conta do banco à conta já cadastrada: não cria nada, não muda saldo, não duplica (folha "Ligar").
 - Lançamentos manuais preservados; semanas fechadas fora da conciliação; segunda passada não duplica; dívidas e previsões não mudam sozinhas (b51/b5).
+
+## 27. B6.4 — Publicação controlada (17/12/2026, 22:24–23:00 NY) — parado antes do Citibank
+
+| # | Passo | Resultado |
+|---|---|---|
+| 0 | Plaid | Perfil salvo (Savia, https://gosavia.com, ícone oficial, motivo aprovado). Redirect `https://gosavia.com/contas/bancos` já cadastrado (também o do preview). Trial ativo **0/10**. Transactions, Balance, Liabilities em Trial; Transfer só no Sandbox / "Not eligible" em produção. Citibank Online (ins_5) disponível; acesso OAuth automático no Trial. LEI e cobrança não exigidos ("Up to date") — deixados em branco. Plano não alterado |
+| 0 | Supabase | status.supabase.com: "fully operational" |
+| 1 | Cópia | `savia_copias.wallet_carteiras_antes_bank_20261218_0328` (3 = 3, idêntica, não exposta) |
+| 2 | 0017 | antes 4/4 → aplicada → depois 15/15; carteiras idênticas |
+| 3 | Secrets | 5 de configuração (Claude): `SAVIA_BANK_PROJETO`, `PLAID_ENV`, `SAVIA_BANK_CHAVE_ATUAL`, `SAVIA_BANK_ORIGENS`, `SAVIA_BANK_REDIRECT_URI`. 3 secretos (dona): `PLAID_CLIENT_ID`, `PLAID_SECRET`, `SAVIA_BANK_CHAVES`. Conferidos só pelo nome. `SAVIA_ORIGENS` (login) intocado |
+| 4 | Funções | `banco` e `banco-webhook` (pacotes de `987ca04`, sem ferramentas do Sandbox), Verify JWT desligado. `banco`: anônimo/sem sessão 401; dona sem liberação 403 `NAO_LIBERADO`; ação inexistente 400 (sobe com todas as travas). `banco-webhook`: sem assinatura 401; assinatura falsa 401 |
+| 5 | PR #25 | merge `3a3071b`; Vercel ok |
+| 6 | gosavia.com | arquivos = `main`; ambiente production; sem liberação: nada do Bank Connect aparece |
+| 7 | Liberação | só @luanabaltar (1 liberada, é a dona); limite global 1, padrão 0, exceção da dona 1; painel conferido 0; uso efetivo 0. Com a liberação, aparece "Conectar banco" só para ela; sem selo nem simulação |
+
+Depois: 0 conexões, 0 vagas, 0 tokens, 0 transações bancárias. Carteiras: a da dona foi da versão 36 para 37 às 22:48 porque abrir o gosavia.com logado atualizou o cache de câmbio (`mercado`, função de 01/12, a cada 12 h); nenhuma outra chave mudou (saldos, dívidas, pagamentos, entradas intactos).
+
+Mudança no caminho: as funções bancárias passaram a usar `SAVIA_BANK_ORIGENS` (obrigatória em produção) porque o `SAVIA_ORIGENS` do login ainda inclui o domínio antigo; commit `987ca04`.
+
+**Próximo (só com a dona):** primeira conexão Citibank no iPhone (checklist F do RELEASE_003). Depois: conferência de saldos, cartões, transações, lançamentos existentes e conciliação na Hoje. Sem novas funcionalidades até estabilizar.
