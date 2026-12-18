@@ -24,6 +24,8 @@ import { importarHtml, bindImportar } from "./importar.js";
 import { bindWeekNav } from "../components/weekNav.js";
 import { abrirCadastro } from "./cadastros.js";
 import { gerenciadorContasHtml, bindGerenciadorContas } from "../components/gerenciadorContas.js";
+import { secaoConexoesHtml, bindBancosConectados, marcaConectado, blocoSaldoBanco } from "./bancosConectados.js";
+import { secaoConferirHtml, bindConferir } from "./conferirMovimentos.js";
 
 const quando = (ts) => (ts ? shortDate(new Date(ts)) : "");
 const AREAS = [
@@ -76,7 +78,7 @@ function areaBancos(ctx) {
     const bs = base(state, b);
     return `<li><button type="button" class="bk-linha" data-banco-menu="${esc(b.id)}" aria-haspopup="dialog">
       <span class="bk-ava" style="--c:${itens[i].cor}" aria-hidden="true">${inicial(b.banco)}</span>
-      <span class="bk-txt"><b>${esc(b.banco)}</b><small>${esc(TIPOS.find((t) => t.id === b.tipo)?.label || "Conta")} · ${bs && bs.em ? `conferido ${quando(bs.em)}` : "saldo a conferir"}</small></span>
+      <span class="bk-txt"><b>${esc(b.banco)}</b><small>${esc(TIPOS.find((t) => t.id === b.tipo)?.label || "Conta")} · ${bs && bs.em ? `conferido ${quando(bs.em)}` : "saldo a conferir"}${marcaConectado(ctx, b.id)}</small></span>
       <span class="bk-val num ${s < 0 ? "neg" : ""}">${s == null ? "—" : `${s < 0 ? "− " : ""}${money(Math.abs(s), true)}`}</span></button></li>`;
   };
   const resumo = `<section class="card bk-resumo" aria-labelledby="bk-tot-lbl">
@@ -96,6 +98,8 @@ function areaBancos(ctx) {
     ${bancos.length ? resumo : `<section class="card vazio"><p>Cadastro o banco onde o dinheiro cai e sai. O app calcula o saldo sozinho.</p></section>`}
     ${atalhos}
     ${bancos.length ? `<section class="card bk-lista-card" aria-labelledby="bk-inst"><h2 class="sr-only" id="bk-inst">Minhas instituições</h2><ul class="bk-lista">${bancos.map(linha).join("")}</ul></section>` : ""}
+    ${secaoConexoesHtml(ctx)}
+    ${secaoConferirHtml(ctx)}
     ${ctx.imp ? importarHtml(ctx) : ""}
     ${folhaBanco(ctx)}${folhaTransf(ctx)}`;
 }
@@ -114,6 +118,7 @@ function folhaBanco(ctx) {
       <div><h2 id="bk-tit">${esc(b.banco)}</h2><small>${esc(TIPOS.find((t) => t.id === b.tipo)?.label || "Conta")}</small></div>
       <button type="button" class="btn icon" data-bk-fechar aria-label="Fechar">✕</button></div>
     <p class="bk-sheet-saldo"><span>Saldo</span><b class="num ${s < 0 ? "neg" : ""}">${s == null ? "a conferir" : `${s < 0 ? "− " : ""}${money(Math.abs(s), true)}`}</b></p>
+    ${blocoSaldoBanco(ctx, b)}
     <p class="hint">${bs && bs.em ? `Última conferência: ${quando(bs.em)}${movs.length ? ` · ${movs.length} movimento${movs.length > 1 ? "s" : ""} depois` : ""}` : "Ainda não conferido."}</p>
     <form class="saldo-form" data-saldo="${esc(b.id)}" novalidate>
       ${field({ id: `sd-${b.id}`, label: "Atualizar saldo (quanto o banco mostra agora)", type: "text", attrs: 'inputmode="decimal"', value: "", placeholder: "0,00", prefix: "" })}
@@ -204,7 +209,7 @@ function bindContas(root, ctx, { area, bancoId }) {
   const { state, persist } = ctx;
   bindWeekNav(root, ctx);
   if (area === "gastos") bindGastos(root, ctx);
-  if (area === "bancos" && !bancoId) bindImportar(root, ctx);
+  if (area === "bancos" && !bancoId) { bindImportar(root, ctx); bindBancosConectados(root, ctx); bindConferir(root, ctx); }
 
   if (area === "pagar") bindGerenciadorContas(root, ctx);
   const ed = root.querySelector("#banco-editar");

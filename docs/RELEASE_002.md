@@ -12,17 +12,18 @@ Pré-requisito: Release 001 encerrada (pendentes F/G e I da auditoria pós-publi
 - Sem apagar nem alterar `dados`. Reexecutável.
 
 ### Ordem (quem executa: a proprietária, no SQL Editor do Supabase)
-1. Backup e export das tabelas `wallet_*` (como na etapa G da Release 001). Anotar as contagens.
-2. `supabase/verificacao/0012_antes.sql` → todas as linhas `ok = true`.
+1. `supabase/backup/0012_copia_antes.sql` (cópia dentro do banco, schema sem acesso pela API) → `carteiras = copiadas`, `iguais = true`, `copia_exposta = false`.
+2. `supabase/verificacao/0012_antes.sql` → 6 linhas `ok = true`.
 3. `supabase/migrations/0012_sincronizacao.sql`.
 4. `supabase/verificacao/0012_depois.sql` → 12 linhas `ok = true`.
 5. Conferir que as contagens não mudaram.
 
-A 0012 pode ser aplicada **antes** do deploy do app novo: a versão publicada continua gravando direto e só passa a subir a versão.
+O app publicado (gosavia.com) **já tem** o modo com versão e a junção de alterações: não é preciso publicar frontend junto. Ensaio completo: `tests/rls/ensaio_0012.sh` (28/28). Passo a passo detalhado: `BANK_CONNECT.md`, seção 1A.
 
 ### Se algo falhar
 - Na etapa 3: a migração está numa transação; nada fica pela metade.
 - Depois de aplicada: `supabase/rollback/0012_reverter.sql` remove função, gatilho e coluna. Os dados das carteiras ficam. O app novo continua funcionando sem a 0012 (grava como antes).
+- Conteúdo danificado (só com decisão da dona): `supabase/backup/0012_restaurar.sql`. Depois de estável: `supabase/backup/0012_apagar_copia.sql`.
 - Não há troca de permissões nesta migração; nenhum caminho de volta reabre políticas vulneráveis.
 
 ### Testes depois do deploy (conta de teste apenas)

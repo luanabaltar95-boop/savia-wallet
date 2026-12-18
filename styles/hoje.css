@@ -274,3 +274,4 @@ body.arrastando-conta .org-destinos { display: grid; grid-template-columns: 1fr 
 .toast.com-acao { display: flex; align-items: center; gap: var(--s3); pointer-events: auto; }
 .toast-acao { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 32px; padding: 0 var(--s1); }
 .toast.com-acao { animation-duration: 6s; }
+.hj-conferir { margin: var(--s2) 0 0; font-size: var(--t-sm); } .hj-conferir a { color: var(--lilac-ink); font-weight: 600; }

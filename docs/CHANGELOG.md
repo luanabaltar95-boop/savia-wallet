@@ -1,5 +1,56 @@
 # Changelog
 
+## 2026-12-17 (2) — B6.4: confirmação pelo servidor e pendências
+- 0017 (savia-dev): o aviso do navegador sozinho não devolve vaga; o servidor confere com a Plaid (`/link/token/get`, link_token cifrado) e pelo webhook LINK; conclui conexões de abas fechadas; nunca Multi-Item.
+- Entrada conciliada usa a data do depósito (corrige o teste b51 dependente de data).
+- Mensagens de link e de senha robustas às variações do Supabase Auth.
+
+## 2026-12-17 — B6.4: 0017 controle de novas conexões (savia-dev) e plano da publicação final
+- 0017: vaga reservada antes do link_token, gasta quando o Link conclui, limites global/por pessoa no banco (produção nasce bloqueada), corrida e abas duplicadas protegidas, contador que nunca diminui, registro de tentativas, conferência com o painel. Aplicada e testada **só no savia-dev**.
+- App: vaga acompanha a troca; Link fechado devolve a vaga; retorno do OAuth funciona em aba nova (celular/Safari).
+- Citibank (`ins_5`): OAuth + Transactions, Balance e Liabilities conferidos sem gastar vaga.
+- Plano da publicação final com critérios de interrupção (BANK_CONNECT §25.4).
+
+## 2026-12-17 — B6.4: infraestrutura bancária publicada no banco (sem funções, ninguém liberado)
+- **0013–0016 aplicadas em produção**, cada uma com verificação antes/depois (5/11, 3/9, 3/8, 4/11 itens ok); carteiras idênticas; 0 conexões; 0 liberações; RLS em 9 tabelas; 0011/0012 preservadas. Cópia `wallet_carteiras_antes_bank_20261217_0511`.
+- **Site URL do Supabase Auth → https://gosavia.com**; redirects dos dois domínios mantidos; modelos de e-mail intactos.
+- Perfil público da Savia na Plaid e redirect OAuth (ver BANK_CONNECT §24).
+- Funções bancárias **não** publicadas; PR #25 sem merge. Roteiros de liberação só da dona e bloqueio geral em `supabase/operacao/`.
+
+## 2026-12-12 — B6.4: privacidade em produção + produção da Plaid preparada (sem publicar)
+- Login validado no savia-dev com a 0011 e a transição desligada (@teste1 por @ e por e-mail, digitados pela dona).
+- **PR #27 publicado** (`bfc1433`): `LOGIN_TRANSICAO=false`; gosavia.com confere com a `main`.
+- **0011 aplicada em produção** depois da publicação: antes 3/3, depois 8/8. Visitante recebe 401 nas consultas de @ → e-mail; a função `entrar` segue funcionando; carteiras idênticas (mesma impressão, 3/3).
+- 14/12: login em produção validado pela dona; com a sessão dela, consultas de e-mail → 403. Etapa B: ensaio das bancárias sobre base igual à produção 37/37 + testes combinados; cópia datada das carteiras em produção. Etapa C: painel da Plaid lido (Trial 0/10). Etapa E: proposta da Site URL. **0013–0016 não aplicadas.**
+- Etapa D (só código, nada publicado): Plaid Production atrás de travas — par projeto↔ambiente, pacote de teste só no Sandbox, origens e redirect de produção obrigatórios; tela sem selo nem simulação em produção.
+
+## 2026-12-12 — B6.3: primeira publicação controlada (produção)
+- Cópia das carteiras dentro do banco e indicadores de integridade (sem dados pessoais).
+- **0012 aplicada em produção**: antes 6/6, depois 12/12, dados idênticos; salvamento com versão e conflito entre aparelhos testados numa transação desfeita.
+- **PR #26 (PE-003) publicado** em gosavia.com (`cea5042`), com a correção da ponte de devolução.
+- Privacidade (0011 revista): solução na branch `seguranca-0011`, validada no savia-dev (visitante deixa de ver e-mails; login, cadastro e recuperação intactos). **Não aplicada em produção.**
+
+## 2026-12-12 — Bank Connect B6 (preparação; produção só lida)
+- B6.1: auditoria de produção somente leitura — gosavia.com = `main`; 0012 **não** aplicada; nada do Bank Connect em produção; backups diários de 7 dias, sem PITR (BANK_CONNECT §21.1).
+- B6.2 (só savia-dev): migração 0016 (origem manual/regra/sincronização/correção, regra conferida pelo banco, liberação por pessoa); histórico persistente e idempotente na carteira; ferramentas do Sandbox fora do pacote de produção; testes 267 + 165 + 9 + 39 + interface.
+- B6.3: PR #26 recebe a correção da ponte de devolução da B5.
+- B6.4: plano de produção em `RELEASE_003.md`. Nada executado.
+
+## 2026-12-12 — Bank Connect B5.1: validação final da conciliação (branch `bank-connect-001`; só savia-dev + Sandbox)
+- Primeira conexão de carteira antiga: data de início da integração, "Antes da conexão · só consulta", semanas fechadas protegidas, "já registrado" sem duplicar, diferença de dívida do cartão para revisar.
+- Assinatura cobrada no cartão sem 2ª despesa; juros/tarifas; entradas parciais, diferentes e atrasadas; devolução fora da janela de 15 dias.
+- Regras automáticas com autorização explícita (proposta após 2 confirmações iguais, com descrição), desligar/religar.
+- Segurança: desfazer recusa mudança mais nova; carteira grava antes do histórico; histórico reenviado; HSA restrita; empréstimos com dados do provedor.
+- Sandbox real (usuário dinâmico + transações criadas pela Plaid): 4 erros encontrados e corrigidos (NSF em TRANSFER; REFUND no cartão; par de pagamento na mesma conta; devolução de pagamento já ligado).
+- Testes: regras 255/255, RLS 141/141, API 52/52, funções 7+29, ensaio 0015 8/8, interface 12 suites (b51 17/17). Matriz em BANK_CONNECT §20.
+
+## 2026-12-09 — Bank Connect B5: conciliação inteligente (branch `bank-connect-001`; 0015 só no savia-dev)
+- PE-003 integrada à branch do Bank Connect (PR #26 continua separado para `main`).
+- Estorno ≠ devolução: 8 tipos de movimento; nenhuma dívida restaurada sozinha; a ponte da PE-003 só aceita devolução confirmada.
+- "Conferir movimentos" em Bancos: sugestões com 1 toque, perguntas quando pode mudar uma dívida, esperando o banco, já conferidos com Desfazer; pendente → processando → confirmado sem desconto duplo; contador discreto na Hoje.
+- Migração 0015 (aditiva) aplicada no `savia-dev` com verificações (3/3 → 8/8); ensaio 8/8; RLS 141/141.
+- ROADMAP: reserva de proteção financeira e simulador de futuro (requisitos e arquitetura, sem implementar).
+
 ## 2026-12-09 — Product Experience 003: planejamento flexível e pagamentos devolvidos (branch `product-experience-003`)
 - Hoje: "Precisa de atenção" recolhida por padrão, com a quantidade e os urgentes (vence em até 2 dias) visíveis fechada; passar uma conta para depois não apaga o risco.
 - Organizar: tocar numa conta abre "para onde vai" (pagar primeiro, próximo ciclo, ciclos posteriores, trocar por outra, posição); arrastar ~500 ms até "próximo ciclo"; "Fora do plano" com adiadas, pendências e contas dos próximos 2 ciclos para trazer; Desfazer em toda mudança; Restaurar sugestões.
@@ -8,6 +59,54 @@
 - Pronto para a B5 do Bank Connect (pendente/confirmada/estorno com chave idempotente), sem implementar a B5.
 - (B6.3) Ponte para o Bank Connect corrigida antes do merge: um crédito só vira devolução quando vier classificado como pagamento devolvido **e** confirmado pela pessoa; reembolso, estorno comercial, transferência revertida e pendente removida nunca restauram a obrigação (mesma regra da B5).
 - Testes: 20 de regras + 36 de interface; suites existentes passando (2 testes ajustados à regra nova de atenção).
+
+## 2026-12-09 — Bank Connect: validação real no Sandbox da Plaid (preview + savia-dev; nada em produção)
+- Plaid Link real (Citibank via OAuth de teste), contas, saldos, 78 transações, cartões com mínimo/vencimento/APRs, empréstimos, 9 webhooks assinados, sincronização sem duplicar e sob trava, reconexão em modo atualização, desconexão com token apagado após a Plaid confirmar, isolamento @teste1 × @teste2 — tudo aprovado (BANK_CONNECT §18).
+- Correções achadas no teste: empréstimos marcados como dívida, investimentos "fora da soma", ordem estável das contas, selo longo quebrando linha.
+
+## 2026-12-09 — Bank Connect: ambiente de teste configurado (nada em produção)
+- Novo `savia-dev` (org gratuita "Savia Testes"), migrações base + 0012/0013/0014 aplicadas e validadas (12/12, 12/12, 9/9).
+- Secrets de configuração e chaves geradas no navegador; funções `banco`, `banco-webhook` e `entrar` publicadas a partir de `supabase/pacotes/` (`scripts/empacotar_funcoes.sh`).
+- Vercel: `SUPABASE_URL`/`SUPABASE_ANON_KEY` só para o preview da branch. Plaid: redirect URIs e perfil do app preparados (salvar pendente).
+
+## 2026-12-08 — Bank Connect 001, etapa B4: interface em Bancos (branch `bank-connect-001`, só preview/demonstração)
+- Seção "Bancos conectados" em Minhas contas › Bancos: conectar (Plaid Link), ligar contas do banco a bancos/cartões já cadastrados sem duplicar, estado e última atualização, saldo do banco × calculado, reconectar, desconectar com escolha de reter ou apagar.
+- Abrir a página só lê o Supabase; Plaid só sob ação da pessoa. Não aparece em gosavia.com.
+- Modo demonstração com dados fictícios; testes das regras (10) e conferência visual em 320/390 px e desktop.
+
+## 2026-12-08 — Bank Connect: trava com dono e revogação confirmada (branch `bank-connect-001`, nada aplicado)
+- Trava de sincronização com dono, renovada a cada página; contas + transações + cursor gravados numa só transação que confere a trava. Sincronização que perdeu a trava não grava nada nem solta a de outra; saldo mais novo não é trocado por um mais velho.
+- Desconexão só apaga o token depois de confirmar na Plaid que o acesso foi revogado; aviso de revogação pelo banco também remove o acesso na Plaid.
+- 0014 ajustada antes de qualquer aplicação. Testes: funções 28/28, banco 127/127.
+
+## 2026-12-08 — Bank Connect 001, complemento da B3 (itens 4–10; branch `bank-connect-001`, nada publicado)
+- Trava de sincronização por conexão (sem duplicar, sem perder aviso: quem chega depois pede mais uma volta); última sincronização registrada também sem novidade.
+- Ação `instituicoes`: catálogo da Plaid para Citi e Chase (OAuth, transações, cartões).
+- Mapa de custos no código (`CUSTO`) e na documentação; abrir a Savia nunca chama a Plaid.
+- 0014 ampliada antes de qualquer aplicação (trava e última sincronização: 16 funções `bank_srv_*`).
+- Testes de recuperação após falha, decisões da pessoa preservadas, trava e cobertura: funções 25/25.
+- BANK_CONNECT §15: matriz dos requisitos, custos, configuração (secrets, OAuth, webhook, chave, publicação) e checklist das migrações 0012–0014.
+
+## 2026-12-07 — Bank Connect 001, etapa B3: funções com a Plaid Sandbox (branch `bank-connect-001`, nada publicado)
+- Edge Functions `banco` (criar link, trocar token, contas, saldos, cartões, sincronizar, reconectar, revogar, desconectar, testes de Sandbox) e `banco-webhook` (assinatura ES256, repetidos ignorados, revogação apaga o token).
+- Criptografia AES-256-GCM com versões de chave (rotação) e contexto amarrado; limites de uso; logs sem dados sensíveis; Production recusado no código.
+- Migração `0014_bank_servidor.sql` (ambiente por conexão, limites, funções só do servidor) com verificação, reversão e ensaio.
+- Testes: 7 de unidade + 19 ponta a ponta (banco local + Plaid simulada); roteiro `tests/bank/testar_sandbox.sh` para o Sandbox real.
+- Frontend não alterado.
+
+## 2026-12-07 — Bank Connect 001, etapa B2: banco de dados e segurança (branch `bank-connect-001`, nada aplicado no Supabase)
+- Migração `0013_bank_connect.sql` (aditiva, reexecutável): 7 tabelas `bank_*` com RLS só leitura, schema privado `bank_privado` para token cifrado, cursor e webhooks; funções da pessoa (vincular, conciliar, desfazer, regras, desconectar) e do servidor (conexão, contas, lote idempotente, webhook, status, finalizar desconexão). Não toca na carteira.
+- Verificação antes/depois e reversão da 0013; testes `tests/rls/30_bank.sql` (70), `tests/rls/bank_api.py` (27), `tests/rls/ensaio_0013.sh` (7).
+- Pacote seguro da 0012: cópia dentro do banco, restauração e limpeza (`supabase/backup/`), ensaio em banco igual à produção (`tests/rls/ensaio_0012.sh`, 28/28). Não exige publicar frontend.
+- Frontend não alterado.
+
+## 2026-12-07 — Bank Connect 001, etapa B1: núcleo de integração sem rede (branch `bank-connect-001`)
+- `js/integracao/`: modelo normalizado independente do provedor, conversor da Plaid (sem rede), sincronização idempotente, saldos (banco × calculado, desconhecido ≠ zero), conciliação em três níveis, regras de automação autorizadas pela pessoa, auditoria com desfazer e operações idempotentes.
+- `tests/integracao.test.mjs`: 40 testes com dados fictícios. Nada do app foi alterado.
+- Verificado (só leitura): a migração 0012 ainda não está aplicada em produção; instruções em `BANK_CONNECT.md` (1A).
+
+## 2026-12-07 — Bank Connect 001: proposta da integração bancária (branch `bank-connect-001`, só documento)
+- `docs/BANK_CONNECT.md`: arquitetura com a Plaid (só leitura: Link, Transactions, Balance, Liabilities), tabelas `bank_*`, segurança, conciliação pela pessoa, configurações, testes, custos (Trial: 10 Items) e etapas B0–B7. Nada implementado, nenhum banco conectado.
 
 ## 2026-12-06 — Brand Identity 001.1: Savia, logo flor e URLs limpas (publicado)
 - **Marca:** "Savia Wallet" → **Savia** em todas as telas, título da aba, manifest (Savia/Savia), metadados e Open Graph. Logo flor (recortes da arte aprovada em `assets/brand/`): institucional com slogan no login, cadastro e links de e-mail; horizontal sem slogan na Home, primeiro uso, carregamento, indisponível e 404. A estrela antiga saiu da identidade (estrelas funcionais continuam).

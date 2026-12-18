@@ -10,6 +10,7 @@ with c(item, esperado, atual) as (values
   ('usuários logados gravam pela função', 'true', has_function_privilege('authenticated', 'public.wallet_salvar_carteira(jsonb,bigint)', 'EXECUTE')::text),
   ('versão publicada continua gravando direto (compatibilidade)', 'true', (has_table_privilege('authenticated', 'public.wallet_carteiras', 'INSERT') and has_table_privilege('authenticated', 'public.wallet_carteiras', 'UPDATE'))::text),
   ('RLS continua ligada em wallet_carteiras', 'true', (select relrowsecurity from pg_class where oid = 'public.wallet_carteiras'::regclass)::text),
+  -- Linha válida só até a B6.3: desde 12/12/2026 (B6.4) a 0011 está aplicada e esta linha dá f de propósito.
   ('0011 continua sem aplicar (login legado aberto)', 'true', has_function_privilege('anon', 'public.wallet_email_do_usuario(text)', 'EXECUTE')::text),
   ('carteiras (informativo; mesmo número de antes)', (select count(*) from public.wallet_carteiras)::text, (select count(*) from public.wallet_carteiras)::text)
 )

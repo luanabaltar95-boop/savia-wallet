@@ -95,7 +95,8 @@ function setReg(state, iso, id, campos) {
   const r = state.renda[iso] || {};
   state.renda[iso] = { ...r, entradas: { ...(r.entradas || {}), [id]: { ...((r.entradas || {})[id] || {}), ...campos } } };
 }
-export const confirmar = (state, iso, id, valor) => setReg(state, iso, id, { valor, confirmado: true, ts: Date.now() });
+// ts: quando o dinheiro entrou. Confirmação manual = agora; pela conciliação = data do depósito no banco.
+export const confirmar = (state, iso, id, valor, ts = Date.now()) => setReg(state, iso, id, { valor, confirmado: true, ts });
 export const desconfirmar = (state, iso, id) => setReg(state, iso, id, { confirmado: false, ts: null });
 export const mudarValor = (state, iso, id, valor) => setReg(state, iso, id, { valor });
 export const voltarPadrao = (state, iso, id) => {

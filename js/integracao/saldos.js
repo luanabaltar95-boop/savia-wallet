@@ -1,0 +1,64 @@
+// =========================================================
+// SALDOS — o que o banco informou × o que a Savia calcula.
+//  - O saldo informado pelo banco aparece sozinho na interface (sem redigitar).
+//  - Os dois números ficam separados e identificados (fonte e data).
+//  - Diferença NUNCA vira despesa: no máximo vira um "Atualizar saldo"
+//    (saldo + data + histórico), exatamente como a atualização manual de hoje.
+//  - Desconhecido não é zero: conta sem saldo informado fica fora da soma
+//    e a soma diz que está incompleta.
+//  - Cartão/empréstimo é dívida; crédito disponível nunca é dinheiro.
+// =========================================================
+import { r2, TIPOS_DINHEIRO } from "./modelo.js";
+
+// Saldo de uma conta da carteira, com as duas fontes lado a lado
+//   contaExt: conta externa vinculada (ou null) · calculado: número ou null · manual: { valor, em } ou null
+export function saldoDaConta(contaExt, calculado = null, manual = null) {
+  const banco = contaExt && contaExt.saldoAtual !== null && TIPOS_DINHEIRO.includes(contaExt.tipo)
+    ? { valor: contaExt.saldoAtual, disponivel: contaExt.saldoDisponivel, em: contaExt.saldoEm, fonte: "banco", moeda: contaExt.moeda }
+    : null;
+  const calc = calculado === null || calculado === undefined ? null : { valor: r2(calculado), fonte: "calculado" };
+  // O que mostrar: o mais recente entre banco e o informado à mão; calculado só se não houver nenhum
+  let exibido = null;
+  if (banco && (!manual || !manual.em || !banco.em || banco.em >= manual.em)) exibido = banco;
+  else if (manual && manual.valor !== null && manual.valor !== undefined) exibido = { valor: manual.valor, em: manual.em || null, fonte: "manual" };
+  else if (calc) exibido = calc;
+  const diferenca = banco && calc ? r2(banco.valor - calc.valor) : null;
+  return {
+    banco, calculado: calc, exibido, diferenca,
+    estado: !banco ? (calc ? "so_calculado" : "desconhecido") : diferenca === null ? "so_banco" : Math.abs(diferenca) < 0.005 ? "igual" : "diferente",
+  };
+}
+
+// "Nos bancos": soma só contas de dinheiro com saldo conhecido. Nunca cartão, nunca crédito disponível.
+export function totalNosBancos(contas) {
+  let total = 0, conhecidas = 0;
+  const faltando = [], moedas = new Set();
+  for (const c of contas) {
+    if (!TIPOS_DINHEIRO.includes(c.tipo)) continue;
+    if (c.saldoAtual === null) { faltando.push(c.chave); continue; }
+    total += c.saldoAtual; conhecidas++; if (c.moeda) moedas.add(c.moeda);
+  }
+  return { total: r2(total), conhecidas, faltando, completo: faltando.length === 0, moedas: [...moedas], multiplasMoedas: moedas.size > 1 };
+}
+
+// Operação para a carteira quando o saldo do banco é aceito (aplicada na etapa B5,
+// pelo mesmo caminho de "Atualizar saldo"). Nunca há operação de despesa aqui.
+export function operacaoAtualizarSaldo(contaExt, bancoCarteiraId) {
+  if (!contaExt || !TIPOS_DINHEIRO.includes(contaExt.tipo) || contaExt.saldoAtual === null) return null;
+  return Object.freeze({
+    tipo: "atualizar_saldo", banco: bancoCarteiraId, valor: contaExt.saldoAtual, em: contaExt.saldoEm || null,
+    moeda: contaExt.moeda, origem: { fonte: "integracao", provedor: contaExt.provedor, conexao: contaExt.conexao, idExterno: contaExt.idExterno },
+  });
+}
+
+// Dívida de cartão informada pelo banco (para Dívidas/Cartões), separada do plano de pagamento
+export function dividaDoCartao(contaExt, passivo = null) {
+  if (!contaExt || contaExt.tipo !== "cartao") return null;
+  return {
+    divida: contaExt.divida, limite: contaExt.limite, creditoDisponivel: contaExt.creditoDisponivel,
+    faturaFechada: passivo ? passivo.saldoUltimaFatura : null, minimo: passivo ? passivo.minimo : null,
+    vencimento: passivo ? passivo.vencimento : null, emAtraso: passivo ? passivo.emAtraso : null,
+    // utilização só quando os dois números são conhecidos
+    utilizacao: contaExt.divida !== null && contaExt.limite ? r2(contaExt.divida / contaExt.limite) : null,
+  };
+}

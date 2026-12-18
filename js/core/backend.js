@@ -20,8 +20,10 @@ const comCodigo = (error, padrao = "erro") => { const e = new Error(padrao); e.c
 // ?code= aberto em outro navegador (sem o verificador PKCE): o e-mail já foi
 // confirmado pelo Supabase antes do redirecionamento; falta só entrar.
 const PKCE = ["pkce_code_verifier_not_found", "flow_state_not_found", "bad_code_verifier", "flow_state_expired"];
-const motivoLink = (error) => (error && (PKCE.includes(error.code) || error.name === "AuthPKCECodeVerifierMissingError") ? "outro_navegador"
-  : error && (error.code === "otp_expired" || error.status === 403 || /expired|invalid/i.test(error.message || "")) ? "expirado" : "invalido");
+export const motivoLink = (error) => (error && (PKCE.includes(error.code) || error.name === "AuthPKCECodeVerifierMissingError") ? "outro_navegador"
+  // O Supabase responde 403 otp_expired ("Email link is invalid or has expired") para link vencido, já usado ou
+  // inexistente (conferido no Supabase real em 17/12). Versões locais podem responder 401/404/422: mesma mensagem.
+  : error && (error.code === "otp_expired" || [401, 403, 404, 410, 422].includes(error.status) || /expired|invalid|not found|already/i.test(error.message || "")) ? "expirado" : "invalido");
 // Links de e-mail voltam para a raiz do site (como antes das URLs limpas), que é o endereço
 // permitido no Supabase (Redirect URLs) e na função entrar. Trocar para /auth/callback só depois
 // de incluir esse caminho nas URLs permitidas (docs/DOMAIN_MIGRATION.md).
@@ -376,5 +378,7 @@ export function restaurarDemo() {
   return true;
 }
 export const usandoMock = ehDemo;
+// Cliente do Supabase (sessão da pessoa) para módulos que leem as próprias tabelas com RLS — ex.: Bank Connect
+export const clienteSupabase = () => (ehDemo() ? null : cliente());
 export const configurado = () => ehDemo() || !!AMBIENTE.key;
 export const backend = ehDemo() ? mock : real;
