@@ -31,7 +31,7 @@ export const esquecerLiberacao = () => { liberadoServidor = null; };
 const MSG_FALHA = "Não consegui concluir agora. Tente de novo.";
 const COLUNAS_TX = "id,conta_id,conexao_id,id_externo,id_pendente_origem,data,valor,moeda,descricao,estabelecimento,categoria_provedor,pendente,removida_em,motivo_remocao,revisar";
 const COLUNAS_REGRA = "id,conta_id,tipo,alvo_id,valor,tolerancia,moeda,janela_antes,janela_depois,descricao_contem,ativa,versao,autorizada_em,desativada_em,criada_em";
-const COLUNAS_CONTA = "id,conexao_id,id_externo,tipo,subtipo,nome,final,moeda,saldo_atual,saldo_disponivel,divida,limite,credito_disponivel,saldo_em,vinculo_tipo,vinculo_id,encerrada_em";
+const COLUNAS_CONTA = "id,conexao_id,id_externo,tipo,subtipo,nome,final,moeda,saldo_atual,saldo_disponivel,divida,limite,credito_disponivel,saldo_em,saldo_obtido_em,saldo_fonte,vinculo_tipo,vinculo_id,encerrada_em";
 
 const real = {
   async carregar() {
@@ -131,7 +131,7 @@ const demo = {
         if (d.conexoes.some((c) => c.instituicao_id === "ins_demo" && !["desconectada", "revogada"].includes(c.status))) return { ok: false, status: 409, erro: "Este banco já está conectado.", codigo: "JA_CONECTADO" };
         const c = { id: id(), instituicao_id: "ins_demo", instituicao_nome: "Banco de Teste (demonstração)", status: "ativa", ultima_sync: agora(), ambiente: "sandbox", erro_codigo: null, criada_em: new Date(Date.now() - 30 * 864e5).toISOString() };
         d.conexoes.push(c);
-        const conta = (x) => ({ id: id(), conexao_id: c.id, vinculo_tipo: null, vinculo_id: null, encerrada_em: null, saldo_em: agora(), moeda: "USD",
+        const conta = (x) => ({ id: id(), conexao_id: c.id, vinculo_tipo: null, vinculo_id: null, encerrada_em: null, saldo_em: agora(), saldo_obtido_em: agora(), saldo_fonte: "sincronizacao", moeda: "USD",
           saldo_atual: null, saldo_disponivel: null, divida: null, limite: null, credito_disponivel: null, ...x });
         const cc = conta({ id_externo: "demo-cc", tipo: "cartao", nome: "Cartão de Teste", final: "3333", divida: 410, limite: 2000, credito_disponivel: 1590 });
         d.contas.push(conta({ id_externo: "demo-chk", tipo: "corrente", nome: "Conta Corrente de Teste", final: "0000", saldo_atual: 1250.4, saldo_disponivel: 1200.4 }),

@@ -10,11 +10,34 @@
 // =========================================================
 import { r2, TIPOS_DINHEIRO } from "./modelo.js";
 
+// Saldo informado pelo banco fica "desatualizado" depois deste tempo (horas). Dado, não regra fixa:
+// quem chama pode passar outro limite.
+export const HORAS_DESATUALIZADO = 24;
+
+// Quando o saldo do banco vale e de onde veio. Nunca inventa data.
+//   em:     data do PRÓPRIO banco (last_updated_datetime) — muitas instituições não informam
+//   obtido: quando a Savia recebeu (0018) · fonte: "sincronizacao" (saldo guardado pela Plaid) | "tempo_real"
+export function situacaoDoSaldo(contaExt, agoraMs = Date.now(), horas = HORAS_DESATUALIZADO) {
+  if (!contaExt || !TIPOS_DINHEIRO.includes(contaExt.tipo)) return null;
+  const atual = contaExt.saldoAtual ?? null, disponivel = contaExt.saldoDisponivel ?? null;
+  const quando = contaExt.saldoEm || contaExt.saldoObtidoEm || null;
+  const t = quando ? new Date(quando).getTime() : NaN;
+  const idadeH = Number.isFinite(t) ? (agoraMs - t) / 36e5 : null;
+  return Object.freeze({
+    atual, disponivel,
+    conhecido: atual !== null || disponivel !== null,
+    quando, dataDoBanco: !!contaExt.saldoEm, fonte: contaExt.saldoFonte || null,
+    desatualizado: idadeH === null ? true : idadeH > horas, // sem data nenhuma: tratar como possivelmente velho
+    idadeHoras: idadeH === null ? null : Math.round(idadeH * 10) / 10,
+  });
+}
+
 // Saldo de uma conta da carteira, com as duas fontes lado a lado
 //   contaExt: conta externa vinculada (ou null) · calculado: número ou null · manual: { valor, em } ou null
 export function saldoDaConta(contaExt, calculado = null, manual = null) {
   const banco = contaExt && contaExt.saldoAtual !== null && TIPOS_DINHEIRO.includes(contaExt.tipo)
-    ? { valor: contaExt.saldoAtual, disponivel: contaExt.saldoDisponivel, em: contaExt.saldoEm, fonte: "banco", moeda: contaExt.moeda }
+    ? { valor: contaExt.saldoAtual, disponivel: contaExt.saldoDisponivel, em: contaExt.saldoEm || contaExt.saldoObtidoEm || null,
+        dataDoBanco: !!contaExt.saldoEm, fonte: "banco", moeda: contaExt.moeda }
     : null;
   const calc = calculado === null || calculado === undefined ? null : { valor: r2(calculado), fonte: "calculado" };
   // O que mostrar: o mais recente entre banco e o informado à mão; calculado só se não houver nenhum
@@ -24,7 +47,7 @@ export function saldoDaConta(contaExt, calculado = null, manual = null) {
   else if (calc) exibido = calc;
   const diferenca = banco && calc ? r2(banco.valor - calc.valor) : null;
   return {
-    banco, calculado: calc, exibido, diferenca,
+    banco, calculado: calc, exibido, diferenca, situacao: situacaoDoSaldo(contaExt),
     estado: !banco ? (calc ? "so_calculado" : "desconhecido") : diferenca === null ? "so_banco" : Math.abs(diferenca) < 0.005 ? "igual" : "diferente",
   };
 }

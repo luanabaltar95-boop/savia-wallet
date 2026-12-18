@@ -17,6 +17,7 @@
 import { r2, dias } from "./modelo.js";
 import { operacao } from "./operacoes.js";
 import { avaliarRegras } from "./regras.js";
+import { reconhecer, nomeBate } from "./reconhecer.js";
 
 export const NIVEIS = Object.freeze(["aguardar", "automatica", "sugerida", "confirmar"]);
 
@@ -67,6 +68,8 @@ function sugerir(tx, vinc, ctx) {
   }
 
   // Conta de dinheiro
+  const nat = reconhecer(tx, { ...ctx, entradas: [...(ctx.entradas || []), ...(ctx.recebidas || [])] });
+  if (nat.natureza === "remessa_internacional") return remessa(tx, vinc, nat);
   if (par) {
     const outro = ctx.vinculos[par.conta];
     const tipo = outro.tipo === "cartao" ? "pagamento_fatura" : "transferencia_interna";
@@ -86,7 +89,7 @@ function sugerir(tx, vinc, ctx) {
         operacoes: [operacao("confirmar_entrada", { alvo, valor: tx.valor, data: tx.data }, tx)] };
     }
     if (c.length > 1) return { nivel: "confirmar", tipo: "entrada", alvo: null, motivo: "mais de uma entrada parecida", candidatos: c.map((x) => x.item.id), operacoes: [] };
-    return { nivel: "confirmar", tipo: "entrada_nao_prevista", alvo: null, motivo: "entrada sem previsão correspondente", operacoes: [] };
+    return creditoSemPrevisao(tx, vinc, ctx, nat, ja);
   }
 
   const c = candidatos(ctx.contas || [], (k) => k.vence, tx, tol, ja, vinc, "conta", -5, 3);
@@ -97,8 +100,62 @@ function sugerir(tx, vinc, ctx) {
       operacoes: [operacao("marcar_paga", { alvo, valor: abs, data: tx.data }, tx)] };
   }
   if (c.length > 1) return { nivel: "confirmar", tipo: "pagamento_conta", alvo: null, motivo: "mais de uma conta parecida", candidatos: c.map((x) => x.item.id), operacoes: [] };
-  return { nivel: "confirmar", tipo: "gasto", alvo: null, motivo: "gasto sem conta correspondente",
+  // Saída que não é compra: nunca vira despesa sozinha
+  if (nat.natureza === "pagamento_cartao") return { nivel: "confirmar", tipo: "pagamento_cartao", alvo: null, natureza: nat, motivo: "parece pagamento de cartão ou empréstimo: não é despesa. Qual cartão?", acoes: ["ligar_cartao", "e_despesa"], operacoes: [] };
+  if (nat.natureza === "transferencia_propria") return { nivel: "confirmar", tipo: "transferencia_propria", alvo: null, natureza: nat, motivo: "parece transferência para outra conta minha: não é despesa", acoes: ["ligar_conta", "e_despesa"], operacoes: [] };
+  return { nivel: "confirmar", tipo: "gasto", natureza: nat, alvo: null, motivo: "gasto sem conta correspondente",
     operacoes: [operacao("registrar_gasto", { alvo: { tipo: "banco", id: vinc.id }, valor: abs, data: tx.data, descricao: tx.estabelecimento || tx.descricao, categoriaSugerida: tx.categoriaProvedor }, tx)] };
+}
+
+// Remessa internacional: o propósito decide (despesa, conta minha fora, dívida, família). Nada sozinho.
+function remessa(tx, vinc, nat) {
+  return { nivel: "confirmar", tipo: "remessa_internacional", alvo: null, natureza: nat,
+    motivo: tx.valor < 0 ? "remessa internacional: para que foi?" : "dinheiro do exterior: de onde veio?",
+    acoes: tx.valor < 0 ? ["despesa", "conta_minha_no_exterior", "pagamento_divida", "ajuda_familia"] : ["renda", "conta_minha_no_exterior", "reembolso"], operacoes: [] };
+}
+
+// Crédito que não bateu com nenhuma entrada prevista (valor fora da tolerância ou sem previsão)
+//  · salário com valor diferente → sugere confirmar A MESMA entrada com o valor recebido
+//    (a previsão original fica guardada; a semana recalcula; nunca cria outro salário)
+//  · renda extra → mesma ideia com a entrada da plataforma; já confirmada na semana → somar (confirmar)
+//  · reembolso, rendimento, transferência minha → nunca renda sozinha
+function creditoSemPrevisao(tx, vinc, ctx, nat, ja) {
+  const janela = (e) => e.data && tx.data && dias(e.data, tx.data) >= -4 && dias(e.data, tx.data) <= 4;
+  const daConta = (e) => !e.banco || e.banco === vinc.id;
+  const livre = (e) => !ja.has(chaveAlvo({ tipo: "entrada", id: e.id, periodo: e.periodo }));
+  const base = { natureza: nat };
+  if (nat.natureza === "salario" || nat.natureza === "renda_extra") {
+    const extra = nat.natureza === "renda_extra";
+    const abertas = (ctx.entradas || []).filter((e) => !!e.extra === extra && daConta(e) && janela(e) && livre(e) && (!e.moeda || e.moeda === tx.moeda));
+    const porNome = abertas.filter((e) => nomeBate(e.nome, `${tx.descricao || ""} ${tx.estabelecimento || ""}`));
+    const lista = porNome.length ? porNome : abertas;
+    if (lista.length === 1) {
+      const e = lista[0];
+      const alvo = { tipo: "entrada", id: e.id, periodo: e.periodo };
+      const previsto = r2(e.previsto ?? e.valor);
+      return { ...base, nivel: "sugerida", tipo: extra ? "renda_extra" : (e.tipo === "variavel" ? "salario_variavel" : "salario_diferente"), alvo, previsto, recebido: tx.valor,
+        motivo: `${e.nome}: recebi ${tx.valor.toFixed(2)}, previsto ${previsto.toFixed(2)}. Confirmo o valor recebido?`,
+        operacoes: [operacao("confirmar_entrada", { alvo, valor: tx.valor, data: tx.data }, tx)] };
+    }
+    if (lista.length > 1) return { ...base, nivel: "confirmar", tipo: extra ? "renda_extra" : "salario", alvo: null, candidatos: lista.map((e) => e.id), motivo: "mais de uma entrada possível: escolho qual", operacoes: [] };
+    if (extra) {
+      const ja2 = (ctx.recebidas || []).filter((e) => e.extra && daConta(e) && janela(e));
+      if (ja2.length === 1) {
+        const e = ja2[0], alvo = { tipo: "entrada", id: e.id, periodo: e.periodo };
+        return { ...base, nivel: "confirmar", tipo: "renda_extra", alvo, motivo: `mais um repasse de ${e.nome} nesta semana: somo ao recebido?`,
+          operacoes: [operacao("somar_entrada", { alvo, valor: tx.valor, data: tx.data }, tx)] };
+      }
+    }
+    return { ...base, nivel: "confirmar", tipo: extra ? "renda_extra" : "salario", alvo: null, motivo: extra ? "renda extra sem entrada cadastrada" : "parece salário, mas não achei a previsão desta semana", operacoes: [] };
+  }
+  const motivos = {
+    reembolso: "reembolso ou tarifa devolvida: não é renda",
+    juros_recebidos: "rendimento pago pelo banco",
+    transferencia_propria: "parece transferência de outra conta minha: não é renda",
+    pagamento_devolvido: "parece pagamento devolvido: confiro qual",
+  };
+  if (motivos[nat.natureza]) return { ...base, nivel: "confirmar", tipo: nat.natureza, alvo: null, motivo: motivos[nat.natureza], operacoes: [] };
+  return { ...base, nivel: "confirmar", tipo: "entrada_nao_prevista", alvo: null, motivo: "entrada sem previsão correspondente", operacoes: [] };
 }
 
 // Candidatos por valor (dentro da tolerância), data (janela) e banco; pontuação 0–1

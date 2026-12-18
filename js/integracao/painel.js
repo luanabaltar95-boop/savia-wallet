@@ -44,6 +44,8 @@ export function contaDoBanco(l) {
     id: l.id, conexao: l.conexao_id, idExterno: l.id_externo, tipo: l.tipo, subtipo: l.subtipo || null, nome: l.nome || null, final: l.final || null,
     moeda: l.moeda || null, saldoAtual: num(l.saldo_atual), saldoDisponivel: num(l.saldo_disponivel), divida: num(l.divida),
     limite: num(l.limite), creditoDisponivel: num(l.credito_disponivel), saldoEm: l.saldo_em || null,
+    // 0018: quando a Savia recebeu o saldo e de onde (sincronizacao = saldo guardado pela Plaid; tempo_real = consulta paga)
+    saldoObtidoEm: l.saldo_obtido_em || null, saldoFonte: l.saldo_fonte || null,
     vinculo: l.vinculo_tipo && l.vinculo_id ? { tipo: l.vinculo_tipo, id: l.vinculo_id } : null, encerrada: !!l.encerrada_em,
   };
 }
