@@ -1,6 +1,7 @@
 # Release 004 — Bank Connect 002 em produção (plano)
 
-Cada passo com 🔐 precisa de autorização da dona no momento. Nada daqui foi executado em produção.
+Autorizado pela dona em 17/12/2026 (23:48 NY) e **executado em 18/12/2026 (04:45–04:55 UTC)** — registro em `BANK_CONNECT.md` §29.
+Passos 0–4 ✅ · passo 5 (primeiro aviso real) ⏳ monitoramento pendente.
 Princípios: só leitura; a carteira real não muda por causa da publicação; o Citibank continua conectado; nenhuma vaga nova; nenhum produto novo da Plaid.
 
 | # | Etapa | Quem | Verificação | Reversão |
