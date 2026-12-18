@@ -93,7 +93,8 @@ t("salário diferente do previsto: sugere confirmar A MESMA entrada com o valor 
 t("repasse do app diferente da estimativa: sugere a entrada variável certa", () => {
   const st = carteira();
   const d = decidir(st, [linha(87.3, "2026-12-10", "LYFT PAYOUT", "TRANSPORTATION")]).decs[0];
-  eq([d.nivel, d.tipo, d.alvo && d.alvo.id], ["sugerida", "renda_extra", "app"]);
+  eq([d.nivel, d.tipo, d.alvo && d.alvo.id], ["confirmar", "renda_extra", "app"], "reconhecimento médio: pergunta, não sugere");
+  sim(d.operacoes.length === 1 && d.operacoes[0].tipo === "confirmar_entrada", "a operação fica pronta, só com o meu sim");
 });
 t("remessa internacional: pergunta o propósito, sem operação (nem despesa, nem transferência)", () => {
   const st = carteira(), antes = retrato(st);
@@ -159,5 +160,11 @@ t("saldo: diferença banco × calculado nunca gera operação de despesa", () =>
   eq(S.operacaoAtualizarSaldo(conta({ saldoAtual: 0 }), "chk").tipo, "atualizar_saldo");
 });
 
+t("hora do saldo: banco × recebida pela Savia nunca se confundem", () => {
+  const ag = Date.parse("2026-12-18T06:00:00Z");
+  eq(S.horaSaldo(S.situacaoDoSaldo(conta({ saldoAtual: 1, saldoEm: "2026-12-18T04:00:00Z", saldoObtidoEm: "2026-12-18T05:59:00Z" }), ag), ag), "banco: há 2 h");
+  eq(S.horaSaldo(S.situacaoDoSaldo(conta({ saldoAtual: 1, saldoObtidoEm: "2026-12-18T04:00:00Z" }), ag), ag), "recebido há 2 h · sem hora do banco");
+  eq(S.horaSaldo(S.situacaoDoSaldo(conta({ saldoAtual: 1 }), ag), ag), "sem hora do banco");
+});
 console.log(`\n${ok} ok, ${falhou} falharam`);
 if (falhou) process.exit(1);

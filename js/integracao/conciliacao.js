@@ -133,7 +133,8 @@ function creditoSemPrevisao(tx, vinc, ctx, nat, ja) {
       const e = lista[0];
       const alvo = { tipo: "entrada", id: e.id, periodo: e.periodo };
       const previsto = r2(e.previsto ?? e.valor);
-      return { ...base, nivel: "sugerida", tipo: extra ? "renda_extra" : (e.tipo === "variavel" ? "salario_variavel" : "salario_diferente"), alvo, previsto, recebido: tx.valor,
+      // Sugestão de 1 toque só com reconhecimento forte; na dúvida, pergunta (a operação continua só com o meu sim)
+      return { ...base, nivel: nat.confianca === "alta" ? "sugerida" : "confirmar", tipo: extra ? "renda_extra" : (e.tipo === "variavel" ? "salario_variavel" : "salario_diferente"), alvo, previsto, recebido: tx.valor,
         motivo: `${e.nome}: recebi ${tx.valor.toFixed(2)}, previsto ${previsto.toFixed(2)}. Confirmo o valor recebido?`,
         operacoes: [operacao("confirmar_entrada", { alvo, valor: tx.valor, data: tx.data }, tx)] };
     }

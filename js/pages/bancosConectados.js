@@ -20,7 +20,7 @@ import { AMBIENTE } from "../config/ambiente.js";
 const ehProducao = () => AMBIENTE.nome === "production";
 const ehTeste = () => AMBIENTE.nome === "preview";
 import { montar, haQuanto, sugestoes, contaLigada, saldoComBanco, ehDinheiro, ehCartao, ehRestrito, resumo } from "../integracao/painel.js";
-import { situacaoDoSaldo } from "../integracao/saldos.js";
+import { situacaoDoSaldo, horaSaldo } from "../integracao/saldos.js";
 import { abrirLink, linkPendente } from "../integracao/plaidLink.js";
 import { aplicarAutomaticas } from "./conferirMovimentos.js";
 
@@ -105,7 +105,7 @@ export function blocoSaldoBanco(ctx, banco) {
   return `<div class="bc-bloco" aria-label="Saldo segundo o banco">
     <p class="bc-linha"><span>No banco</span><b class="num">${valor(s.banco.valor, s.banco.moeda)}</b></p>
     ${disp != null ? `<p class="bc-sub">Disponível <span class="num">${valor(disp, s.banco.moeda)}</span></p>` : ""}
-    <p class="bc-sub">${quandoSaldo(sit, cx)}${sit && !sit.dataDoBanco ? " · o banco não diz a hora" : ""}${sit && sit.desatualizado ? ` · <span class="bc-velho">pode estar desatualizado</span>` : ""}</p>
+    <p class="bc-sub">${esc(horaSaldo(sit) || quandoSaldo(sit, cx))}${sit && sit.desatualizado ? ` · <span class="bc-velho">pode estar desatualizado</span>` : ""}</p>
     ${s.calculado ? `<p class="bc-linha"><span>Calculado pela Savia</span><b class="num">${valor(s.calculado.valor)}</b></p>` : ""}
     ${mostrarDif ? `<p class="bc-sub">Diferença de ${valor(Math.abs(dif))}. Não vira gasto.</p>
       ${sit && sit.desatualizado ? `<p class="bc-sub">Atualizo o banco antes de usar esse saldo.</p>` : `<button type="button" class="btn block" data-bc-usar="${esc(banco.id)}" data-valor="${s.banco.valor}">Usar o saldo do banco</button>`}` : ""}
@@ -187,7 +187,7 @@ function contaHtml(ctx, cx, c) {
     if (!sit || !sit.conhecido) return `<b class="num">—</b><small>o banco não informou</small>`;
     const principal = sit.disponivel ?? sit.atual;
     const outro = sit.disponivel != null && sit.atual != null && Math.abs(sit.atual - sit.disponivel) >= 0.005 ? `atual ${valor(sit.atual, c.moeda)} · ` : "";
-    return `<b class="num">${valor(principal, c.moeda)}</b><small>${sit.disponivel != null ? "disponível · " : ""}${esc(haQuanto(sit.quando).replace("atualizado ", ""))}</small>${outro ? `<small>${outro.replace(/ · $/, "")}</small>` : ""}${sit.desatualizado ? `<small class="bc-velho">pode estar desatualizado</small>` : ""}`;
+    return `<b class="num">${valor(principal, c.moeda)}</b><small>${sit.disponivel != null ? "disponível · " : ""}${esc(horaSaldo(sit))}</small>${outro ? `<small>${outro.replace(/ · $/, "")}</small>` : ""}${sit.desatualizado ? `<small class="bc-velho">pode estar desatualizado</small>` : ""}`;
   };
   const val = ehDinheiro(c) ? dinheiro()
     : ehCartao(c) ? `<b class="num">${valor(c.divida, c.moeda)}</b><small>dívida${c.creditoDisponivel != null ? ` · limite livre ${valor(c.creditoDisponivel, c.moeda)} (não é dinheiro)` : ""}</small>`

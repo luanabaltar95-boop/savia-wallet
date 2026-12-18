@@ -9,6 +9,7 @@
 //  - Cartão/empréstimo é dívida; crédito disponível nunca é dinheiro.
 // =========================================================
 import { r2, TIPOS_DINHEIRO } from "./modelo.js";
+import { haQuanto } from "./painel.js";
 
 // Saldo informado pelo banco fica "desatualizado" depois deste tempo (horas). Dado, não regra fixa:
 // quem chama pode passar outro limite.
@@ -84,4 +85,12 @@ export function dividaDoCartao(contaExt, passivo = null) {
     // utilização só quando os dois números são conhecidos
     utilizacao: contaExt.divida !== null && contaExt.limite ? r2(contaExt.divida / contaExt.limite) : null,
   };
+}
+
+// Hora do saldo SEM confundir as duas: "banco: há 2 h" = quando o BANCO atualizou;
+// "recebido há 2 h · sem hora do banco" = quando a Savia recebeu (o banco não informou a dele)
+export function horaSaldo(sit, agoraMs = Date.now()) {
+  if (!sit || !sit.quando) return "sem hora do banco";
+  const h = haQuanto(sit.quando, agoraMs).replace("atualizado ", "");
+  return sit.dataDoBanco ? `banco: ${h}` : `recebido ${h} · sem hora do banco`;
 }
