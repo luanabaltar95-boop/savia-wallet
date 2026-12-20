@@ -43,11 +43,11 @@
   ],
   "rewrites": [
     {
-      "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|ajustes|extra|objetivos|perfil|login|signup|forgot-password|reset-password)",
+      "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|evoluir|ajustes|extra|objetivos|perfil|login|signup|forgot-password|reset-password)",
       "destination": "/"
     },
     {
-      "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|ajustes|extra)/:sub([^/.]+)",
+      "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|evoluir|ajustes|extra)/:sub([^/.]+)",
       "destination": "/"
     },
     {

@@ -25,7 +25,6 @@ import { buildWeek, allocate, rendaEfetiva } from "../core/plan.js";
 import { dinheiroDaSemana } from "../core/caixa.js";
 import { parte } from "../core/config.js";
 
-const GEAR = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`;
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
 // Carteira sem nada cadastrado (a Hoje usa para o estado vazio)
@@ -38,7 +37,6 @@ function semObjetivos(root, ctx) {
   root.innerHTML = `
     <header class="page-head home-head">
       <div class="brand"><div>${LOGO_HORIZONTAL(30)}<h1>O que eu quero primeiro?</h1></div></div>
-      <a class="btn icon" href="/ajustes" aria-label="Ajustes">${GEAR}</a>
     </header>
     <section class="card">
       <p class="hint">Escolho um objetivo. A carteira monta o caminho com os meus dados; depois posso ter outros.</p>
@@ -186,8 +184,7 @@ export function renderHome(root, ctx) {
 
   root.innerHTML = `
     <header class="page-head home-head2">
-      <div>${LOGO_HORIZONTAL(28)}<h1>Olá${nome ? `, ${esc(nome)}` : ""}</h1><p class="home-sub">Um passo de cada vez.</p></div>
-      <a class="btn icon" href="/ajustes" aria-label="Ajustes">${GEAR}</a>
+      <div>${LOGO_HORIZONTAL(28)}<h1>Evoluir</h1><p class="home-sub">Sua vida, florescendo.</p></div>
     </header>
 
     ${meuDinheiro(ctx, oc, oculto)}
@@ -212,7 +209,7 @@ export function renderHome(root, ctx) {
         ${prox ? `<p class="jp-prox"><span class="hint">Próximo passo</span><b>${esc(prox.titulo)}</b>${prox.quando ? `<span class="previsto">previsão ${quandoTexto(prox.quando)}</span>` : ""}</p>`
           : `<p><b>${etapas.length ? (um.continuo ? "Tudo em dia ✓" : "Objetivo alcançado 🎉") : "Sem etapas ainda"}</b></p>`}
         ${feitas.length ? `<p class="jp-feitos"><span class="ok-mark" aria-hidden="true">✓</span> ${plural(feitas.length, "marco concluído", "marcos concluídos")} · último: ${esc(feitas[feitas.length - 1].titulo)}</p>` : ""}
-        ${etapas.length ? `<a class="link-jornada" href="/home/caminho">Ver caminho completo ${ICO.seta}</a>` : ""}
+        ${etapas.length ? `<a class="link-jornada" href="/evoluir/caminho">Ver caminho completo ${ICO.seta}</a>` : ""}
       </div>
       <div class="metas-outras">
         ${outros.length ? `<div class="metas-chips" role="group" aria-label="Ver outra meta">${outros.slice(0, 4).map((a) => `<button type="button" class="meta-chip" data-vista="${esc(a.id)}"><span aria-hidden="true">${a === av[0] ? ICO.estrela : a.icone}</span><span>${esc(a.titulo)}</span>${a.continuo ? "" : `<b class="num">${Math.round(a.progresso * 100)}%</b>`}</button>`).join("")}</div>` : ""}
@@ -239,7 +236,7 @@ function caminhoCompleto(root, ctx, av, um) {
   const c = todos ? caminho(av) : { etapas: um.etapas, atual: um.atual, progresso: um.progresso };
   const feitas = c.etapas.filter((e) => e.ok).length;
   root.innerHTML = `
-    <a class="voltar" href="/home">‹ Home</a>
+    <a class="voltar" href="/evoluir">‹ Evoluir</a>
     <header class="page-head"><p class="eyebrow">${todos ? "Todos os objetivos" : esc(um.titulo)}</p><h1>Caminho completo</h1></header>
     ${av.length > 1 ? `<div class="filtros" role="group" aria-label="Qual caminho"><button type="button" class="filtro ${!todos ? "on" : ""}" aria-pressed="${!todos}" data-cam="um">${esc(um.titulo)}</button><button type="button" class="filtro ${todos ? "on" : ""}" aria-pressed="${todos}" data-cam="todos">Todos os objetivos</button></div>` : ""}
     <section class="card jornada-card">${scene(c.progresso)}

@@ -440,20 +440,21 @@ div.dv-c-info { cursor: default; }
    Desktop (≥ 1024 px): colunas onde ajudam; o resto segue numa coluna central
    ========================================================= */
 @media (min-width: 1024px) {
-  .app[data-pagina="home"], .app[data-pagina="hoje"], .app[data-pagina^="hoje/"], .app[data-pagina="ajustes"], .app[data-pagina^="dividas"] {
+  .app[data-pagina="evoluir"], .app[data-pagina="hoje"], .app[data-pagina^="hoje/"], .app[data-pagina="ajustes"], .app[data-pagina^="dividas"] {
     max-width: 1040px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; grid-auto-flow: row dense; column-gap: var(--s5);
   }
   .app[data-pagina] > * { grid-column: 1 / -1; }
   /* Home: dinheiro, ação e planejamento à esquerda; jornada à direita */
-  .app[data-pagina="home"] > .home-resumo, .app[data-pagina="home"] > .passo-card, .app[data-pagina="home"] > .plan-card { grid-column: 1; }
+  .app[data-pagina="evoluir"] > .home-resumo, .app[data-pagina="evoluir"] > .passo-card, .app[data-pagina="evoluir"] > .plan-card { grid-column: 1; }
   /* a última linha (1fr) absorve a altura da jornada: sem buracos entre os cartões da esquerda */
-  .app[data-pagina="home"] { grid-template-rows: auto auto auto auto 1fr; }
-  .app[data-pagina="home"] > .jornada-card { grid-column: 2; grid-row: 2 / span 4; }
+  .app[data-pagina="evoluir"] { grid-template-rows: auto auto auto auto 1fr; }
+  .app[data-pagina="evoluir"] > .jornada-card { grid-column: 2; grid-row: 2 / span 4; }
   /* Hoje: disponível e prioridade à esquerda; a lista e o resto à direita */
   .app[data-pagina^="hoje"] > .entra-card, .app[data-pagina^="hoje"] > .prio-card { grid-column: 1; }
+  .app[data-pagina^="hoje"] > .disp-hero, .app[data-pagina^="hoje"] > .acoes-rapidas, .app[data-pagina^="hoje"] > .urg-card, .app[data-pagina^="hoje"] > .prox-receb, .app[data-pagina^="hoje"] > .calc-card { grid-column: 1; }
   .app[data-pagina^="hoje"] > .sec-dobra, .app[data-pagina^="hoje"] > #fechar-aviso, .app[data-pagina^="hoje"] > #fechar-semana { grid-column: 1; }
-  .app[data-pagina^="hoje"] { grid-template-rows: auto repeat(7, auto) 1fr; }
-  .app[data-pagina^="hoje"] > .plano-card { grid-column: 2; grid-row: 2 / span 8; }
+  .app[data-pagina^="hoje"] { grid-template-rows: auto repeat(11, auto) 1fr; }
+  .app[data-pagina^="hoje"] > .plano-card { grid-column: 2; grid-row: 2 / span 12; }
   /* Ajustes: grupos do menu lado a lado */
   .app[data-pagina="ajustes"] > .grupo-menu { grid-column: auto; }
   /* Dívidas: plano em duas colunas (passo e prioridade | números e explicação) */

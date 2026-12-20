@@ -42,7 +42,7 @@ export function renderLogin(root, ctx) {
     <section class="login">
       ${LOGO}
       <h1>${TITULO[modo]}</h1>
-      ${ehDemo() ? `<p class="banner calm demo-aviso">Ambiente de teste com dados fictícios. Entre como <b>@ana</b>, <b>@bruno</b>, <b>@carla</b>, <b>@dani</b>, <b>@eva</b> ou <b>@novo</b> · senha <b>${SENHA_DEMO}</b> · <button class="link" type="button" id="demo-restaurar">restaurar dados de teste</button></p>` : ""}
+      ${ehDemo() ? `<p class="banner calm demo-aviso">Ambiente de teste com dados fictícios. Entre como <b>@ana</b>, <b>@bruno</b>, <b>@carla</b>, <b>@dani</b>, <b>@eva</b> ou <b>@novo</b> · senha <b>${SENHA_DEMO}</b>. Proteção do dinheiro: <b>@gabi</b>. <button class="link" type="button" id="demo-restaurar">restaurar dados de teste</button></p>` : ""}
       ${ctx.avisoSaida ? `<p class="banner warn" id="aviso-saida">${esc(ctx.avisoSaida)}</p>` : ""}
       <form class="card" id="login" novalidate autocomplete="on">
         <div class="fields stack">${campos}</div>
@@ -89,7 +89,7 @@ export function renderLogin(root, ctx) {
       ctx.ultimoUsuario = s.usuario;
       try { localStorage.setItem("savia-wallet-ultimo", s.usuario); } catch { /* nada */ }
       ctx.loginModo = null;
-      if (!location.pathname.match(/^\/(home|hoje|contas|dividir|dividas|planejar|objetivos|ajustes|perfil|extra)/)) ir("home", { substituir: true });
+      if (!location.pathname.match(/^\/(home|hoje|contas|dividir|dividas|planejar|evoluir|objetivos|ajustes|perfil|extra)/)) ir("hoje", { substituir: true });
       await abrirCarteira(ctx, s);
     } catch (err) {
       btn.disabled = false;

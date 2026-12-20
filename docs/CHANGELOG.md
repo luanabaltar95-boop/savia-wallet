@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-20 (3) — PE-004.2: proteção financeira na Hoje (branch `product-experience-004`, sem merge)
+- **Disponível para usar** em destaque, separado de: nos bancos, ainda vai sair, protegido (reserva + débitos automáticos), guardado fora (poupança) e próximo recebimento (previsto). Dinheiro previsto foi para o cartão secundário "Plano do ciclo".
+- **Reserva mínima por conta** (Contas › banco › "Deixar sempre nesta conta"), com "Disponível para usar nesta conta".
+- Saldo desconhecido ou desatualizado não entra na conta e aparece como aviso (nunca zero); saldo do banco e da Savia: vale o mais recente; empate sem hora → "confira".
+- **Pagar** em três opções: Paguei agora · Já tinha pago · Ainda vai sair do banco. Mostra quanto fica na conta escolhida depois do pagamento; sem saldo pede "Registrar mesmo assim".
+- **"Já tinha pago"** quita sem tirar do ciclo atual e sem descontar o banco de novo (corrige o caso AT&T). Data do pagamento, do registro e do débito separadas.
+- "Para resolver agora" com ações rápidas (Pagar, Mover, Editar) por deslizar ou pelo botão ⋯ (teclado: Enter/Esc); atalhos Entrada · Gasto · Pagamento.
+- Perfil de teste **@gabi** (senha demo1234): dois bancos com reserva, pagamento processando, débito automático, conta desatualizada, poupança, conta em pesos atrasada.
+- Falhas antigas corrigidas: dependiam da data de hoje (planoFlexivel, hoje, pe003) — testes com relógio fixo.
+- Testes: `protecao.test.mjs` 17/17, todos os `tests/*.mjs` (23) ok; UI pe004_hoje 41/41, pe004_nav 99, hoje 36, pe003 37, pagamentos 32, saldo 17, b5 17, b51 17, fase3 40, fase4 31, fase5 31, redesign 29, rotas 44, acessibilidade 58. Carteira real e produção intocadas.
+
+## 2026-12-20 (2) — PE-004.1: navegação nova (branch `product-experience-004`, sem merge)
+- Barra fixa **Hoje | Planejar | Contas | Evoluir**; sem o menu "Mais". Perfil (inicial) no canto superior direito de toda página → Ajustes.
+- A Home virou **Evoluir** (jornada, objetivos, mascote); a página inicial é o **Hoje**. `/`, `/home` e o login levam ao Hoje; `/home/caminho` → `/evoluir/caminho`. Rotas antigas (`/dividas`, `/dividir`, `/ajustes/ganhos`, `#hash`) continuam.
+- **Planejar** é da base: "Meus ciclos" + "Planejar uma compra" (módulo que liga e desliga). **Contas** ganhou atalhos para Cartões e dívidas, Meus ganhos, Parcelamentos e Dividir (o que ficava no "Mais").
+- Ajustes › "Personalizar menu" → "O que eu uso" (sem a ordem do menu, que deixou de existir).
+- Testes: `tests/ui/pe004_nav.test.py` 99/99 (320, 390, desktop; rotas antigas; perfil não cobre nada; teclado). Atualizados para a nova navegação: rotas 44, redesign 29, fase4 31, fase5 31, saldo 18, acessibilidade 58 (axe). Sem regressão: b5 17, b51 17, fase3 40, pagamentos 32. Falhas que já existiam na `main` (dependem da data de hoje): hoje 2, pe003 1, planoFlexivel 1.
+
+## 2026-12-20 — PE-004 Savia Simplificada: proposta (branch `product-experience-004`)
+- `docs/PRODUCT_EXPERIENCE_004.md`: diagnóstico (A1–A11), nova navegação Hoje | Planejar | Contas | Evoluir, propostas visuais, fluxo de pagamentos, modelo da reserva de proteção, estratégia de dados, riscos.
+- Protótipo isolado com dados fictícios em `prototipos/pe004/` (estilos só com tokens em `styles/pe004.css`); capturas em `docs/pe004/`.
+- `tests/pe004_modelo.test.mjs` 12/12. App inalterado; aguardando aprovação.
+
 ## 2026-12-18 (2) — Bank Connect 002 publicado em produção; Bank Connect 001 encerrado
 - Cópia `savia_copias.wallet_carteiras_antes_bank_20261218_0450` (3/3, idêntica, não exposta).
 - **0018 em produção**: antes 4/4, depois 10/10; carteiras idênticas (versões 1, 1, 38); nenhum saldo virou zero.

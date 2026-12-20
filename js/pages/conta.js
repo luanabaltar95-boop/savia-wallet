@@ -67,7 +67,7 @@ export function renderConta(root, ctx) {
     ctx.ultimoUsuario = usuario;
     const s = await backend.sessao();
     ctx.conta = null;
-    ir("home");
+    ir("hoje");
     await abrirCarteira(ctx, { ...s, usuario });
   });
   root.querySelector("#ct-sair").onclick = async () => { await sairDaConta(ctx); ctx.rerender(); };

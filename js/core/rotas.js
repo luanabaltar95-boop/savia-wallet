@@ -71,9 +71,9 @@ export const caminhoDoModo = (modo) => `/${MODO_PATH[modo] || "login"}`;
 
 // Título da aba
 const TITULOS = {
-  home: "", hoje: "Pagamentos", contas: "Minhas contas", dividas: "Dívidas", dividir: "Dividir", planejar: "Planejar",
+  home: "", evoluir: "Evoluir", "evoluir/caminho": "Minha jornada", hoje: "Hoje", contas: "Minhas contas", dividas: "Dívidas", dividir: "Dividir", planejar: "Planejar",
   ajustes: "Ajustes", "ajustes/objetivo": "Meus objetivos", "ajustes/perfil": "Perfil", "ajustes/ciclo": "Meus ganhos",
-  "ajustes/seguranca": "Segurança", "ajustes/dados": "Meus dados", "home/caminho": "Minha jornada", extra: "Dinheiro extra",
+  "ajustes/seguranca": "Segurança", "ajustes/dados": "Meus dados", extra: "Dinheiro extra",
   entrar: "Entrar", criar: "Criar usuário", esqueci: "Esqueci minha senha", "nova-senha": "Nova senha", naoEncontrada: "Página não encontrada",
 };
 export function tituloDe(chave) {

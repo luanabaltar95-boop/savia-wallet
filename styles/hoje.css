@@ -275,3 +275,42 @@ body.arrastando-conta .org-destinos { display: grid; grid-template-columns: 1fr 
 .toast-acao { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 32px; padding: 0 var(--s1); }
 .toast.com-acao { animation-duration: 6s; }
 .hj-conferir { margin: var(--s2) 0 0; font-size: var(--t-sm); } .hj-conferir a { color: var(--lilac-ink); font-weight: 600; }
+
+/* =========================================================
+   PE-004.2 — topo do Hoje: Disponível para usar
+   ========================================================= */
+.disp-hero { padding: var(--s4); }
+.disp-lbl { margin: 0; color: var(--ink-2); font-size: var(--t-sm); font-weight: 600; }
+.disp-val { margin: var(--s1) 0 var(--s2); font-size: 36px; font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; color: var(--ink); }
+.disp-val.neg { color: var(--terra-ink); }
+.disp-barra { display: flex; height: 8px; border-radius: var(--r-full); background: var(--surface-2); overflow: hidden; margin: var(--s2) 0 var(--s3); }
+.disp-barra i { display: block; height: 100%; }
+.disp-barra .livre { background: var(--green); }
+.disp-barra .sai { background: var(--amber); }
+.disp-barra .prot { background: var(--lilac); }
+.disp-linhas { margin: 0; display: grid; }
+.disp-linhas > div { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.disp-linhas > div:first-child { border-top: 0; }
+.disp-linhas dt { color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.disp-linhas .sai dt::before, .disp-linhas .prot dt::before { content: ""; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--amber); }
+.disp-linhas .prot dt::before { background: var(--lilac); }
+.disp-linhas dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.disp-avisos { list-style: none; margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--amber-soft); color: var(--amber-ink); font-size: var(--t-xs); display: grid; gap: 2px; }
+.disp-avisos a { color: inherit; font-weight: 700; }
+.disp-nota { margin: var(--s2) 0 0; font-size: var(--t-xs); color: var(--ink-2); }
+.urg-card { padding-top: var(--s2); padding-bottom: var(--s2); }
+.urg-tit { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-md); margin: var(--s2) 0; }
+.prox-receb { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); margin: var(--s3) 0; border-radius: var(--r-lg); background: var(--brand-vanilla); color: var(--ink); }
+.prox-receb small { display: block; font-size: var(--t-xs); color: var(--ink-2); }
+.prox-receb > b { white-space: nowrap; }
+/* o previsto do ciclo deixa de ser o destaque */
+.entra-card.compacto .entra-disp { font-size: var(--t-lg); }
+.entra-card.compacto .entra-disp-lbl { font-size: var(--t-xs); }
+@media (max-width: 359px) { .disp-val { font-size: 32px; } .acao-r { font-size: 11.5px; } }
+/* PE-004.2: em 320px o rótulo quebra, o valor nunca sai do cartão */
+.disp-linhas dt { flex: 1 1 auto; min-width: 0; }
+.disp-linhas dd { flex: 0 0 auto; }
+.disp-linhas .sai dt::before, .disp-linhas .prot dt::before { flex: 0 0 8px; }
+.sec-dobra > summary h2 { flex: 1 1 auto; min-width: 0; }
+.sec-dobra > summary .total { flex: 0 0 auto; white-space: nowrap; }
+.sec-dobra > summary::after { flex: 0 0 auto; }

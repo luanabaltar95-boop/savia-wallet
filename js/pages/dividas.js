@@ -109,7 +109,7 @@ function abaPlano(ctx, t, sim) {
   return `${passo}${prio}${prog}${entender}
     <div class="atalhos-rapidos solto">
       ${seed.cartoes.length ? `<button type="button" class="atalho-r" data-cadastro="pagarCartao">${ICO.pagar}<span>Pagar cartão</span></button>` : ""}
-      <a class="atalho-r" href="/home">${ICO.objetivo}<span>Minha jornada</span></a>
+      <a class="atalho-r" href="/evoluir">${ICO.objetivo}<span>Minha jornada</span></a>
     </div>`;
 }
 

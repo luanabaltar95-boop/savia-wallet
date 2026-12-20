@@ -20,6 +20,7 @@ def check(c, n):
 
 async def contexto(b, w=390, h=844):
     c = await b.new_context(viewport={"width": w, "height": h})
+    await c.clock.set_fixed_time("2026-12-11T10:00:00")  # não depender do dia em que roda
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
     await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
     await c.route("https://open.er-api.com/**", lambda r: r.fulfill(content_type="application/json", body='{"result":"success","rates":{"USD":1,"BRL":5,"ARS":1000}}'))
@@ -78,10 +79,10 @@ async def main():
             # $215 = Mercado 110 + Transporte 35 + Cartão Azul 70: orçamento todo comprometido
             c = await contexto(b); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
             topo = await txt(pg, ".entra-card")
-            check(topo.startswith("Dinheiro previsto") and all(r in topo for r in ["Já pago", "Planejado", "a receber"]) and not any(x in topo for x in ["Falta cobrir", "Disponível agora", "Taxas e", "Contas no plano"]), "topo: dinheiro previsto, já pago e planejado; sem falta cobrir")
+            check(topo.startswith("Plano do ciclo · dinheiro previsto") and all(r in topo for r in ["Já pago", "Planejado"]) and ("a receber" in topo or "tudo recebido" in topo) and not any(x in topo for x in ["Falta cobrir", "Disponível agora", "Taxas e", "Contas no plano"]), "plano do ciclo (previsto, já pago, planejado) como card secundário; sem falta cobrir")
             check(await pg.locator(".hj-c").count() == 0 and "tem destino" in await txt(pg, "#plano-msg"), "sem os seis cards; mensagem: o dinheiro previsto já tem destino")
             main = await txt(pg, "main")
-            check(main.index("Dinheiro previsto") < main.index("No plano") < main.index("Próximos ciclos") < main.index("Pendências anteriores") < main.index("Como a Savia calculou") < main.index("Fechar semana"), "ordem: previsto, no plano, próximos ciclos, pendências anteriores, cálculo, fechar")
+            check(main.index("Disponível para usar") < main.index("Plano do ciclo") < main.index("No plano", main.index("Plano do ciclo")) < main.index("Próximos ciclos") < main.index("Pendências anteriores") < main.index("Como a Savia calculou") < main.index("Fechar semana"), "ordem: disponível para usar, plano do ciclo, no plano, próximos ciclos, pendências anteriores, cálculo, fechar")
             check(await pg.locator("#sec-semana").count() == 1 and main.count("No plano\n") + main.count("No plano ") >= 1, "uma única lista principal")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Pendências anteriores e Próximos ciclos começam fechados")
             check(await pg.locator(".entra-det").first.get_attribute("open") is None and await pg.locator(".entra-det.calc").get_attribute("open") is None, "entradas e cálculo fechados")
@@ -91,7 +92,7 @@ async def main():
             y0 = await topoY()
             await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
             det = await txt(pg, ".entra-det:not(.calc)"); calc = await txt(pg, ".entra-det.calc")
-            check("Outra entrada" in det and "Meus ganhos" in det and "Dinheiro previsto" in calc and "Já pago" in calc and "Planejado" in calc and "Ainda não recebido" in calc and "Nos bancos agora" in calc and "Falta cobrir" not in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
+            check("Outra entrada" in det and "Meus ganhos" in det and "Dinheiro previsto" in calc and "Já pago" in calc and "Planejado" in calc and ("Ainda não recebido" in calc or "tudo recebido" in await txt(pg, ".entra-card")) and "Nos bancos agora" in calc and "Falta cobrir" not in calc and "Disponível agora" not in det + calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
             check(await topoY() == y0, "número do plano no mesmo lugar com o cartão aberto")
             check("Com $" not in main and not await pg.locator(".aviso-falta").count() and "passa" not in await txt(pg, "#plano-msg"), "sem o bloco 'Com $X eu pago' e sem aviso quando cabe")
 

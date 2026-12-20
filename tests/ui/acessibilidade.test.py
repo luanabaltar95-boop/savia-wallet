@@ -73,7 +73,7 @@ async def dados(pg):
     return await pg.evaluate("(() => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); return M.dados[M.sessao]; })()")
 
 AXE_JS = os.environ.get("AXE") or next((p for p in ["node_modules/axe-core/axe.min.js", "/tmp/axe/node_modules/axe-core/axe.min.js"] if os.path.exists(os.path.join(RAIZ, p) if not p.startswith("/") else p)), None)
-TELAS = [("home", ""), ("home/caminho", ""), ("hoje", ""), ("hoje", "[data-abrir]"), ("hoje", ".atalho-r[data-cadastro=pagar]"),
+TELAS = [("evoluir", ""), ("evoluir/caminho", ""), ("planejar", ""), ("hoje", ""), ("hoje", "[data-abrir]"), ("hoje", ".atalho-r[data-cadastro=pagar]"),
   ("contas/bancos", ""), ("contas/bancos", "[data-banco-menu]"), ("contas/gastos", ""), ("contas/gastos", "[data-gs-menu]"), ("contas/pagar", ""),
   ("dividas", ""), ("dividas/cartoes", "[data-cartao-menu]"), ("dividas/outras", ""), ("dividir", ""), ("dividir", "[data-dv-abrir^=pagar]"),
   ("dividir/contas", ""), ("dividir/receber", ""), ("planejar", ""), ("ajustes", ""), ("ajustes/contas", ""), ("ajustes/menu", ""),
@@ -92,7 +92,7 @@ async def main():
                 print(f"\n== {w}px ==")
                 c = await contexto(b, w, hh); pg = await entrar(c, "ana"); await preparar(pg)
                 for rota, acao in TELAS:
-                    await ir(pg, "home"); await ir(pg, rota)
+                    await ir(pg, "evoluir"); await ir(pg, rota)
                     if acao: await pg.locator(acao).first.click(); await pg.wait_for_timeout(400)
                     await pg.add_script_tag(content=axe)
                     v = await pg.evaluate("""async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa'] } }))

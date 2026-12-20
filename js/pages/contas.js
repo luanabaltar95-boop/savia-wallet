@@ -12,13 +12,16 @@ import { syncNote } from "../core/sync.js";
 import { TIPOS, mascara, saldoBanco, salvarSaldo } from "../core/bancos.js";
 import { money, shortDate } from "../core/format.js";
 import { base, movimentos, previstoNaConta, transferir, apagarTransferencia } from "../core/saldo.js";
-import { toISO } from "../core/calendar.js";
-import { parte } from "../core/config.js";
-import { pagoDe } from "../core/plan.js";
+import { toISO, semanaAberta } from "../core/calendar.js";
+import { parte, getSeed } from "../core/config.js";
+import { pagoDe, buildWeek } from "../core/plan.js";
 import { emOutraMoeda, fmtMoeda } from "../core/cambio.js";
 import { listarContasPagar, FREQ_PAGAR } from "../core/contasPagar.js";
 import { field, select, esc, toast, menuLinha } from "../components/ui.js";
-import { ICO, icoCat } from "../components/icones.js";
+import { ICO, ICONE, icoCat } from "../components/icones.js";
+import { ativo } from "../core/modulos.js";
+import { protecaoDaConta, automaticosDaSemana } from "../core/protecao.js";
+import { extDoBanco } from "./hojeResumo.js";
 import { gastosListaHtml, bindGastos } from "./gastos.js";
 import { importarHtml, bindImportar } from "./importar.js";
 import { bindWeekNav } from "../components/weekNav.js";
@@ -41,11 +44,25 @@ export function renderContas(root, ctx) {
   const abas = `<nav class="areas" aria-label="Áreas de Minhas contas">${AREAS.map((a) => `<a href="/contas/${a.id}" class="area ${a.id === area ? "on" : ""}" ${a.id === area ? 'aria-current="page"' : ""}>${a.icon}<span>${a.label}</span></a>`).join("")}</nav>`;
   const corpo = bancoId ? detalheBanco(ctx, bancoId) : area === "gastos" ? areaGastos(ctx) : area === "pagar" ? areaPagar(ctx) : areaBancos(ctx);
   root.innerHTML = `
-    <header class="page-head"><h1>Minhas contas</h1></header>
+    <header class="page-head"><h1>Contas</h1></header>
     ${abas}
+    ${maisEmContas(ctx)}
     ${corpo}
     ${syncNote(ctx)}`;
   bindContas(root, ctx, { area, bancoId });
+}
+
+// PE-004: o que saiu do menu "Mais" mora aqui (cartões, dívidas, dividir, ganhos, parcelamentos).
+// Só aparece o que está ligado; desligar continua só escondendo.
+function maisEmContas(ctx) {
+  const { state } = ctx;
+  const itens = [
+    ativo(state, "dividas") && { href: "/dividas", icon: ICO.cartao, label: "Cartões e dívidas" },
+    { href: "/ajustes/ganhos", icon: ICONE.salario, label: "Meus ganhos" },
+    ativo(state, "financiamentos") && { href: "/ajustes/parcelamentos", icon: ICO.transferir, label: "Parcelamentos" },
+    ativo(state, "dividir") && { href: "/dividir", icon: ICO.pessoa, label: "Dividir" },
+  ].filter(Boolean);
+  return `<nav class="contas-mais" aria-label="Mais em Contas">${itens.map((i) => `<a href="${i.href}">${i.icon}<span>${i.label}</span></a>`).join("")}</nav>`;
 }
 
 // ---------- Bancos ----------
@@ -180,6 +197,7 @@ function detalheBanco(ctx, id) {
       <p class="hint">${bs && bs.em ? `Conferido em ${quando(bs.em)}${movs.length ? ` · ${movs.length} movimento${movs.length > 1 ? "s" : ""} depois` : ""}` : "Confira o saldo uma vez para o app calcular sozinho."}</p>
       ${vai.length ? `<p class="hint">Previsto cair: ${vai.map((x) => `${money(x.valor, true)} (${esc(x.nome)})`).join(" + ")}</p>` : ""}
     </section>
+    ${b.tipo !== "savings" ? protecaoHtml(ctx, b) : ""}
     <form class="card saldo-form" data-saldo="${esc(b.id)}" novalidate>
       <div class="card-head"><h2>Conferir saldo</h2></div>
       ${field({ id: `sd-${b.id}`, label: "Quanto o banco mostra agora", type: "text", attrs: 'inputmode="decimal"', value: "", placeholder: "0,00" })}
@@ -193,6 +211,31 @@ function detalheBanco(ctx, id) {
       <p class="hint">${Number(b.taxa) > 0 ? `Taxa mensal ${money(Number(b.taxa), true)}` : "Sem taxa mensal"}</p>
     </section>
     ${movs.length ? `<details class="card movs"><summary class="card-head"><h2>Movimentos</h2><span class="total">${movs.length}</span></summary><ul class="resumo-lista">${movs.slice(0, 30).map((m) => `<li><div class="rs-nome"><span>${esc(m.desc)}</span><small class="hint">${quando(m.ts)}</small></div><b class="num ${m.valor < 0 ? "" : "pos"}">${m.valor > 0 ? "+" : "−"}${money(Math.abs(m.valor), true)}</b>${m.transf ? `<button class="link danger" type="button" data-rm-transf="${esc(m.transf)}">apagar</button>` : ""}</li>`).join("")}</ul></details>` : ""}`;
+}
+
+// PE-004.2: quanto desta conta posso usar e a reserva de segurança dela
+function protecaoHtml(ctx, b) {
+  const { state } = ctx;
+  const week = buildWeek(getSeed(state), state, semanaAberta(state));
+  const p = protecaoDaConta(state, b, { ext: extDoBanco(ctx, b.id), automaticos: automaticosDaSemana(state, week)[b.id] || [] });
+  const linha = (rot, v) => `<div><dt>${rot}</dt><dd class="num">${v == null ? "—" : `${v < 0 ? "−" : ""}${money(Math.abs(v), true)}`}</dd></div>`;
+  const estado = p.base.estado === "desatualizado" ? "Saldo desatualizado: confira para voltar a contar." : p.base.estado === "desconhecido" ? "Sem saldo conhecido: confira uma vez." : "";
+  return `<section class="card prot-card" aria-labelledby="prot-t">
+      <h2 id="prot-t">Disponível para usar nesta conta</h2>
+      <p class="disp-val ${p.livre != null && p.livre < 0 ? "neg" : ""}">${p.livre == null ? "—" : `${p.livre < 0 ? "−" : ""}${money(Math.abs(p.livre), true)}`}</p>
+      ${estado ? `<p class="disp-avisos">${estado}</p>` : ""}
+      <dl class="disp-linhas">
+        ${linha(p.base.fonte === "banco" ? (p.base.qual === "disponivel" ? "Disponível no banco" : "Saldo no banco") : "Saldo (Savia)", p.base.valor)}
+        ${p.vaiSair > 0.004 ? linha("Ainda vai sair", -p.vaiSair) : ""}
+        ${p.refletidos.length ? `<div><dt>Já descontado pelo banco</dt><dd class="num">${money(p.refletidos.reduce((a, x) => a + x.valor, 0), true)}</dd></div>` : ""}
+        ${p.auto > 0.004 ? linha("Débitos automáticos", -p.auto) : ""}
+        ${p.reserva > 0.004 ? linha("Reserva de segurança", -p.reserva) : ""}
+      </dl>
+      <form class="reserva-form" data-reserva="${esc(b.id)}" novalidate>
+        ${field({ id: `rs-${b.id}`, label: "Deixar sempre nesta conta", type: "text", attrs: 'inputmode="decimal"', value: b.reserva ? String(b.reserva) : "", placeholder: "0,00", note: "Proteção do seu plano. O dinheiro continua no banco." })}
+        <button class="btn block" type="submit">Salvar reserva</button>
+      </form>
+    </section>`;
 }
 
 // ---------- Gastos ----------
@@ -217,6 +260,16 @@ function bindContas(root, ctx, { area, bancoId }) {
   root.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => { const v = ctx.verConta || {}; ctx.verConta = { ...v, [b.dataset.ver]: !v[b.dataset.ver] }; ctx.rerender(); }));
   root.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); toast("Copiado"); } catch { toast("Não consegui copiar neste navegador"); }
+  }));
+  root.querySelectorAll("[data-reserva]").forEach((f) => f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const b = (ctx.state.bancos || []).find((x) => x.id === f.dataset.reserva);
+    if (!b) return;
+    const txt = String(f.querySelector("input").value || "").trim().replace(/\./g, "").replace(",", ".");
+    const v = txt === "" ? 0 : Number(txt);
+    if (!(v >= 0)) { toast("Valor inválido"); return; }
+    b.reserva = Math.round(v * 100) / 100;
+    ctx.persist(); ctx.rerender(); toast(v > 0 ? "Reserva salva" : "Sem reserva");
   }));
   root.querySelectorAll("[data-saldo]").forEach((f) => f.addEventListener("submit", (e) => {
     e.preventDefault();

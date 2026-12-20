@@ -93,9 +93,9 @@ async def main():
             c = await contexto(b); pg = await entrar(c, "ana"); await preparar(pg)
 
             print("\n== Home ==")
-            await ir(pg, "home")
+            await ir(pg, "evoluir")
             t = await pg.locator("main").inner_text()
-            check("Olá, ana" in t and "Um passo de cada vez." in t, "cabeçalho curto e humano")
+            check("Evoluir" in t and "Sua vida, florescendo." in t, "cabeçalho curto e acolhedor (PE-004)")
             hr = await pg.locator(".home-resumo").inner_text()
             check(all(x in hr for x in ["Nos bancos", "Entradas", "Já paguei"]) and "previsto" in hr, "meu dinheiro: bancos, entradas (previsto com nome de previsto) e já paguei")
             check(t.index("Meu dinheiro") < t.index("Organizar pagamentos") < t.index("Minha jornada") < t.index("Meu planejamento"), "ordem: dinheiro, próxima ação, jornada, planejamento")
@@ -111,7 +111,7 @@ async def main():
             v0 = await pg.locator(".hr-c b").first.inner_text()
             await pg.click("#ocultar"); await pg.wait_for_timeout(300)
             check("•" in await pg.locator(".hr-c b").first.inner_text() and await pg.locator("#ocultar").get_attribute("aria-pressed") == "true", "ocultar valores esconde os números")
-            await pg.reload(); await pg.wait_for_timeout(1500); await ir(pg, "home")
+            await pg.reload(); await pg.wait_for_timeout(1500); await ir(pg, "evoluir")
             check("•" in await pg.locator(".hr-c b").first.inner_text(), "a escolha fica guardada neste aparelho")
             await pg.click("#ocultar"); await pg.wait_for_timeout(300)
             check(await pg.locator(".hr-c b").first.inner_text() == v0, "mostrar de novo traz o mesmo valor")
@@ -154,7 +154,7 @@ async def main():
             print("\n== Larguras ==")
             for w, hh in [(320, 640), (375, 812), (430, 932), (768, 1024), (1280, 900)]:
                 c = await contexto(b, w, hh); pg = await entrar(c, "ana"); await preparar(pg); ruins = []
-                for pag in ["home", "home/caminho", "planejar", "ajustes/objetivo"]:
+                for pag in ["evoluir", "evoluir/caminho", "planejar", "ajustes/objetivo"]:
                     await ir(pg, pag)
                     if await pg.evaluate("document.documentElement.scrollWidth") > w + 1: ruins.append(pag)
                 check(not ruins and not pg.erros, f"{w}px: sem rolagem horizontal {ruins} e sem erros {pg.erros[:1]}")
