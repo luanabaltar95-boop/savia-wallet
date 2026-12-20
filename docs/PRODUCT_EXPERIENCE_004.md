@@ -113,5 +113,8 @@ Onde entra no código: novo `js/core/protecao.js` (puro) usando `saldo.base`/`sa
 ## 11. Testes
 Desta entrega: `tests/pe004_modelo.test.mjs` (12/12) cobre 1 processando atrasado, 2 já descontado, 4 reserva por banco, 5 pagamento acima do disponível, 6 ciclo da data do pagamento, 14 saldo desatualizado, 15 desconhecido, 16 manual mais recente. Capturas 320/390/desktop sem rolagem horizontal. Os 20 testes do pedido entram em cada etapa, com a regressão completa.
 
-## 12. Próximo passo
-Aprovação da proposta visual e funcional (ou ajustes). Depois: PE-004.1 na mesma branch, com preview em modo demonstração.
+## 12. Andamento
+- **PE-004.1 (20/12):** aprovado e feito na branch — navegação, perfil no topo, Evoluir, Planejar da base, atalhos em Contas, rotas antigas. Testes no CHANGELOG. Falta nesta etapa: componentes globais do protótipo (`styles/pe004.css`) entram no app junto com as telas novas da 004.2 (para não haver duas versões convivendo).
+
+## 13. Próximo passo
+PE-004.2 — Proteção financeira (Disponível para usar, reserva por banco, processando, "já tinha pago" no ciclo certo, sem dupla contabilização), sob aprovação.

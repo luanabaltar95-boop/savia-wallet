@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 (2) — PE-004.1: navegação nova (branch `product-experience-004`, sem merge)
+- Barra fixa **Hoje | Planejar | Contas | Evoluir**; sem o menu "Mais". Perfil (inicial) no canto superior direito de toda página → Ajustes.
+- A Home virou **Evoluir** (jornada, objetivos, mascote); a página inicial é o **Hoje**. `/`, `/home` e o login levam ao Hoje; `/home/caminho` → `/evoluir/caminho`. Rotas antigas (`/dividas`, `/dividir`, `/ajustes/ganhos`, `#hash`) continuam.
+- **Planejar** é da base: "Meus ciclos" + "Planejar uma compra" (módulo que liga e desliga). **Contas** ganhou atalhos para Cartões e dívidas, Meus ganhos, Parcelamentos e Dividir (o que ficava no "Mais").
+- Ajustes › "Personalizar menu" → "O que eu uso" (sem a ordem do menu, que deixou de existir).
+- Testes: `tests/ui/pe004_nav.test.py` 99/99 (320, 390, desktop; rotas antigas; perfil não cobre nada; teclado). Atualizados para a nova navegação: rotas 44, redesign 29, fase4 31, fase5 31, saldo 18, acessibilidade 58 (axe). Sem regressão: b5 17, b51 17, fase3 40, pagamentos 32. Falhas que já existiam na `main` (dependem da data de hoje): hoje 2, pe003 1, planoFlexivel 1.
+
 ## 2026-12-20 — PE-004 Savia Simplificada: proposta (branch `product-experience-004`)
 - `docs/PRODUCT_EXPERIENCE_004.md`: diagnóstico (A1–A11), nova navegação Hoje | Planejar | Contas | Evoluir, propostas visuais, fluxo de pagamentos, modelo da reserva de proteção, estratégia de dados, riscos.
 - Protótipo isolado com dados fictícios em `prototipos/pe004/` (estilos só com tokens em `styles/pe004.css`); capturas em `docs/pe004/`.

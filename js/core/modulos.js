@@ -14,7 +14,7 @@ export const MODULOS = [
   { id: "dividas", label: "Dívidas e cartões", desc: "Cartões, dívidas e o que quitar primeiro", pagina: "dividas", blocos: ["cartoes", "dividas"], pergunta: "Tem cartões ou dívidas que quer quitar?" },
   { id: "financiamentos", label: "Financiamentos", desc: "Carro e compras parceladas", blocos: ["financiamentos"], pergunta: "Tem financiamento ou compras parceladas?" },
   { id: "moedas", label: "Moedas", desc: "Contas em outra moeda e câmbio", pergunta: "Paga contas em outra moeda?" },
-  { id: "planejar", label: "Planejar uma compra", desc: "Guardar para datas e ocasiões", pagina: "planejar", pergunta: "Quer guardar para datas e ocasiões?" },
+  { id: "planejar", label: "Planejar uma compra", desc: "Guardar para datas e ocasiões", pergunta: "Quer guardar para datas e ocasiões?" },
   { id: "metas", label: "Piso da semana", desc: "Quanto falta para o mínimo", pergunta: null },
   { id: "documentos", label: "Documentos", desc: "Contratos e comprovantes", emBreve: true },
 ];

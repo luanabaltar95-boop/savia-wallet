@@ -53,9 +53,9 @@ t("nunca vira outro site nem id de usuário na URL", () => {
 
 t("títulos", () => {
   eq(tituloDe("home"), "Savia");
-  eq(tituloDe("hoje"), "Pagamentos | Savia");
+  eq(tituloDe("hoje"), "Hoje | Savia");
   eq(tituloDe("contas/bancos"), "Minhas contas | Savia");
-  eq(tituloDe("home/caminho"), "Minha jornada | Savia");
+  eq(tituloDe("evoluir/caminho"), "Minha jornada | Savia");
   eq(tituloDe("ajustes/objetivo"), "Meus objetivos | Savia");
   eq(tituloDe("entrar"), "Entrar | Savia");
 });

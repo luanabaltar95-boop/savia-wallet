@@ -165,7 +165,7 @@ function montar(ctx, d, { pedirPagamento, pedirBanco }) {
   })));
   ctx.comecar = null;
   ctx.persist();
-  ir("home");
+  ir("hoje");
   ctx.rerender();
 }
 

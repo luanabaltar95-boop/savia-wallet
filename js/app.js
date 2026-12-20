@@ -22,6 +22,7 @@ import { setCiclo, semanaAberta, toISO } from "./core/calendar.js";
 import { dataTexto } from "./components/ui.js";
 import { renderAjustes } from "./pages/ajustes.js";
 import { renderHome } from "./pages/home.js";
+import { perfilHtml } from "./components/perfil.js";
 import { renderLogin, renderNovaSenha } from "./pages/login.js";
 import { renderNav, PAGINAS } from "./components/nav.js";
 import { paginaLiberada } from "./core/modulos.js";
@@ -67,14 +68,16 @@ function current() {
   ctx.naoEncontrada = false;
   const [h, sub] = rota.split("/");
   ctx.sub = sub || "";
-  if (!h) return "home";
+  if (!h) return "hoje";
+  // PE-004: a Home virou Evoluir (a jornada); a página inicial é o Hoje
+  if (h === "home") { ir(ctx.sub ? `evoluir/${ctx.sub}` : "hoje", { substituir: true }); return current(); }
   if (h === "compartilhado") return "dividir"; // nomes antigos
   if (h === "lyft") return "extra-lyft";
   if (h === "gastos") { ctx.sub = "gastos"; return "contas"; } // Gastos fica em Minhas contas
   if (/^extra-[a-z0-9-]+$/.test(h)) return h;
   if (PAGINAS.includes(h)) return h;
   ctx.naoEncontrada = true;
-  return "home";
+  return "hoje";
 }
 const MODOS_LOGIN = ["entrar", "criar", "esqueci"];
 
@@ -99,11 +102,11 @@ function render(opts = {}) {
     document.title = tituloDe(ctx.loginModo || "entrar");
     return renderLogin(main, ctx);
   }
-  // Com sessão: telas de acesso e a raiz levam para /home
-  if (ctx.publica || location.pathname === "/") { ir("home", { substituir: true }); page = current(); }
+  // Com sessão: telas de acesso e a raiz levam para /hoje
+  if (ctx.publica || location.pathname === "/") { ir("hoje", { substituir: true }); page = current(); }
   nav.hidden = false;
-  // Página de um módulo desligado: volta para a Home
-  if (!paginaLiberada(ctx.state, page.startsWith("extra-") ? "extra" : page)) page = "home";
+  // Página de um módulo desligado: volta para o Hoje
+  if (!paginaLiberada(ctx.state, page.startsWith("extra-") ? "extra" : page)) page = "hoje";
   definirFuso(fusoDe(ctx.state)); // fuso financeiro da pessoa ("que dia é hoje")
   setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
   ctx.seed = getSeed(ctx.state);
@@ -124,18 +127,18 @@ function render(opts = {}) {
     ctx.cicloAtual = assinatura;
   }
   if (!ctx.payday) ctx.payday = semanaAberta(ctx.state);
-  renderNav(nav, page, ctx.menuAberto, ctx.state);
+  renderNav(nav, page);
   // Página atual no <main> (o CSS usa para as colunas no desktop)
   main.dataset.pagina = `${page}${ctx.sub ? `/${ctx.sub}` : ""}`;
   document.title = tituloDe(ctx.naoEncontrada ? "naoEncontrada" : main.dataset.pagina);
   if (ctx.naoEncontrada) {
-    main.innerHTML = `<section class="card nao-encontrada"><h1>Página não encontrada</h1><p class="hint">Este endereço não existe no app.</p><a class="btn primary" href="/home">Ir para o início</a></section>`;
+    main.innerHTML = `<section class="card nao-encontrada"><h1>Página não encontrada</h1><p class="hint">Este endereço não existe no app.</p><a class="btn primary" href="/hoje">Ir para o Hoje</a></section>`;
     return;
   }
 
   // Primeira vez: monto o app com poucas perguntas
-  if (page === "home" && precisaComecar(ctx)) { nav.hidden = true; renderComecar(main, ctx); }
-  else if (page === "home") renderHome(main, ctx);
+  if (page === "hoje" && precisaComecar(ctx)) { nav.hidden = true; renderComecar(main, ctx); }
+  else if (page === "evoluir") renderHome(main, ctx);
   else if (page === "hoje") renderHoje(main, ctx);
   else if (page === "dividas") renderDividas(main, ctx);
   else if (page === "extra" || page.startsWith("extra-")) renderExtra(main, ctx, page);
@@ -144,6 +147,8 @@ function render(opts = {}) {
   else if (page === "dividir") renderDividir(main, ctx);
   else if (page === "ajustes") renderAjustes(main, ctx);
   else renderEmBreve(main, page);
+  // Perfil e Ajustes do aplicativo: canto superior direito de toda página (menos na própria)
+  if (!nav.hidden && !(page === "ajustes" && ["perfil", ""].includes(ctx.sub)) && !main.querySelector(".perfil-topo")) main.insertAdjacentHTML("afterbegin", perfilHtml(ctx));
   // Folha de cadastro aberta: continua aberta (e com o que já foi digitado) em qualquer redesenho
   if (!!ctx.cadastro !== !!document.getElementById("cadastro")) desenharCadastro(ctx);
 
@@ -173,7 +178,7 @@ document.addEventListener("click", (e) => {
   if (a) ctx.openSec = a.dataset.abrirSec;
 }, true);
 // Trocou de página (link, voltar/avançar, ir()): redesenha do topo
-const navegou = () => { ctx.menuAberto = false; render(); window.scrollTo(0, 0); };
+const navegou = () => { render(); window.scrollTo(0, 0); };
 window.addEventListener("popstate", navegou);
 window.addEventListener("savia:rota", navegou);
 window.addEventListener("hashchange", () => {
@@ -203,20 +208,6 @@ document.addEventListener("click", (e) => {
   ir(rota);
 });
 
-// "Mais" (páginas): abre/fecha sem redesenhar a página
-const menu = (estado) => {
-  ctx.menuAberto = estado;
-  renderNav(nav, current(), estado, ctx.state);
-  const alvo = estado && nav.querySelector(".menu-sheet .menu-item");
-  if (alvo) alvo.focus();
-  else if (!estado && ctx.voltarFoco) { nav.querySelector(`#${ctx.voltarFoco}`)?.focus(); }
-};
-nav.addEventListener("click", (e) => {
-  // não deixa o clique chegar ao "fechar ao tocar fora" (o botão é redesenhado)
-  if (e.target.closest("#mais, [data-close]")) e.stopPropagation();
-  if (e.target.closest("#mais")) { ctx.voltarFoco = "mais"; menu(ctx.menuAberto === "mais" ? false : "mais"); }
-  else if (e.target.closest("[data-close]")) menu(false);
-});
 // Botões de qualquer página que abrem um cadastro: data-cadastro="gasto|pagar|banco|cartao"
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-cadastro]");
@@ -224,9 +215,5 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   abrirCadastro(ctx, b.dataset.cadastro, { categoria: b.dataset.cat || undefined, cartao: b.dataset.cartao || undefined, vence: b.dataset.vence || undefined });
 });
-document.addEventListener("click", (e) => {
-  if (ctx.menuAberto && !e.target.closest("#nav")) { ctx.menuAberto = false; renderNav(nav, current(), false, ctx.state); }
-});
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ctx.menuAberto) menu(false); });
 render();
 if (AMBIENTE.nome !== "indisponivel") iniciar(ctx);

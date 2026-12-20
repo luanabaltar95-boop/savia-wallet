@@ -208,7 +208,7 @@ function linha(sec, r, i, state) {
 // Telas de Ajustes (#ajustes/<id>). O índice é um menu; nenhuma tela abre formulário sozinha.
 const TELAS = {
   ciclo: "Meus ganhos", bancos: "Bancos", contas: "Contas a pagar", cartoes: "Cartões", dividas: "Dívidas", financiamentos: "Parcelamentos",
-  objetivo: "Meus objetivos", conexoes: "Conexões", menu: "Personalizar menu", cambio: "Moedas e câmbio", fuso: "Fuso horário",
+  objetivo: "Meus objetivos", conexoes: "Conexões", menu: "O que eu uso", cambio: "Moedas e câmbio", fuso: "Fuso horário",
   perfil: "Meu perfil", seguranca: "Segurança", dados: "Meus dados", senha: "Trocar senha", email: "Trocar e-mail",
 };
 const SETA_V = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>`;
@@ -237,7 +237,7 @@ function menuAjustes(ctx) {
       ativo(state, "dividir") ? linha("conexoes", ICO.pessoa, "Conexões", "") : "",
     ])}
     ${grupo("Meu aplicativo", [
-      linha("menu", ICO.menu, "Personalizar menu", ""),
+      linha("menu", ICO.menu, "O que eu uso", ""),
       ativo(state, "moedas") ? linha("cambio", ICO.moedas, "Moedas e câmbio", moedaBase(state)) : "",
       linha("fuso", ICO.pagar, "Fuso horário", fusoResumo(state)),
       linha("seguranca", ICO.cadeado, "Segurança", ""),

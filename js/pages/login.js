@@ -89,7 +89,7 @@ export function renderLogin(root, ctx) {
       ctx.ultimoUsuario = s.usuario;
       try { localStorage.setItem("savia-wallet-ultimo", s.usuario); } catch { /* nada */ }
       ctx.loginModo = null;
-      if (!location.pathname.match(/^\/(home|hoje|contas|dividir|dividas|planejar|objetivos|ajustes|perfil|extra)/)) ir("home", { substituir: true });
+      if (!location.pathname.match(/^\/(home|hoje|contas|dividir|dividas|planejar|evoluir|objetivos|ajustes|perfil|extra)/)) ir("hoje", { substituir: true });
       await abrirCarteira(ctx, s);
     } catch (err) {
       btn.disabled = false;

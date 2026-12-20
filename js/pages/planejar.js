@@ -7,6 +7,7 @@
 // Cada estado tem uma ação. As opções e o impacto detalhado continuam
 // em "Ver os detalhes". Nada é gravado até eu escolher.
 // =========================================================
+import { ativo } from "../core/modulos.js";
 import { syncNote } from "../core/sync.js";
 import { avaliarCompra, primeiraDataQueCabe, novoPedido, parcelasTexto } from "../core/pedidos.js";
 import { toISO, fromISO, addDays, nextPayday } from "../core/calendar.js";
@@ -83,8 +84,18 @@ function resultadoHtml(ctx) {
       : `<button class="btn" type="button" data-pl-outra>Mudar valor ou data</button>`);
 }
 
+const CICLOS_HTML = `<section class="card pl-ciclos" aria-labelledby="pl-ciclos-t"><h2 id="pl-ciclos-t">Meus ciclos</h2>
+      <p class="hint">Organizar as próximas semanas, mover e adiar contas.</p>
+      <a class="btn block" href="/hoje">Organizar no Hoje</a></section>`;
+
 export function renderPlanejar(root, ctx) {
   const { seed, state, persist } = ctx;
+  // PE-004: Planejar é da base; "Planejar uma compra" continua um módulo que se liga e desliga
+  if (!ativo(state, "planejar")) {
+    root.innerHTML = `<header class="page-head"><h1>Planejar</h1></header>${CICLOS_HTML}
+      <p class="hint">Planejar uma compra está desligado. <a href="/ajustes/menu">Ligar</a></p>`;
+    return;
+  }
   const d = ctx.planDraft || {};
   const f = ctx.planForm || { cat: "", quando: "mes", moeda: moedaBase(state) };
   const pedidos = state.pedidos || [];
@@ -106,7 +117,9 @@ export function renderPlanejar(root, ctx) {
   }).join("");
 
   root.innerHTML = `
-    <header class="page-head"><h1>Planejar uma compra</h1></header>
+    <header class="page-head"><h1>Planejar</h1></header>
+    ${CICLOS_HTML}
+    <h2 class="pl-sec">Planejar uma compra</h2>
 
     <form class="card pl-form" id="pedido" novalidate>
       <h2 class="pl-q">O que você quer comprar?</h2>

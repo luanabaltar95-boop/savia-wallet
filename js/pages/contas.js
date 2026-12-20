@@ -18,7 +18,8 @@ import { pagoDe } from "../core/plan.js";
 import { emOutraMoeda, fmtMoeda } from "../core/cambio.js";
 import { listarContasPagar, FREQ_PAGAR } from "../core/contasPagar.js";
 import { field, select, esc, toast, menuLinha } from "../components/ui.js";
-import { ICO, icoCat } from "../components/icones.js";
+import { ICO, ICONE, icoCat } from "../components/icones.js";
+import { ativo } from "../core/modulos.js";
 import { gastosListaHtml, bindGastos } from "./gastos.js";
 import { importarHtml, bindImportar } from "./importar.js";
 import { bindWeekNav } from "../components/weekNav.js";
@@ -41,11 +42,25 @@ export function renderContas(root, ctx) {
   const abas = `<nav class="areas" aria-label="Áreas de Minhas contas">${AREAS.map((a) => `<a href="/contas/${a.id}" class="area ${a.id === area ? "on" : ""}" ${a.id === area ? 'aria-current="page"' : ""}>${a.icon}<span>${a.label}</span></a>`).join("")}</nav>`;
   const corpo = bancoId ? detalheBanco(ctx, bancoId) : area === "gastos" ? areaGastos(ctx) : area === "pagar" ? areaPagar(ctx) : areaBancos(ctx);
   root.innerHTML = `
-    <header class="page-head"><h1>Minhas contas</h1></header>
+    <header class="page-head"><h1>Contas</h1></header>
     ${abas}
+    ${maisEmContas(ctx)}
     ${corpo}
     ${syncNote(ctx)}`;
   bindContas(root, ctx, { area, bancoId });
+}
+
+// PE-004: o que saiu do menu "Mais" mora aqui (cartões, dívidas, dividir, ganhos, parcelamentos).
+// Só aparece o que está ligado; desligar continua só escondendo.
+function maisEmContas(ctx) {
+  const { state } = ctx;
+  const itens = [
+    ativo(state, "dividas") && { href: "/dividas", icon: ICO.cartao, label: "Cartões e dívidas" },
+    { href: "/ajustes/ganhos", icon: ICONE.salario, label: "Meus ganhos" },
+    ativo(state, "financiamentos") && { href: "/ajustes/parcelamentos", icon: ICO.transferir, label: "Parcelamentos" },
+    ativo(state, "dividir") && { href: "/dividir", icon: ICO.pessoa, label: "Dividir" },
+  ].filter(Boolean);
+  return `<nav class="contas-mais" aria-label="Mais em Contas">${itens.map((i) => `<a href="${i.href}">${i.icon}<span>${i.label}</span></a>`).join("")}</nav>`;
 }
 
 // ---------- Bancos ----------

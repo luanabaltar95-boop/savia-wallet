@@ -64,10 +64,10 @@ async def main():
             check("Nos bancos agora" in calc and "não entra nesta conta" in calc, "'Como a Savia calculou' mostra o saldo do banco como informação, fora da conta")
 
             print("\n== 2. Mesmo saldo em Home, Hoje e Bancos ==")
-            await h.ir(pg, "home"); hm = await pg.evaluate("""() => { const c = [...document.querySelectorAll('*')].find(x => x.children.length && x.firstElementChild && x.firstElementChild.textContent.trim() === 'Nos bancos'); return c ? c.textContent : ''; }""")
+            await h.ir(pg, "evoluir"); hm = await pg.evaluate("""() => { const c = [...document.querySelectorAll('*')].find(x => x.children.length && x.firstElementChild && x.firstElementChild.textContent.trim() === 'Nos bancos'); return c ? c.textContent : ''; }""")
             await h.ir(pg, "contas/bancos"); bk = await pg.locator("main").inner_text()
             v = (depois["banco"] or "").split(" · ")[0]
-            check(v and v in hm, f"Home mostra o mesmo saldo da Hoje ({v})")
+            check(v and v in hm, f"Evoluir mostra o mesmo saldo da Hoje ({v})")
             check(v and v.replace("− ", "-").lstrip("-") in bk.replace("−", "-"), "Bancos mostra o mesmo total")
 
             print("\n== 3. Mudar o valor de uma entrada recalcula ==")

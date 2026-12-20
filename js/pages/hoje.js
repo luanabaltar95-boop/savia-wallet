@@ -384,7 +384,7 @@ export function renderHoje(root, ctx) {
     fica.length ? `<p class="hint">Fora do plano atual. Continuam registradas, com a data original.</p><ul class="resumo-lista">${fica.map(linhaFica).join("")}</ul>` : `<p class="hint">Nada fora do plano atual.</p>`, "fica-card");
 
   root.innerHTML = `
-    ${weekNav(payday, "Meu plano", subRotulo, "", rotulo)}
+    ${weekNav(payday, "Hoje", subRotulo, "", rotulo)}
     ${topo}
     ${prioHtml}
     ${listaHtml}

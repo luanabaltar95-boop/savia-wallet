@@ -794,3 +794,19 @@ label.check { display: flex; gap: var(--s2); align-items: flex-start; margin: va
 .cm-proposta { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--green-soft, #eef7f1); }
 .cm-proposta p { margin: 0; }
 .cm-outras { flex-wrap: wrap; }
+
+/* PE-004 — perfil no canto superior direito (todas as páginas) */
+.app { position: relative; }
+.perfil-topo { position: absolute; top: calc(var(--s3) + env(safe-area-inset-top)); right: var(--s4); z-index: 5; width: 40px; height: 40px; border-radius: var(--r-full); background: var(--green-soft); color: var(--green); display: grid; place-items: center; font-weight: 700; font-size: var(--t-sm); text-decoration: none; }
+.perfil-topo:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+body.com-faixa .perfil-topo { top: calc(var(--s3) + 14px + env(safe-area-inset-top)); }
+.app > .perfil-topo + .page-head, .app > .perfil-topo + * > .page-head:first-child { padding-right: 64px; }
+
+/* PE-004 — atalhos de Contas (o que antes ficava em "Mais") */
+.contas-mais { display: flex; gap: var(--s2); overflow-x: auto; margin: 0 0 var(--s3); padding-bottom: 2px; scrollbar-width: none; }
+.contas-mais::-webkit-scrollbar { display: none; }
+.contas-mais a { display: inline-flex; align-items: center; gap: var(--s2); flex: none; min-height: 40px; padding: 0 var(--s3); border-radius: var(--r-full); background: var(--surface); color: var(--ink); text-decoration: none; font-size: var(--t-xs); font-weight: 600; box-shadow: var(--shadow); }
+.contas-mais a svg { width: 18px; height: 18px; color: var(--green); }
+.pl-ciclos { display: grid; gap: var(--s2); }
+.pl-ciclos h2, .pl-sec { font-size: var(--t-md); margin: 0; }
+.pl-sec { margin: var(--s4) 0 var(--s2); }
