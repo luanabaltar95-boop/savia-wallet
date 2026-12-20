@@ -116,7 +116,7 @@ async def main():
             await pg.reload(); await pg.wait_for_timeout(2000); await ir(pg, "hoje"); await pg.wait_for_timeout(1200)
             hj = pg.locator(".hj-conferir")
             check(await hj.count() == 1 and "para conferir" in await hj.inner_text(), "Hoje: link discreto para conferir movimentos")
-            await foto(pg, "04_hoje_link_390", ".entra-card")
+            await foto(pg, "04_hoje_link_390", ".ciclo-resumo")
             check(not pg.erros, f"sem erros {pg.erros[:1]}")
             ruim = await pg.evaluate("document.documentElement.scrollWidth") > 391
             check(not ruim, "390px sem rolagem horizontal")

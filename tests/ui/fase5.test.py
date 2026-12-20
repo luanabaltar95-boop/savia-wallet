@@ -156,7 +156,7 @@ async def main():
             r1 = await pg.locator(".home-resumo").bounding_box(); r2 = await pg.locator(".jornada-card").bounding_box()
             check(r2["x"] > r1["x"] + r1["width"] - 1 and abs(r2["y"] - r1["y"]) < 2, "Home em duas colunas (jornada à direita)")
             await ir(pg, "hoje")
-            e1 = await pg.locator(".entra-card").bounding_box(); e2 = await pg.locator(".plano-card").bounding_box()
+            e1 = await pg.locator(".ciclo-resumo").bounding_box(); e2 = await pg.locator(".plano-card").bounding_box()
             check(e2["x"] > e1["x"] + e1["width"] - 1, "Hoje em duas colunas (lista à direita)")
             await c.close()
             c = await contexto(b, 390, 844); pg = await entrar(c, "ana"); await preparar(pg); await ir(pg, "evoluir")

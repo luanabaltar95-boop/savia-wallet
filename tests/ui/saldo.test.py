@@ -32,10 +32,11 @@ async def mexer(pg, js):
 
 async def plano(pg):
     await h.ir(pg, "hoje")
+    # PE-004.3: o resumo do ciclo (resta) e "Como a Savia calculou" (composição, banco como informação)
     return await pg.evaluate("""() => { const t = (s) => (document.querySelector(s) || {}).textContent || null;
-      const leg = Object.fromEntries([...document.querySelectorAll('.entra-card .bp-legenda li')].map(li => [li.className, li.querySelector('b').textContent]));
-      return { previsto: t('#plano-num'), msg: t('#plano-msg'), jaPago: leg.pago || null, planejado: leg.plano || null, livre: leg.livre || null,
-        banco: t('.hj-banco .num'), guardado: [...document.querySelectorAll('.disp-nota')].filter(x => x.textContent.includes('Guardado fora')).map(x => [...x.querySelectorAll('.num')].map(n => n.textContent)).flat(), atencao: t('.prio-card') }; }""")
+      const calc = Object.fromEntries([...document.querySelectorAll('.calc-card dl.orc > div')].map(d => [d.querySelector('dt').firstChild.textContent.trim(), d.querySelector('dd').textContent]));
+      return { previsto: calc['Dinheiro previsto'] || null, msg: t('.cr-risco'), jaPago: t('.cr-linhas .pago dd'), resta: t('.cr-linhas .resta dd'), planejado: calc['Planejado'] || null, livre: calc['Livre'] || calc['Passa do previsto'] || null,
+        banco: calc['Nos bancos agora'] || null, atencao: t('.prio-card') }; }""")
 
 async def main():
     subprocess.call(["pkill", "-f", "servidor.py 8766"])
@@ -59,7 +60,7 @@ async def main():
             depois = await plano(pg)
             t = await pg.locator("main").inner_text()
             check("Taxas e" not in t and "Ajuste com o banco" not in t and "Disponível agora" not in t and "Falta cobrir" not in t, "Hoje sem 'Taxas e ajustes', 'Disponível agora' e 'Falta cobrir'")
-            check(all(depois[k] == antes[k] for k in ["previsto", "msg", "jaPago", "planejado", "livre", "atencao"]), "plano do ciclo igual antes e depois de atualizar o saldo")
+            check(all(depois[k] == antes[k] for k in ["previsto", "msg", "jaPago", "resta", "planejado", "livre", "atencao"]), "plano do ciclo igual antes e depois de atualizar o saldo")
             await pg.click(".entra-det.calc > summary"); calc = await pg.locator(".entra-det.calc").inner_text()
             check("Nos bancos agora" in calc and "não entra nesta conta" in calc, "'Como a Savia calculou' mostra o saldo do banco como informação, fora da conta")
 
@@ -67,9 +68,9 @@ async def main():
             await h.ir(pg, "evoluir"); hm = await pg.evaluate("""() => { const c = [...document.querySelectorAll('*')].find(x => x.children.length && x.firstElementChild && x.firstElementChild.textContent.trim() === 'Nos bancos'); return c ? c.textContent : ''; }""")
             await h.ir(pg, "contas/bancos"); bk = await pg.locator("main").inner_text()
             v = (depois["banco"] or "").split(" · ")[0]
-            # PE-004.2: na Hoje a poupança aparece como "Guardado fora"; na Evoluir entra no total dos bancos
-            total = num(v) + sum(num(g) for g in depois.get("guardado") or [])
-            check(v and abs(num(re.search(r"Nos bancos\s*([^a-z]+)", hm).group(1)) - total) < 0.01, f"Evoluir mostra o mesmo total da Hoje (bancos + guardado fora = {total:.2f})")
+            # PE-004.3: na Hoje o total dos bancos fica em "Como a Savia calculou" (informação, fora da conta)
+            total = num(v)
+            check(v and abs(num(re.search(r"Nos bancos\s*([^a-z]+)", hm).group(1)) - total) < 0.01, f"Evoluir mostra o mesmo total da Hoje ({total:.2f})")
             check(v and v.replace("− ", "-").lstrip("-") in bk.replace("−", "-"), "Bancos mostra o mesmo total")
 
             print("\n== 3. Mudar o valor de uma entrada recalcula ==")

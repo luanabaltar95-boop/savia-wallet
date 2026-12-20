@@ -79,7 +79,7 @@ async def main():
             await pg.click("#passo-acao"); await pg.wait_for_timeout(500)
             check(await pg.evaluate("location.pathname") == "/hoje/atrasadas" and await pg.evaluate("document.activeElement.id") == "tit-atrasadas" and await pg.locator("#sec-atrasadas").get_attribute("open") is not None, "'Revisar contas atrasadas' abre Hoje com as atrasadas abertas")
             t = (await pg.locator("main").inner_text()).lower()  # títulos podem vir em maiúsculas (CSS)
-            check(t.index("dinheiro previsto") < t.index("no plano") < t.index("próximos ciclos") < t.index("pendências anteriores") < t.index("como a savia calculou") < t.index("fechar semana") and "falta cobrir" not in t, "Hoje: dinheiro previsto, no plano, próximos ciclos, pendências anteriores, cálculo e fechar no fim")
+            check(t.index("resta" if "resta do pagamento" in t else "previsto") < t.index("para pagar") < t.index("pendências anteriores") < t.index("próximos ciclos") < t.index("como a savia calculou") < t.index("fechar semana") and "falta cobrir" not in t, "Hoje: resumo, para pagar, pendências, próximos ciclos, cálculo e fechar no fim")
             check("Apagar os incêndios" not in await pg.content(), "'Apagar os incêndios' saiu")
             await c.close()
             # Mesmo cenário com uma conta que passou da semana anterior sem pagar

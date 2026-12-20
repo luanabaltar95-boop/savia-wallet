@@ -1,9 +1,10 @@
 // =========================================================
 // DESLIZAR (PE-004.2) — linhas com ações escondidas: o gesto REVELA, o toque CONFIRMA.
-//   .dz-linha > .dz-frente (+ botão .dz-mais) e .dz-acoes (botões reais)
+//   [data-dz] > .dz-frente e .dz-acoes (botões reais). PE-004.3: sem "⋯" na linha; a alternativa
+//   sem gesto é tocar na linha (detalhes com as mesmas ações). [data-dz-abrir] continua opcional.
 //   · só abre com movimento horizontal claro (|dx| > 40 px e > 1,5 × |dy|): rolar a página não abre
 //   · uma aberta por vez; tocar fora fecha
-//   · alternativa sem gesto: o botão "⋯" (toque, mouse, teclado com Enter/Espaço); Esc fecha
+//   · Esc fecha
 //   · as ações nunca rodam só por deslizar
 // =========================================================
 export function ativarDeslizar(root) {

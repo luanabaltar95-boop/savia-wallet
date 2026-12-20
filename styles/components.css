@@ -821,16 +821,8 @@ body.com-faixa .perfil-topo { top: calc(var(--s3) + 14px + env(safe-area-inset-t
 .selo.antes { background: var(--lilac-soft); color: var(--lilac-ink); }
 .selo.pago { background: var(--green-soft); color: var(--green-ink); }
 
-/* Ações rápidas (ícone + rótulo curto) */
-.acoes-rapidas { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: var(--s3) 0; }
-.acao-r { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 72px; padding: var(--s3) var(--s2); border: 0; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font: inherit; font-size: var(--t-xs); font-weight: 600; cursor: pointer; }
-.acao-r-ic { width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; background: var(--green-soft); color: var(--green); }
-.acao-r.gasto .acao-r-ic { background: var(--terra-soft); color: var(--terra-ink); }
-.acao-r.pag .acao-r-ic { background: var(--lilac-soft); color: var(--lilac-ink); }
-.acao-r:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
-
 /* Linha com ações ao deslizar (components/deslizar.js) */
-.dz-lista { list-style: none; margin: 0; padding: 0; }
+
 .dz-linha { position: relative; overflow: hidden; border-top: 1px solid var(--line); }
 .dz-lista > .dz-linha:first-child { border-top: 0; }
 .dz-frente { position: relative; z-index: 1; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 36px; align-items: center; gap: var(--s3); padding: var(--s3) 0; background: var(--surface); transition: transform .18s ease; touch-action: pan-y; }
@@ -861,9 +853,6 @@ body.com-faixa .perfil-topo { top: calc(var(--s3) + 14px + env(safe-area-inset-t
 .pg-mais summary { cursor: pointer; font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); padding: var(--s2) 0; }
 .pg-parte { display: flex; gap: var(--s2); align-items: center; font-size: var(--t-sm); margin: var(--s2) 0; }
 
-/* Escolher conta (ação rápida Pagamento) */
-.esc-lista { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s1); max-height: 50vh; overflow: auto; }
-.esc-item { width: 100%; display: flex; justify-content: space-between; gap: var(--s3); align-items: center; min-height: 48px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); text-align: left; cursor: pointer; }
 /* PE-004.2: no detalhe do banco o formulário de conferência fica em coluna (o campo não espreme) */
 form.card.saldo-form { display: grid; gap: var(--s2); align-items: stretch; }
 form.card.saldo-form .erro-campo:empty { display: none; }
