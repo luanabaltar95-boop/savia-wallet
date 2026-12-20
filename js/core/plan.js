@@ -89,7 +89,7 @@ export function pagamento(state, iso, id) {
 }
 
 export function jurosDa(state, iso) {
-  return Object.values(state.pagos[iso] || {}).reduce((a, p) => a + (p && typeof p === "object" ? Number(p.juros) || 0 : 0), 0);
+  return Object.values(state.pagos[iso] || {}).reduce((a, p) => a + (p && typeof p === "object" && !p.anterior ? Number(p.juros) || 0 : 0), 0);
 }
 
 // Quanto ainda falta de um item (considera pagamento parcial registrado)
@@ -300,6 +300,11 @@ function buildWeekRaw(seed, state, payday, iso) {
   const incluidos = (state.incluidos || {})[iso] || {};
   const marcar = (i) => {
     const p = pagos[i.id];
+    // PE-004.2 "Já tinha pago": quita o compromisso deste ciclo sem usar o dinheiro dele
+    // (o dinheiro saiu antes, em p.data). Fica travado com valor 0 na distribuição; o valor pago fica em pagoAntes.
+    if (p && typeof p === "object" && p.anterior) {
+      return [{ ...i, travado: true, original: i.valor, valor: 0, pagoAntes: { valor: Math.round(((Number(p.valor) || 0) + (Number(p.juros) || 0)) * 100) / 100, data: p.data || null } }];
+    }
     if (p && typeof p === "object") {
       const saiu = (Number(p.valor) || 0) + (Number(p.juros) || 0);
       // Paguei tudo: conta o que saiu (pode ser mais, ex.: cartão acima do mínimo). Parte: só o que saiu; o resto passa adiante

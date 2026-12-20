@@ -35,7 +35,7 @@ async def plano(pg):
     return await pg.evaluate("""() => { const t = (s) => (document.querySelector(s) || {}).textContent || null;
       const leg = Object.fromEntries([...document.querySelectorAll('.entra-card .bp-legenda li')].map(li => [li.className, li.querySelector('b').textContent]));
       return { previsto: t('#plano-num'), msg: t('#plano-msg'), jaPago: leg.pago || null, planejado: leg.plano || null, livre: leg.livre || null,
-        banco: t('.hj-banco .num'), atencao: t('.prio-card') }; }""")
+        banco: t('.hj-banco .num'), guardado: [...document.querySelectorAll('.disp-nota')].filter(x => x.textContent.includes('Guardado fora')).map(x => [...x.querySelectorAll('.num')].map(n => n.textContent)).flat(), atencao: t('.prio-card') }; }""")
 
 async def main():
     subprocess.call(["pkill", "-f", "servidor.py 8766"])
@@ -67,7 +67,9 @@ async def main():
             await h.ir(pg, "evoluir"); hm = await pg.evaluate("""() => { const c = [...document.querySelectorAll('*')].find(x => x.children.length && x.firstElementChild && x.firstElementChild.textContent.trim() === 'Nos bancos'); return c ? c.textContent : ''; }""")
             await h.ir(pg, "contas/bancos"); bk = await pg.locator("main").inner_text()
             v = (depois["banco"] or "").split(" · ")[0]
-            check(v and v in hm, f"Evoluir mostra o mesmo saldo da Hoje ({v})")
+            # PE-004.2: na Hoje a poupança aparece como "Guardado fora"; na Evoluir entra no total dos bancos
+            total = num(v) + sum(num(g) for g in depois.get("guardado") or [])
+            check(v and abs(num(re.search(r"Nos bancos\s*([^a-z]+)", hm).group(1)) - total) < 0.01, f"Evoluir mostra o mesmo total da Hoje (bancos + guardado fora = {total:.2f})")
             check(v and v.replace("− ", "-").lstrip("-") in bk.replace("−", "-"), "Bancos mostra o mesmo total")
 
             print("\n== 3. Mudar o valor de uma entrada recalcula ==")

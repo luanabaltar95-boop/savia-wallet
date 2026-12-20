@@ -30,7 +30,7 @@ export function estadoPagamento(state, iso, id, hoje = hojeISO()) {
   if (devolvido > 0.005) return { estado: devolvido >= valor - 0.005 ? "devolvido" : "devolvido_parcial", valor, devolvido, efetivo: r2(valor - devolvido) };
   // Informado como feito (ou pendente no banco) é processando; com data futura e sem essa marca, agendado
   if (p.agendado === true) return { estado: !p.processando && p.data && p.data > hoje ? "agendado" : "processando", valor, data: p.data || null };
-  return { estado: "pago", valor, data: p.data || null };
+  return { estado: "pago", valor, data: p.data || null, ...(p.anterior ? { anterior: true } : {}) };
 }
 
 export const ROTULO = Object.freeze({
@@ -87,4 +87,26 @@ export function aplicarTransacao(state, { iso, id, nome, banco, conta, isoRegist
     state.pagos = { ...(state.pagos || {}), [iso]: { ...((state.pagos || {})[iso] || {}), [id]: novo } };
   }
   return { aplicado: true, estado: estadoPagamento(state, iso, id).estado };
+}
+
+// ---------------------------------------------------------
+// PE-004.2 — registrar um pagamento de três jeitos, com as datas separadas:
+//   data          dia em que eu paguei
+//   registradoEm  quando eu contei para a Savia
+//   saiuEm        quando o banco debitou (confirmarSaida ou a transação do banco)
+//   modo "agora"       paguei agora (data futura = agendado)
+//   modo "anterior"    já tinha pago: quita o compromisso deste ciclo SEM usar o dinheiro dele
+//                      (plan.buildWeek, caixa e saldo leem p.anterior); a saída conta na data do pagamento
+//   modo "processando" ainda vai sair do banco: protegido até confirmar
+// O registro continua em state.pagos[iso][id] (mesmo lugar de sempre): conciliação, devoluções
+// e semanas fechadas não mudam.
+// ---------------------------------------------------------
+export const MODOS_PAGAMENTO = ["agora", "anterior", "processando"];
+export function registroDePagamento({ modo = "agora", valor, juros = 0, data, quitado = true, banco = null, nome = "" }, agora = Date.now()) {
+  const hoje = hojeISO(agora);
+  const dia = data || hoje;
+  const reg = { valor: n(valor), juros: n(juros), data: dia, quitado, banco, ts: agora, registradoEm: agora, nome };
+  if (modo === "anterior") return { ...reg, data: dia > hoje ? hoje : dia, anterior: true };
+  if (modo === "processando") return comoProcessando({ ...reg, data: dia > hoje ? hoje : dia });
+  return dia > hoje ? { ...reg, agendado: true } : reg;
 }

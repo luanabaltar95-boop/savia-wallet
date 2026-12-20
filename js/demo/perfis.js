@@ -8,6 +8,8 @@
 //   @dani   renda variável (freela), recebe a cada 15 dias, organizar
 //   @eva    já concluiu um objetivo (notebook) e segue com a reserva
 //   @novo   carteira vazia (primeiro acesso)
+//   @gabi   PE-004.2: dois bancos com reserva, pagamento processando, débito automático,
+//           banco com saldo velho, conta em pesos, conta já paga antes e uma que não cabe
 // =========================================================
 export const SENHA_DEMO = "demo1234";
 
@@ -16,6 +18,8 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
 const dias = (n) => { const d = hoje(); d.setDate(d.getDate() + n); return d; };
 // Próxima sexta (ou hoje, se for sexta): o atraso entra no plano aberto
 const proximaSexta = () => { const d = hoje(); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7)); return d; };
+// Dia do mês n dias depois do pagamento aberto (para a conta cair neste ciclo)
+const noCiclo = (n) => { const d = proximaSexta(); d.setDate(d.getDate() + n); return d.getDate(); };
 const conferido = (valor) => ({ saldo: valor, saldoEm: Date.now() - 86400000 });
 const base = (config, extra = {}) => ({ renda: {}, pagos: {}, lyft: [], pedidos: [], juntas: [], movs: [], recebimentos: [], gasolina: [], config: { onboarding: true, ciclo: { tipo: "semanal", diaSemana: 5 }, moeda: "USD", ...config }, ...extra, updatedAt: Date.now() });
 
@@ -100,5 +104,29 @@ export function perfisDemo() {
     }, { bancos: [{ id: "corrente", banco: "Banco Exemplo", tipo: "checking", ...conferido(1100) }, { id: "poupanca-eva", banco: "Poupança Exemplo", tipo: "savings", ...conferido(1800) }, { id: "reserva-eva", banco: "Reserva Exemplo", tipo: "savings", ...conferido(900) }] }),
 
     novo: { renda: {}, pagos: {}, config: {}, updatedAt: Date.now() },
+
+    // Proteção financeira (PE-004.2). Ciclo aberto = próxima sexta.
+    gabi: base({
+      entradas: [{ id: "en-1", nome: "Salário", tipo: "fixo", valor: 1550, dia: "5", conta: "azul", divisao: [] }],
+      metas: { piso: 1550, meta: 1550, turbo: 1550 },
+      semanais: [{ id: "s1", nome: "Passeador", valor: 137.49, grupo: "vida" }, { id: "s2", nome: "Comida dos cachorros", valor: 62.49, grupo: "vida" }],
+      mensais: [
+        { id: "aluguel", nome: "Aluguel (minha parte)", valor: 200, dia: noCiclo(1), freq: "mensal", categoria: "moradia", grupo: "contas" },
+        { id: "celular", nome: "Celular", valor: 67.38, dia: noCiclo(1), freq: "mensal", categoria: "assinaturas", grupo: "contas" },
+        { id: "internet", nome: "Internet", valor: 40, dia: noCiclo(2), freq: "mensal", categoria: "assinaturas", grupo: "contas" },
+        { id: "stream", nome: "Streaming", valor: 15, dia: noCiclo(3), freq: "mensal", categoria: "assinaturas", grupo: "contas", debito: "norte" },
+      ],
+      pontuais: [{ id: "cond", nome: "Condomínio de dezembro", valor: 789.37, moeda: "ARS", valorMoeda: 1263104.03, semana: iso(proximaSexta()), atrasado: true, grupo: "contas", acao: "pagar", categoria: "moradia" }],
+    }, {
+      bancos: [
+        { id: "azul", banco: "Banco Azul", tipo: "checking", saldo: 500, saldoEm: Date.now() - 3600000, reserva: 50 },
+        { id: "norte", banco: "Banco Norte", tipo: "checking", saldo: 180, saldoEm: Date.now() - 7200000 },
+        { id: "laranja", banco: "Conta Laranja", tipo: "checking", saldo: 90, saldoEm: Date.now() - 9 * 86400000 },
+        { id: "verde", banco: "Poupança Verde", tipo: "savings", saldo: 1200, saldoEm: Date.now() - 86400000 },
+      ],
+      cotacoes: { ARS: { taxa: 1600.15, fonte: "pagamento", em: Date.now() } },
+      // Aluguel: já informei que paguei, o banco ainda não debitou
+      pagos: { [iso(proximaSexta())]: { aluguel: { valor: 200, juros: 0, data: iso(hoje()), quitado: true, banco: "azul", ts: Date.now() - 600000, registradoEm: Date.now() - 600000, nome: "Aluguel (minha parte)", agendado: true, processando: true } } },
+    }),
   };
 }

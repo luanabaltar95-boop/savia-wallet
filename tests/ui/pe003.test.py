@@ -22,6 +22,8 @@ def check(c, n):
 
 async def contexto(b, w=390, h=844):
     c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2)
+    # Relógio fixo (sexta, dia de pagamento): o teste não pode depender do dia em que roda
+    await c.clock.set_fixed_time("2026-12-11T10:00:00")
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
     await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
     await c.route("https://open.er-api.com/**", lambda r: r.fulfill(content_type="application/json", body='{"result":"success","rates":{"USD":1,"BRL":5,"ARS":1000}}'))
@@ -147,7 +149,7 @@ async def main():
             linha_p = caixas.first.locator("xpath=ancestor::li[1]")
             nome_p = await linha_p.locator(".ct-nome").inner_text()
             await caixas.first.click(); await pg.wait_for_timeout(300)
-            await pg.locator("#pay-sheet label:has-text('Ainda processando')").click()
+            await pg.locator("#pay-sheet label:has-text('Ainda vai sair do banco')").click()
             await foto(pg, "06_pagar_processando_390")
             await pg.click("#pay-sheet button[type=submit]"); await pg.wait_for_timeout(500)
             lt = await pg.locator("#sec-semana .ct-linha", has_text=nome_p).first.inner_text()

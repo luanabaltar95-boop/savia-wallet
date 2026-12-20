@@ -40,7 +40,11 @@ import { compromissosDaSemana, proporPlano, registrarCompromisso } from "../core
 import { renderFechada } from "./hojeFechada.js";
 import { classificarCiclo, distribuicao } from "../core/ciclo.js";
 import * as PM from "../core/planoManual.js";
-import { estadoPagamento, ROTULO, confirmarSaida, comoProcessando } from "../core/estadoPagamento.js";
+import { estadoPagamento, ROTULO, confirmarSaida, registroDePagamento } from "../core/estadoPagamento.js";
+import { folhaPagamentoHtml, ligarFolhaPagamento, lerFolha } from "./pagamentoFolha.js";
+import { impactoDoPagamento, automaticosDaSemana, disponivelParaUsar } from "../core/protecao.js";
+import { resumoHojeHtml, extDoBanco, urgentesDaSemana } from "./hojeResumo.js";
+import { ativarDeslizar } from "../components/deslizar.js";
 import { devolucoesDe, devolvivel, devolvidoAoCaixa, taxasDevolucao, desfazerDevolucao } from "../core/devolucoes.js";
 import { totalSaindo } from "../core/saldo.js";
 import { folhaDevolucaoHtml, bindDevolucao } from "./devolucaoFolha.js";
@@ -254,7 +258,6 @@ export function renderHoje(root, ctx) {
   // Processando: o banco ainda mostra o dinheiro, mas ele não está livre
   const saindo = r2(contasCorrentes(state).reduce((a, b) => a + totalSaindo(state, b.id), 0));
   const bancosTxt = !temBanco || rec.saldoFonte === "pendente" ? "" : `${rec.saldo < 0 ? "− " : ""}${money(Math.abs(rec.saldo), true)}${rec.saldoFonte === "estimativa" ? " · parte a conferir" : ""}`;
-  const saindoTxt = bancosTxt && saindo > 0.005 ? ` · <span class="hj-saindo">${money(saindo, true)} ainda vai sair</span>` : "";
   const voltou = devolvidoAoCaixa(state, iso), taxaDv = taxasDevolucao(state, iso);
   // B5 (preview/demonstração): quantos movimentos do banco esperam minha decisão. Só lê o Supabase.
   if (podeTerBancos()) carregarBancos(ctx); // só carrega se o servidor liberou esta pessoa
@@ -284,15 +287,21 @@ export function renderHoje(root, ctx) {
     { cls: "plano", rotulo: "Planejado", valor: dist.planejado, texto: money(dist.planejado, true) },
     { cls: "livre", rotulo: "Livre", valor: dist.livre, texto: money(dist.livre, true) },
   ];
-  const topo = `<section class="card entra-card" aria-label="Dinheiro previsto ${PER_DESTA}">
-      <p class="entra-disp-lbl">Dinheiro previsto</p>
+  // PE-004.2: o topo é o Disponível para usar (hojeResumo.js). O previsto do ciclo vira um card
+  // secundário: é plano, não dinheiro na conta.
+  const autosSemana = automaticosDaSemana(state, week);
+  const disp = disponivelParaUsar(state, { week, extDe: (id) => extDoBanco(ctx, id) });
+  const paraAgora = urgentesDaSemana(state, week, hojeISO);
+  const proxDia = din.aReceber > 0.005 ? payday : pagamentoSeguinte(payday);
+  const proxValor = din.aReceber > 0.005 ? din.aReceber : rendaEfetiva(seed, state, toISO(pagamentoSeguinte(payday))).valor;
+  const resumo = resumoHojeHtml({ disp, urgentes: paraAgora, proximo: proxValor > 0.005 ? { dia: diaMes(proxDia), valor: proxValor } : null, nConferir });
+  const topo = `<section class="card entra-card compacto" aria-label="Plano ${PER_DESTA}: dinheiro previsto">
+      <p class="entra-disp-lbl">Plano do ciclo · dinheiro previsto</p>
       <b class="entra-disp num" id="plano-num">${money(dist.previsto, true)}</b>
       <p class="hj-sub">${din.aReceber > 0.005 ? `${din.recebido > 0.005 ? `${money(din.recebido, true)} já caiu · ` : ""}${money(din.aReceber, true)} a receber${efetiva.previsao ? "" : ` até ${diaMes(payday)}`}` : "tudo recebido ✓"}</p>
       ${barraPlano(Math.max(dist.previsto, dist.jaPago + dist.planejado), partesDist)}
       <ul class="bp-legenda">${partesDist.filter((x) => x.valor > 0.005 || x.cls !== "livre").map((x) => `<li class="${x.cls}"><i aria-hidden="true"></i>${x.rotulo} <b class="num">${x.texto}</b></li>`).join("")}</ul>
       <p class="hj-msg" id="plano-msg">${msgPlano}</p>
-      ${bancosTxt ? `<p class="hj-banco"><a href="/contas/bancos">Nos bancos agora</a> <span class="num">${bancosTxt}</span>${saindoTxt}</p>` : ""}
-      ${nConferir ? `<p class="hj-conferir"><a href="/contas/bancos">${nConferir} ${nConferir === 1 ? "movimento do banco" : "movimentos do banco"} para conferir</a></p>` : ""}
       <details class="entra-det" data-dobra="entradas" ${aberto.entradas ? "open" : ""}>
         <summary>Entradas${nEntradas ? ` <span class="cont">${nEntradas}</span>` : ""}</summary>
         <div class="entra-corpo">
@@ -385,8 +394,9 @@ export function renderHoje(root, ctx) {
 
   root.innerHTML = `
     ${weekNav(payday, "Hoje", subRotulo, "", rotulo)}
-    ${topo}
+    ${resumo}
     ${prioHtml}
+    ${topo}
     ${listaHtml}
     ${pagasHtml}
     ${ficaHtml}
@@ -396,6 +406,7 @@ export function renderHoje(root, ctx) {
     <button class="btn block" id="fechar-semana">Fechar ${PER}</button>
     ${syncNote(ctx)}
     ${folhaPagar()}
+    ${folhaEscolherPagamento()}
     ${folhaDetalhe()}
     ${folhaMover()}
     ${folhaDevolucaoHtml(ctx)}
@@ -412,26 +423,23 @@ export function renderHoje(root, ctx) {
     if (!itemPagar) return "";
     const sugerido = r2((cover[itemPagar.id] || 0) > 0 && !ctx.pagarFora ? cover[itemPagar.id] : itemPagar.valor);
     const moedaItem = emOutraMoeda(state, itemPagar) ? itemPagar.moeda : null;
-    const contasPg = contasCorrentes(state).map((b) => ({ id: b.id, label: b.banco }));
-    return `<div class="sheet-backdrop">
-      <form class="sheet" id="pay-sheet" role="dialog" aria-modal="true" aria-labelledby="pg-title" novalidate>
-        <div class="sheet-grip"></div>
-        <h2 id="pg-title">Confirmar pagamento</h2>
-        <p class="hint">${esc(itemPagar.nome)} · previsto ${money(itemPagar.valor, true)}${moedaItem ? ` (${fmtMoeda(Math.round(itemPagar.valorMoeda), moedaItem)})` : ""}</p>
-        <div class="fields">
-          ${moedaItem ? field({ id: "pg-orig", label: `Paguei em ${moedaItem}`, value: Math.round(itemPagar.valorMoeda) }) : ""}
-          ${field({ id: "pg-valor", label: moedaItem ? "Saiu da conta" : "Valor pago", value: sugerido, prefix: simbolo() })}
-          ${field({ id: "pg-juros", label: "Juros / multa", value: "", prefix: simbolo(), placeholder: "0,00" })}
-          ${field({ id: "pg-data", label: "Data do pagamento ou do agendamento", type: "date", value: hojeISO, note: '<span id="pg-agendado"></span>' })}
-          ${contasPg.length > 1 ? select({ id: "pg-banco", label: "Saiu de", options: contasPg, value: bancoDoItem(state, itemPagar.id) }) : ""}
-        </div>
-        ${itemPagar.semParcial ? `<p class="hint">Essa conta só aceita o valor inteiro.</p>` : segmented({ name: "pg-tipo", label: "Essa conta", options: [{ id: "tudo", label: "Paguei tudo" }, { id: "parte", label: "Paguei uma parte" }], value: "tudo" })}
-        <div id="pg-saida-box">${segmented({ name: "pg-saida", label: "Já saiu da conta?", options: [{ id: "saiu", label: "Já saiu" }, { id: "processando", label: "Ainda processando" }], value: "saiu" })}
-          <p class="hint" id="pg-saida-dica">Ainda processando: o dinheiro fica reservado no plano e fora do livre até eu confirmar que saiu.</p></div>
-        <div class="sheet-total"><span>Total que saiu</span><b id="pg-total">${money(sugerido, true)}</b></div>
-        <div class="folha-acoes"><button class="btn" type="button" id="pg-cancel">Cancelar</button><button class="btn primary" type="submit">Confirmar pagamento</button></div>
-      </form>
-    </div>`;
+    return folhaPagamentoHtml({
+      item: itemPagar, sugerido, moedaItem, valorMoeda: itemPagar.valorMoeda,
+      fmtOrig: moedaItem ? fmtMoeda(Math.round(itemPagar.valorMoeda), moedaItem) : "",
+      contas: contasCorrentes(state).filter((b) => b.tipo !== "savings").map((b) => ({ id: b.id, label: b.banco })),
+      bancoPadrao: bancoDoItem(state, itemPagar.id), hoje: hojeISO, semParcial: itemPagar.semParcial,
+    });
+  }
+
+  // Ação rápida "Pagamento": escolho qual conta paguei (as abertas do ciclo)
+  function folhaEscolherPagamento() {
+    if (!ctx.escolherPagar) return "";
+    const abertas = week.items.filter((i) => !i.debito && !pagamento(state, iso, i.id) && i.valor > 0.004 && !String(i.id).startsWith("c:"));
+    return `<div class="sheet-backdrop"><div class="sheet" id="esc-sheet" role="dialog" aria-modal="true" aria-labelledby="esc-t">
+      <div class="sheet-grip"></div><h2 id="esc-t">Qual conta?</h2>
+      ${abertas.length ? `<ul class="esc-lista">${abertas.map((i) => `<li><button type="button" class="esc-item" data-esc-pagar="${esc(i.id)}"><span>${esc(i.nome)}</span><b class="num">${money(i.valor, true)}</b></button></li>`).join("")}</ul>` : `<p class="hint">Nenhuma conta aberta neste ciclo.</p>`}
+      <div class="folha-acoes"><button class="btn" type="button" data-cadastro="pagar">Outra conta</button><button class="btn" type="button" id="esc-fechar">Fechar</button></div>
+    </div></div>`;
   }
 
   // Detalhes de uma conta (tocar na linha): os dados e as ações
@@ -750,6 +758,23 @@ export function renderHoje(root, ctx) {
   };
 
   // Detalhes
+  // PE-004.2: ações rápidas, "Para resolver agora" (deslizar revela; tocar confirma) e escolher conta
+  root.querySelector("#ar-entrada")?.addEventListener("click", () => {
+    const d = root.querySelector('[data-dobra="entradas"]'); if (d) d.open = true;
+    root.querySelector("#av-abrir")?.click();
+  });
+  root.querySelector("#ar-pagamento")?.addEventListener("click", () => { ctx.escolherPagar = true; ctx.rerender(); });
+  root.querySelectorAll("[data-urg-pagar]").forEach((b) => (b.onclick = () => { ctx.pagarItem = b.dataset.urgPagar; ctx.pagarFora = false; ctx.rerender(); }));
+  root.querySelectorAll("[data-urg-mover]").forEach((b) => (b.onclick = () => { ctx.mover = b.dataset.urgMover; ctx.rerender(); }));
+  root.querySelectorAll("[data-urg-editar]").forEach((b) => (b.onclick = () => { ctx.detalhe = b.dataset.urgEditar; ctx.rerender(); }));
+  ativarDeslizar(root);
+  const escSheet = ligarFolha("#esc-sheet", () => { ctx.escolherPagar = false; ctx.rerender(); });
+  if (escSheet) {
+    escSheet.querySelectorAll("[data-esc-pagar]").forEach((b) => (b.onclick = () => { ctx.escolherPagar = false; ctx.pagarItem = b.dataset.escPagar; ctx.pagarFora = false; ctx.rerender(); }));
+    escSheet.querySelector("#esc-fechar").onclick = () => { ctx.escolherPagar = false; ctx.rerender(); };
+    escSheet.querySelector("[data-cadastro]")?.addEventListener("click", () => { ctx.escolherPagar = false; });
+  }
+
   const det = ligarFolha("#det-sheet", () => { const id = ctx.detalhe; ctx.detalhe = null; ctx.rerender(); document.querySelector(`[data-abrir="${CSS.escape(id)}"]`)?.focus(); });
   if (det) {
     const id = ctx.detalhe;
@@ -936,43 +961,23 @@ export function renderHoje(root, ctx) {
   if (sheet) {
     const item = porId.get(ctx.pagarItem);
     const fechar = () => { ctx.pagarItem = null; ctx.pagarFora = false; ctx.rerender(); };
-    const total = () => {
-      const v = Number(sheet.querySelector("#pg-valor").value) || 0;
-      const j = Number(sheet.querySelector("#pg-juros").value) || 0;
-      sheet.querySelector("#pg-total").textContent = money(v + j, true);
-    };
-    sheet.addEventListener("input", total);
-    // Data futura = pagamento agendado: o valor já conta como comprometido
-    const dt = sheet.querySelector("#pg-data"), ag = sheet.querySelector("#pg-agendado");
-    const saidaBox = sheet.querySelector("#pg-saida-box");
-    const agendado = () => {
-      const futuro = dt.value > toISO(new Date());
-      if (ag) ag.textContent = futuro ? "Fica agendado: esse valor já conta como comprometido." : "";
-      if (saidaBox) saidaBox.hidden = futuro; // data futura já é "agendado"
-    };
-    agendado();
-    dt.addEventListener("input", agendado); dt.addEventListener("change", agendado);
+    const bancoPadrao = bancoDoItem(state, item.id);
+    ligarFolhaPagamento(sheet, {
+      hoje: hojeISO, bancoPadrao, diaTexto: (d) => diaMes(fromISO(d)),
+      impacto: (banco, valor) => impactoDoPagamento(state, banco, valor, { ext: extDoBanco(ctx, banco), automaticos: autosSemana[banco] || [] }),
+    });
     sheet.querySelector("#pg-cancel").onclick = fechar;
     sheet.addEventListener("submit", (e) => {
       e.preventDefault();
-      const valor = Number(sheet.querySelector("#pg-valor").value);
-      const juros = Number(sheet.querySelector("#pg-juros").value) || 0;
-      const data = sheet.querySelector("#pg-data").value || toISO(new Date());
-      if (!(valor >= 0)) return;
-      const tipoEl = sheet.querySelector('input[name="pg-tipo"]:checked');
-      const quitado = !tipoEl || tipoEl.value === "tudo";
-      const bancoEl = sheet.querySelector("#pg-banco");
-      const banco = bancoEl ? bancoEl.value : contaPrincipal(state);
-      const proc = (sheet.querySelector('input[name="pg-saida"]:checked') || {}).value === "processando" && data <= toISO(new Date());
-      let reg = { valor, juros, data, quitado, banco, ts: Date.now(), nome: item.nome, ...(data > toISO(new Date()) ? { agendado: true } : {}) };
-      if (proc) reg = comoProcessando(reg);
+      const f = lerFolha(sheet, hojeISO);
+      if (!(f.valor >= 0)) return;
+      let reg = registroDePagamento({ modo: f.modo, valor: f.valor, juros: f.juros, data: f.data, quitado: f.quitado, banco: f.banco || bancoPadrao || contaPrincipal(state), nome: item.nome });
       if (item.grupo === "colchao") reg.para = contaDoGuardar(state, item).id;
-      const origEl = sheet.querySelector("#pg-orig");
-      if (origEl && Number(origEl.value) > 0) { reg.moeda = item.moeda; reg.valorMoeda = Number(origEl.value); aprender(state, item.moeda, reg.valorMoeda, valor); }
+      if (f.orig > 0 && item.moeda) { reg.moeda = item.moeda; reg.valorMoeda = f.orig; aprender(state, item.moeda, reg.valorMoeda, f.valor); }
       state.pagos[iso] = { ...(state.pagos[iso] || {}), [item.id]: reg };
-      if (item.cartao) addMov(state, { id: `pg:${iso}:${item.id}`, cartao: item.cartao, tipo: "pagamento", valor, semana: iso, desc: item.nome, data });
+      if (item.cartao) addMov(state, { id: `pg:${iso}:${item.id}`, cartao: item.cartao, tipo: "pagamento", valor: f.valor, semana: iso, desc: item.nome, data: reg.data });
       ctx.pagarItem = null; ctx.pagarFora = false;
-      salvar(proc ? "Processando: reservado até sair da conta" : "");
+      salvar(f.modo === "processando" ? "Protegido até sair do banco" : f.modo === "anterior" ? "Quitada · não saiu deste ciclo" : "");
     });
     sheet.querySelector("#pg-valor").focus();
   }

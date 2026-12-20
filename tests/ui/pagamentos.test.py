@@ -53,7 +53,7 @@ async def main():
                 await ir(pg, "hoje")
                 check(("semana de" in (await pg.locator(".periodo-txt").inner_text()).lower() or "ciclo de" in (await pg.locator(".periodo-txt").inner_text()).lower()) and "pagamento de" in (await pg.locator(".periodo-txt").inner_text()).lower(), "seletor diz de quais dias são as contas")
                 cd = await pg.locator(".entra-card").inner_text()
-                check("Disponível agora" not in cd and "Dinheiro previsto" in cd and "a receber" in cd and "Planejado" in cd and "Falta cobrir" not in cd, "topo: dinheiro previsto e a distribuição")
+                check("Disponível agora" not in cd and "dinheiro previsto" in cd.lower() and "a receber" in cd and "Planejado" in cd and "Falta cobrir" not in cd, "topo: dinheiro previsto e a distribuição")
                 pr = await pg.locator(".prio-card").inner_text() if await pg.locator(".prio-card").count() else ""
                 check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "Falta garantir" in pr and "No plano" in pr, "cartão sem dinheiro: precisa de atenção, com quanto falta garantir")
                 FALTA = ".prio-card .at-nums .falta dd"

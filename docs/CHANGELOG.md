@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-20 (3) — PE-004.2: proteção financeira na Hoje (branch `product-experience-004`, sem merge)
+- **Disponível para usar** em destaque, separado de: nos bancos, ainda vai sair, protegido (reserva + débitos automáticos), guardado fora (poupança) e próximo recebimento (previsto). Dinheiro previsto foi para o cartão secundário "Plano do ciclo".
+- **Reserva mínima por conta** (Contas › banco › "Deixar sempre nesta conta"), com "Disponível para usar nesta conta".
+- Saldo desconhecido ou desatualizado não entra na conta e aparece como aviso (nunca zero); saldo do banco e da Savia: vale o mais recente; empate sem hora → "confira".
+- **Pagar** em três opções: Paguei agora · Já tinha pago · Ainda vai sair do banco. Mostra quanto fica na conta escolhida depois do pagamento; sem saldo pede "Registrar mesmo assim".
+- **"Já tinha pago"** quita sem tirar do ciclo atual e sem descontar o banco de novo (corrige o caso AT&T). Data do pagamento, do registro e do débito separadas.
+- "Para resolver agora" com ações rápidas (Pagar, Mover, Editar) por deslizar ou pelo botão ⋯ (teclado: Enter/Esc); atalhos Entrada · Gasto · Pagamento.
+- Perfil de teste **@gabi** (senha demo1234): dois bancos com reserva, pagamento processando, débito automático, conta desatualizada, poupança, conta em pesos atrasada.
+- Falhas antigas corrigidas: dependiam da data de hoje (planoFlexivel, hoje, pe003) — testes com relógio fixo.
+- Testes: `protecao.test.mjs` 17/17, todos os `tests/*.mjs` (23) ok; UI pe004_hoje 41/41, pe004_nav 99, hoje 36, pe003 37, pagamentos 32, saldo 17, b5 17, b51 17, fase3 40, fase4 31, fase5 31, redesign 29, rotas 44, acessibilidade 58. Carteira real e produção intocadas.
+
 ## 2026-12-20 (2) — PE-004.1: navegação nova (branch `product-experience-004`, sem merge)
 - Barra fixa **Hoje | Planejar | Contas | Evoluir**; sem o menu "Mais". Perfil (inicial) no canto superior direito de toda página → Ajustes.
 - A Home virou **Evoluir** (jornada, objetivos, mascote); a página inicial é o **Hoje**. `/`, `/home` e o login levam ao Hoje; `/home/caminho` → `/evoluir/caminho`. Rotas antigas (`/dividas`, `/dividir`, `/ajustes/ganhos`, `#hash`) continuam.

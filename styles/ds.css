@@ -451,9 +451,10 @@ div.dv-c-info { cursor: default; }
   .app[data-pagina="evoluir"] > .jornada-card { grid-column: 2; grid-row: 2 / span 4; }
   /* Hoje: disponível e prioridade à esquerda; a lista e o resto à direita */
   .app[data-pagina^="hoje"] > .entra-card, .app[data-pagina^="hoje"] > .prio-card { grid-column: 1; }
+  .app[data-pagina^="hoje"] > .disp-hero, .app[data-pagina^="hoje"] > .acoes-rapidas, .app[data-pagina^="hoje"] > .urg-card, .app[data-pagina^="hoje"] > .prox-receb, .app[data-pagina^="hoje"] > .calc-card { grid-column: 1; }
   .app[data-pagina^="hoje"] > .sec-dobra, .app[data-pagina^="hoje"] > #fechar-aviso, .app[data-pagina^="hoje"] > #fechar-semana { grid-column: 1; }
-  .app[data-pagina^="hoje"] { grid-template-rows: auto repeat(7, auto) 1fr; }
-  .app[data-pagina^="hoje"] > .plano-card { grid-column: 2; grid-row: 2 / span 8; }
+  .app[data-pagina^="hoje"] { grid-template-rows: auto repeat(11, auto) 1fr; }
+  .app[data-pagina^="hoje"] > .plano-card { grid-column: 2; grid-row: 2 / span 12; }
   /* Ajustes: grupos do menu lado a lado */
   .app[data-pagina="ajustes"] > .grupo-menu { grid-column: auto; }
   /* Dívidas: plano em duas colunas (passo e prioridade | números e explicação) */

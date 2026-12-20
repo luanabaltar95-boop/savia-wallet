@@ -116,5 +116,7 @@ Desta entrega: `tests/pe004_modelo.test.mjs` (12/12) cobre 1 processando atrasad
 ## 12. Andamento
 - **PE-004.1 (20/12):** aprovado e feito na branch — navegação, perfil no topo, Evoluir, Planejar da base, atalhos em Contas, rotas antigas. Testes no CHANGELOG. Falta nesta etapa: componentes globais do protótipo (`styles/pe004.css`) entram no app junto com as telas novas da 004.2 (para não haver duas versões convivendo).
 
+- **PE-004.2 (20/12):** feito na branch — Disponível para usar (`core/protecao.js`), reserva por conta, três modos de pagamento (`pagamentoFolha.js`), "já tinha pago" fora do ciclo atual, impacto por conta, ações por deslizar (`components/deslizar.js`), perfil @gabi. ADR-032. Testes no CHANGELOG.
+
 ## 13. Próximo passo
-PE-004.2 — Proteção financeira (Disponível para usar, reserva por banco, processando, "já tinha pago" no ciclo certo, sem dupla contabilização), sob aprovação.
+Aprovação da PE-004.2 pelo preview. Depois: PE-004.3 — editar a Hoje (trazer, trocar, mover contas; valor em dólar de conta em outra moeda) e painel de custo fixo/previsões (Evoluir).

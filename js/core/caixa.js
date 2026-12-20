@@ -52,7 +52,7 @@ export function caixaDaSemana(state, iso, efetivaValor, extraFeito = 0) {
   // Tudo que entra (antes dos juros) menos o que caiu nas outras contas fica na principal
   linha[pri].entra += efetivaValor + jurosDa(state, iso) - fora;
   Object.values(state.pagos[iso] || {}).forEach((p) => {
-    if (!p || typeof p !== "object") return;
+    if (!p || typeof p !== "object" || p.anterior) return; // "já tinha pago": saiu em outro ciclo
     const b = linha[p.banco] ? p.banco : pri;
     linha[b].paguei += n(p.valor) + n(p.juros);
   });
@@ -99,7 +99,7 @@ export function dinheiroDaSemana(seed, state, iso, efetivaValor, extraFeito = 0,
   const hoje = hojeNoFuso(agora);
   let saiu = n(extraFeito), agendado = 0, reservado = 0;
   Object.values(state.pagos[iso] || {}).forEach((p) => {
-    if (!p || typeof p !== "object") return;
+    if (!p || typeof p !== "object" || p.anterior) return; // "já tinha pago": não é dinheiro deste ciclo
     const v = n(p.valor) + n(p.juros);
     if (ehAgendado(p, hoje)) agendado += v;
     else if (p.reserva) reservado += v;

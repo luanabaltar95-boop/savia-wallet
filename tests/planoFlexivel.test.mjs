@@ -183,7 +183,8 @@ t("registrar pagamento devolvido: histórico preservado, obrigação volta no pr
 t("dinheiro que voltou para a conta (com minha confirmação) entra no banco e no ciclo", () => {
   const st = carteira();
   pagar(st, DEZ11, "net");
-  DV.registrarDevolucao(st, { iso: DEZ11, item: "net", valor: 55, motivo: "recusado", voltou: true, destino: "este", isoDestino: DEZ11, isoRegistro: DEZ11, conta: conta(st, DEZ11, "net") });
+  // data fixa: com Date.now() o teste dependia do dia em que rodava (falhava a partir de 20/12)
+  DV.registrarDevolucao(st, { iso: DEZ11, item: "net", valor: 55, motivo: "recusado", voltou: true, destino: "este", isoDestino: DEZ11, isoRegistro: DEZ11, conta: conta(st, DEZ11, "net") }, Date.parse("2026-12-15T15:00:00Z"));
   eq(saldoAtual(st, st.bancos[0], Date.parse("2026-12-20T00:00:00Z")), 1000, "−55 do pagamento + 55 que voltou");
   eq(rendaEfetiva(sd(st), st, DEZ11).valor, 555, "volta a ficar disponível no ciclo");
 });

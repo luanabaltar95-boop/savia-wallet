@@ -55,7 +55,10 @@ export function movimentos(state, contaId, desde = 0, agora = Date.now()) {
     // Processando (ou agendado): ainda não saiu do banco. Entra no saldo quando confirmo que saiu (saiuEm);
     // até lá fica em "saindo" (saindoDaConta), fora do dinheiro livre, sem descontar duas vezes.
     if (pg.agendado === true || pg.reserva) return;
-    add(pg.saiuEm || pg.ts || tsData(pg.data), -(n(pg.valor) + n(pg.juros)), pg.nome || id, "pagamento", { iso, item: id });
+    // "Já tinha pago": saiu na data do pagamento (não na do registro). Se o saldo foi conferido
+    // depois disso, o banco já mostrava a saída e ela não é descontada de novo.
+    const quando = pg.anterior ? Math.min(tsData(pg.data), pg.registradoEm || pg.ts || Infinity) : pg.saiuEm || pg.ts || tsData(pg.data);
+    add(quando, -(n(pg.valor) + n(pg.juros)), pg.nome || id, "pagamento", { iso, item: id });
   }));
   // Pagamento devolvido: só o que tem evidência (dinheiro que voltou, taxa informada)
   movimentosDevolucao(state).forEach((m) => { if (daConta(m.banco)) add(m.ts, m.valor, m.desc, m.tipo, { devolucao: m.devolucao }); });

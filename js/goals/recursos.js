@@ -34,7 +34,7 @@ export function recursos(seed, state, payday) {
   const antesDosObjetivos = soma((i) => tier(i) < TIER_OBJETIVOS);
   const objetivos = w.ordem.filter((i) => i.grupo === "colchao").map((i) => ({ id: i.id, objetivo: i.objetivo, nome: i.nome, pede: r2(i.valor), recebe: r2(n(cover[i.id])) }));
   // Já pago nesta semana (confirmado)
-  const jaPago = r2(Object.values((state.pagos || {})[iso] || {}).reduce((a, p) => a + (p && typeof p === "object" ? n(p.valor) : 0), 0));
+  const jaPago = r2(Object.values((state.pagos || {})[iso] || {}).reduce((a, p) => a + (p && typeof p === "object" && !p.anterior ? n(p.valor) : 0), 0)); // "já tinha pago" não é deste ciclo
   // Saldo nas contas correntes (só as conferidas contam como confirmado)
   const contas = contasCorrentes(state);
   const conferidas = contas.filter((b) => baseSaldo(state, b));
