@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-20 — PE-004 Savia Simplificada: proposta (branch `product-experience-004`)
+- `docs/PRODUCT_EXPERIENCE_004.md`: diagnóstico (A1–A11), nova navegação Hoje | Planejar | Contas | Evoluir, propostas visuais, fluxo de pagamentos, modelo da reserva de proteção, estratégia de dados, riscos.
+- Protótipo isolado com dados fictícios em `prototipos/pe004/` (estilos só com tokens em `styles/pe004.css`); capturas em `docs/pe004/`.
+- `tests/pe004_modelo.test.mjs` 12/12. App inalterado; aguardando aprovação.
+
 ## 2026-12-18 (2) — Bank Connect 002 publicado em produção; Bank Connect 001 encerrado
 - Cópia `savia_copias.wallet_carteiras_antes_bank_20261218_0450` (3/3, idêntica, não exposta).
 - **0018 em produção**: antes 4/4, depois 10/10; carteiras idênticas (versões 1, 1, 38); nenhum saldo virou zero.
