@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-20 (4) — PE-004.3: Hoje simplificada para executar o ciclo (branch `product-experience-004`, sem merge)
+- Ordem nova: cabeçalho compacto e ciclo · **um resumo** · **Para pagar** (checklist na primeira tela) · Processando · Pagas, Pendências e Próximos ciclos recolhidos.
+- **Resumo dinâmico**: antes de cair, o previsto e a data; depois, o que **resta do pagamento** (recebido − já pago − processando/agendado − reservado). Linha compacta Recebido · Já pago · Processando · Resta e barra de progresso; cada pagamento atualiza na hora. "Já tinha pago" não entra; devolvido volta.
+- **Barra fixa** ao rolar com o que resta.
+- Banco numa linha só: **Livre nos bancos** (reserva, processando e automáticos já descontados, sem contar duas vezes) e aviso de saldo desatualizado; nunca somado ao ciclo. Antes de pagar: "Risco de devolução" quando a conta ficaria sem saldo.
+- **Checklist**: ícone pequeno, nome, valor sem quebra (sem repetir USD), círculo de pagar; deslizar revela Para depois · Devolução · Editar; segurar e arrastar reorganiza; tocar na linha abre as mesmas ações (alternativa sem gesto). Depois de pagar, a linha vai para Pagas ou Processando.
+- Saíram: cartão "Disponível para usar", os três botões grandes (agora um "+" compacto), "Para resolver agora", os três pontos e o cartão separado do plano. Risco urgente continua visível no resumo.
+- Testes: `resumoCiclo.test.mjs` 9/9 (inclui a sexta-feira com pagamentos seguidos e processando); UI `pe004_hoje` 47/47 (estrutura, sexta-feira, barra fixa, deslizar, segurar, 320/430/desktop). Testes de UI antigos atualizados para a nova estrutura.
+
 ## 2026-12-20 (3) — PE-004.2: proteção financeira na Hoje (branch `product-experience-004`, sem merge)
 - **Disponível para usar** em destaque, separado de: nos bancos, ainda vai sair, protegido (reserva + débitos automáticos), guardado fora (poupança) e próximo recebimento (previsto). Dinheiro previsto foi para o cartão secundário "Plano do ciclo".
 - **Reserva mínima por conta** (Contas › banco › "Deixar sempre nesta conta"), com "Disponível para usar nesta conta".

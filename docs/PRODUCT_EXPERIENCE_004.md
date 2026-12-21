@@ -118,5 +118,7 @@ Desta entrega: `tests/pe004_modelo.test.mjs` (12/12) cobre 1 processando atrasad
 
 - **PE-004.2 (20/12):** feito na branch — Disponível para usar (`core/protecao.js`), reserva por conta, três modos de pagamento (`pagamentoFolha.js`), "já tinha pago" fora do ciclo atual, impacto por conta, ações por deslizar (`components/deslizar.js`), perfil @gabi. ADR-032. Testes no CHANGELOG.
 
+- **PE-004.3 (20/12):** a PE-004.2 foi publicada (PR #30). Depois do teste no celular: Hoje simplificada — um resumo (previsto → resta), checklist na primeira tela, Processando/Pagas/Pendências separados, barra fixa, deslizar e segurar. ADR-033.
+
 ## 13. Próximo passo
-Aprovação da PE-004.2 pelo preview. Depois: PE-004.3 — editar a Hoje (trazer, trocar, mover contas; valor em dólar de conta em outra moeda) e painel de custo fixo/previsões (Evoluir).
+Aprovação da PE-004.3 pelas capturas e pelo preview. Depois: editar a Hoje (trazer, trocar, mover contas; valor em dólar de conta em outra moeda) e painel de custo fixo/previsões (Evoluir).

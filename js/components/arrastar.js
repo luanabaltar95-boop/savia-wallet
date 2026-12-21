@@ -13,17 +13,21 @@
 //   · destinos (opcional): soltar sobre um elemento [data-destino] fora da lista
 //     (ex.: "Próximo ciclo") chama aoSoltarEm(id, destino) em vez de reordenar.
 //     reordenar: false = a lista só serve de origem (ex.: contas fora do plano).
+//   · seletor (PE-004.3): outro alvo de segurar, ex. "[data-segurar]" = a própria linha fora do
+//     modo Organizar; nesse caso o mouse também precisa segurar (arrastar rápido para o lado é
+//     deslizar, não reordenar). Depois de um arraste, o clique que o navegador gera é ignorado.
 // =========================================================
 const SEGURAR_MS = 500;
 const ROLAR_PX = 8;   // mexeu isso antes do tempo: é rolagem, não arraste
 const MOUSE_PX = 6;
 const BORDA = 72;     // px perto do topo/da barra de baixo que fazem rolar
 
-export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado, aoSoltarEm, reordenar = true }) {
+export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado, aoSoltarEm, reordenar = true, seletor = "[data-alca]" }) {
   if (!lista) return;
-  lista.querySelectorAll("[data-alca]").forEach((alca) => {
+  const segurarSempre = seletor !== "[data-alca]";
+  lista.querySelectorAll(seletor).forEach((alca) => {
     alca.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      if (segurarSempre || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
       e.preventDefault();
       aoMoverTeclado && aoMoverTeclado(alca.dataset.alca, e.key === "ArrowUp" ? -1 : 1);
     });
@@ -36,7 +40,7 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado, aoSoltarEm, re
     const linha = alca.closest("[data-id]");
     if (!linha) return;
     const id = linha.dataset.id;
-    const toque = e.pointerType !== "mouse";
+    const toque = segurarSempre || e.pointerType !== "mouse";
     const y0 = e.clientY, x0 = e.clientX;
     let ativo = false, cancelado = false, timer = null, rolar = 0, raf = 0, ultimoY = y0, alvo = null;
     let marca = null, scroll0 = window.scrollY, ultimoX = x0, destino = null;
@@ -104,6 +108,10 @@ export function ativarArrastar(lista, { aoSoltar, aoMoverTeclado, aoSoltarEm, re
       limpar();
       if (!ativo) return;
       ativo = false;
+      // o "click" que vem depois de soltar não abre os detalhes
+      const engolir = (c) => { c.stopPropagation(); c.preventDefault(); };
+      window.addEventListener("click", engolir, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", engolir, { capture: true }), 400);
       linha.classList.remove("arrastando"); linha.style.transform = "";
       lista.classList.remove("em-arraste");
       document.body.classList.remove("sem-selecao", "arrastando-conta");

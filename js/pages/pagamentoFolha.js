@@ -89,7 +89,7 @@ export function ligarFolhaPagamento(sheet, { hoje, bancoPadrao, impacto, diaText
     }
     if (i.semSaldo) {
       msg.classList.add("alerta");
-      msg.innerHTML = `Esse pagamento pode deixar o ${esc(i.conta)} sem saldo. Faltariam <b class="num">${money(Math.abs(i.depois), true)}</b>.`;
+      msg.innerHTML = `Risco de devolução: o ${esc(i.conta)} ficaria sem saldo. Faltariam <b class="num">${money(Math.abs(i.depois), true)}</b>.`;
       ok.textContent = "Registrar mesmo assim";
     } else {
       msg.innerHTML = `${f.modo === "processando" ? `Fica protegido no ${esc(i.conta)} até o banco confirmar. ` : ""}Depois deste pagamento, você terá <b class="num">${money(i.depois, true)}</b> disponíveis no ${esc(i.conta)}.`;

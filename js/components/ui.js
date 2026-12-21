@@ -150,19 +150,26 @@ export function planoRow(item, { valorAgora, pago, info, destino, n, agendado, d
 }
 
 
-// Linha de conta (Hoje): nome à esquerda (até 2 linhas) e uma segunda linha curta com o
-// dado mais útil; valor à direita com o estado logo abaixo ("✓ Paga"). Tocar no nome/linha
-// abre os detalhes e as ações; a caixinha tem alvo próprio. No modo Organizar aparecem
-// a posição e a alça de arrastar.
+// Linha de conta (Hoje, PE-004.3): ícone pequeno · nome (e um dado curto) · valor sem quebra ·
+// círculo de pagar. O estado vai em texto para leitor de tela (o círculo mostra visualmente).
+//   acoes: [{ rot, data, p }] → deslizar para o lado revela (components/deslizar.js); tocar na
+//   linha abre os detalhes com as mesmas ações (alternativa sem gesto).
+//   segurar: segurar a linha ~0,5 s e arrastar reorganiza (components/arrastar.js).
+// No modo Organizar aparecem a posição e a alça.
 export const GRIP = `<svg viewBox="0 0 12 20" aria-hidden="true"><circle cx="3" cy="4" r="1.6"/><circle cx="9" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="9" cy="10" r="1.6"/><circle cx="3" cy="16" r="1.6"/><circle cx="9" cy="16" r="1.6"/></svg>`;
-export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, input, n, organizar, alca, done, abrir, icone = "" }) {
+export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, input, n, organizar, alca, done, abrir, icone = "", acoes = [], segurar = false, tipo = "" }) {
   const [st, cls] = estado;
   const nm = esc(nome);
-  return `<li class="ct-linha ${done ? "done" : ""} ${organizar ? "org" : ""}" data-id="${esc(id)}">
+  const desliza = !organizar && acoes.length > 0;
+  return `<li class="ct-linha ${done ? "done" : ""} ${organizar ? "org" : ""} ${tipo}" data-id="${esc(id)}"${desliza ? " data-dz" : ""}>
+    <div class="ct-frente${desliza ? " dz-frente" : ""}">
     ${organizar ? (alca ? `<button class="pl-alca" type="button" data-alca="${esc(id)}" aria-label="Mover ${nm}, posição ${n}. Segure e arraste, ou use as setas" aria-roledescription="alça de arrastar">${GRIP}</button>` : `<span class="pl-alca vazia" aria-hidden="true"></span>`) : ""}
     ${organizar ? `<span class="pl-n num">${n || ""}</span>` : `<span class="fin-ico" aria-hidden="true">${icone}</span>`}
-    <button class="ct-abrir" type="button" data-abrir="${esc(abrir || id)}"><span class="ct-nome">${nm}</span>${sub ? `<span class="ct-sub ${subCls}">${sub}</span>` : ""}</button>
-    <div class="ct-dir"><b class="num">${valor}</b>${input ? `<label class="pl-ctrl ${cls}">${input}<span class="pl-st ${cls}" aria-hidden="true">${st}</span></label>` : `<span class="pl-st ${cls}">${st}</span>`}</div>
+    <button class="ct-abrir" type="button" data-abrir="${esc(abrir || id)}"${segurar && !organizar ? ` data-segurar="${esc(id)}"` : ""}><span class="ct-nome">${nm}</span>${sub ? `<span class="ct-sub ${subCls}">${sub}</span>` : ""}<span class="sr-only">, ${esc(st)}</span></button>
+    <b class="ct-val num">${valor}</b>
+    <div class="ct-dir">${input ? `<label class="pl-ctrl ${cls}">${input}<span class="pl-st ${cls} sr-only" aria-hidden="true">${st}</span></label>` : `<span class="pl-st ${cls} ct-selo">${st}</span>`}</div>
+    </div>
+    ${desliza ? `<div class="dz-acoes" aria-label="Ações de ${nm}">${acoes.map((a) => `<button type="button" class="${a.p ? "p" : ""}" ${a.data}>${a.rot}</button>`).join("")}</div>` : ""}
   </li>`;
 }
 

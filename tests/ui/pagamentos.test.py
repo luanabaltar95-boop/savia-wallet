@@ -52,8 +52,8 @@ async def main():
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", PREP)
                 await ir(pg, "hoje")
                 check(("semana de" in (await pg.locator(".periodo-txt").inner_text()).lower() or "ciclo de" in (await pg.locator(".periodo-txt").inner_text()).lower()) and "pagamento de" in (await pg.locator(".periodo-txt").inner_text()).lower(), "seletor diz de quais dias são as contas")
-                cd = await pg.locator(".entra-card").inner_text()
-                check("Disponível agora" not in cd and "dinheiro previsto" in cd.lower() and "a receber" in cd and "Planejado" in cd and "Falta cobrir" not in cd, "topo: dinheiro previsto e a distribuição")
+                cd = await pg.locator(".ciclo-resumo").inner_text()
+                check("Disponível agora" not in cd and ("Previsto · cai em" in cd or "Resta do pagamento" in cd) and "Já pago" in cd and "Resta" in cd and "Falta cobrir" not in cd, "topo: um resumo do ciclo (previsto ou resta)")
                 pr = await pg.locator(".prio-card").inner_text() if await pg.locator(".prio-card").count() else ""
                 check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "Falta garantir" in pr and "No plano" in pr, "cartão sem dinheiro: precisa de atenção, com quanto falta garantir")
                 FALTA = ".prio-card .at-nums .falta dd"
@@ -81,14 +81,14 @@ async def main():
                 await pg.click("[data-dt=topo]"); await pg.wait_for_timeout(300)
                 check(await pg.evaluate(f"Object.values({MEU}.ordem||{{}}).length") == 1, "detalhes → Pagar primeiro grava a ordem desta semana")
                 await pg.click("#organizar"); await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300); await pg.click("#organizar")
-                await ir(pg, "hoje"); await pg.click(".atalho-r[data-cadastro=pagarCartao]")
+                await ir(pg, "hoje"); await pg.click(".add-menu.mini > summary"); await pg.click(".add-op[data-cadastro=pagarCartao]")
                 check(await pg.locator("#folha-titulo").inner_text() == "Pagar cartão", "Adicionar → Pagar cartão")
                 cartao_prio = "Cartão Verde"
                 await pg.locator(f"#cadastro label:has-text('{cartao_prio}')").first.click()
                 await pg.fill("#cadastro #valor", "120"); await pg.wait_for_timeout(200)
                 check("Fica agendado" in await pg.locator("#cadastro").inner_text(), "data futura (próximo pagamento): fica agendado")
                 await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
-                t = await pg.locator("#sec-semana").inner_text()
+                t = await pg.locator("#sec-processando").inner_text()
                 check("Agendada" in t and "agendada para" in t and not await pg.locator(".prio-card li", has_text="Cartão Verde").count(), "agendado aparece na lista, cobre o mínimo e já conta como comprometido")
                 await ir(pg, "ajustes/cartoes"); await pg.locator("[data-cartao-menu]").first.click(); await pg.wait_for_timeout(300)
                 check("Pagamento automático" in await pg.locator("#ct-sheet").inner_text(), "Ajustes → Cartões: a folha do cartão mostra o pagamento automático")

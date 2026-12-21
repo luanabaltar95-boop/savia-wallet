@@ -73,7 +73,7 @@ async def dados(pg):
     return await pg.evaluate("(() => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); return M.dados[M.sessao]; })()")
 
 AXE_JS = os.environ.get("AXE") or next((p for p in ["node_modules/axe-core/axe.min.js", "/tmp/axe/node_modules/axe-core/axe.min.js"] if os.path.exists(os.path.join(RAIZ, p) if not p.startswith("/") else p)), None)
-TELAS = [("evoluir", ""), ("evoluir/caminho", ""), ("planejar", ""), ("hoje", ""), ("hoje", "[data-abrir]"), ("hoje", ".atalho-r[data-cadastro=pagar]"),
+TELAS = [("evoluir", ""), ("evoluir/caminho", ""), ("planejar", ""), ("hoje", ""), ("hoje", "[data-abrir]"), ("hoje", ".add-menu.mini > summary"), ("hoje", ".add-menu.mini > summary >> .add-op[data-cadastro=pagar]"), ("hoje", "#sec-semana input[data-pago]"),
   ("contas/bancos", ""), ("contas/bancos", "[data-banco-menu]"), ("contas/gastos", ""), ("contas/gastos", "[data-gs-menu]"), ("contas/pagar", ""),
   ("dividas", ""), ("dividas/cartoes", "[data-cartao-menu]"), ("dividas/outras", ""), ("dividir", ""), ("dividir", "[data-dv-abrir^=pagar]"),
   ("dividir/contas", ""), ("dividir/receber", ""), ("planejar", ""), ("ajustes", ""), ("ajustes/contas", ""), ("ajustes/menu", ""),
@@ -93,7 +93,8 @@ async def main():
                 c = await contexto(b, w, hh); pg = await entrar(c, "ana"); await preparar(pg)
                 for rota, acao in TELAS:
                     await ir(pg, "evoluir"); await ir(pg, rota)
-                    if acao: await pg.locator(acao).first.click(); await pg.wait_for_timeout(400)
+                    for a in (acao.split(" >> ") if acao else []):  # várias ações em sequência
+                        await pg.locator(a).first.click(); await pg.wait_for_timeout(400)
                     await pg.add_script_tag(content=axe)
                     v = await pg.evaluate("""async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa'] } }))
                       .violations.map(x => `${x.id} (${x.nodes.length}): ${x.nodes[0].target.join(' ')}`)""")
