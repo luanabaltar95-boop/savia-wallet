@@ -1,4 +1,4 @@
-"""PE-004.3 — Hoje como ferramenta de execução: um resumo só, checklist na primeira tela,
+"""PE-004.3/004.4 — Hoje como ferramenta de execução: um resumo só, checklist na primeira tela,
 Processando / Pagos / Pendências separados, barra fixa ao rolar, deslizar, segurar para reorganizar.
 Inclui a sexta-feira com vários pagamentos seguidos (um deles processando).
 Modo demonstração com @gabi (dados fictícios). Porta 8769. Capturas em /tmp/pe004hoje.
@@ -19,8 +19,10 @@ def check(c, n):
     global ok, falhas
     print(("OK    " if c else "FALHA ") + n); ok += bool(c); falhas += (not c)
 
-async def contexto(b, w=390, h=844, quando=DOMINGO):
-    c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, has_touch=w < 500)
+async def contexto(b, w=390, h=844, quando=DOMINGO, movimento=False):
+    # movimento=False: prefers-reduced-motion (números sem animação → leitura exata)
+    ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" if w < 500 else None
+    c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, has_touch=w < 500, is_mobile=w < 500, user_agent=ua, reduced_motion="no-preference" if movimento else "reduce")
     await c.clock.set_fixed_time(quando)
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
     await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
@@ -39,7 +41,10 @@ async def entrar(c, u="gabi"):
 async def txt(pg, sel):
     return (await pg.locator(sel).first.inner_text()).replace("USD\u00a0", "$").replace("USD ", "$")
 async def destaque(pg): return (await txt(pg, "#cr-val")).strip()
-async def linha_cr(pg, k): return (await txt(pg, f".cr-linhas .{k} dd")).strip()
+async def linha_cr(pg, k):
+    if k == "curso": return (await txt(pg, ".cr-curso .num")).strip() if await pg.locator(".cr-curso").count() else "0,00"
+    return (await txt(pg, f".cr-ind.{k} b")).strip()
+async def contas(pg): return " ".join((await txt(pg, "#cr-contas")).split())
 def linha(pg, sec, nome): return pg.locator(f"{sec} .ct-linha", has_text=nome).first
 
 async def pagar(pg, nome, modo="agora", banco=None, data=None):
@@ -66,8 +71,19 @@ async def main():
             r = await txt(pg, ".ciclo-resumo")
             check(r.startswith("Previsto · cai em 25 dez") and await destaque(pg) == "$1.550,00", f"antes de cair: previsto e a data ({await destaque(pg)})")
             check(await linha_cr(pg, "pago") == "0,00" and await linha_cr(pg, "curso") == "200,00" and await linha_cr(pg, "resta") == "1.350,00", "já pago 0 · processando 200 · resta 1.350")
-            check("Livre nos bancos" in r and "$415,00" in r and "Conta Laranja: confira" in r, "uma linha do banco: livre (415), conta desatualizada avisada")
-            check(await pg.locator(".disp-hero, .acoes-rapidas, .urg-card, .prox-receb, .entra-card, .dz-mais, [data-dz-abrir]").count() == 0, "sem os cartões antigos e sem os três pontos")
+            bl = await txt(pg, "#banco-linha")
+            check("Disponível nos bancos" in bl and "$415,00" in bl and "1 para conferir" in bl and "bancos" not in r, "banco numa linha abaixo do resumo: 415 seguro, 1 para conferir (saldo desatualizado)")
+            check(await pg.locator(".disp-hero, .acoes-rapidas, .urg-card, .prox-receb, .entra-card, .dz-mais, [data-dz-abrir], #organizar, .pend").count() == 0, "sem cartões antigos, sem três pontos, sem botão Organizar, sem '!' nos títulos")
+            check(await contas(pg) == "1 de 7 contas pagas", f"contas resolvidas ({await contas(pg)})")
+            check(await pg.locator(".ciclo-resumo .mascote").count() == 1 and await pg.locator(".cr-ind").count() == 3, "resumo verde: 3 indicadores e o gatinho")
+            per = " ".join((await txt(pg, ".periodo-txt")).split())
+            check(per == "25 – 31 dezembro Recebimento · 25 dez", f"seletor: {per}")
+            pw = await pg.evaluate("[document.querySelector('.periodo').getBoundingClientRect().width, document.querySelector('#ciclo-resumo').getBoundingClientRect().width]")
+            check(abs(pw[0] - pw[1]) < 2, f"seletor com a largura dos cartões ({pw})")
+            sec_ic = await pg.evaluate("[...document.querySelectorAll('.sec-ic')].map(e=>{const r=e.getBoundingClientRect(); return Math.round(r.width)+'x'+Math.round(r.height)})")
+            check(len(set(sec_ic)) == 1 and len(sec_ic) >= 5, f"ícones de seção do mesmo tamanho ({set(sec_ic)})")
+            check(await pg.locator(".sec-grupo > .sec-item").count() >= 3 and await pg.locator(".sec-grupo .sec-item[open]").count() == 0, "seções secundárias num cartão só, recolhidas")
+            check(await pg.locator("main button.link, main a.link").count() == 0, "sem textos sublinhados como botão")
             check(await pg.locator(".ciclo-resumo").count() == 1 and await pg.locator(".add-menu.mini > summary").count() == 1, "um resumo e um botão + compacto")
             main = await txt(pg, "main")
             check(main.index("Previsto") < main.index("Para pagar") < main.index("Processando", main.index("Para pagar")) < main.index("Pendências anteriores") < main.index("Próximos ciclos"), "ordem: resumo, para pagar, processando, pendências, próximos ciclos")
@@ -87,7 +103,10 @@ async def main():
             check(await linha_cr(pg, "pago") == "0,00", "nada pago ainda")
             await pagar(pg, "Passeador", banco="azul")
             check(await destaque(pg) == "$1.212,51" and await linha_cr(pg, "pago") == "137,49", f"1º (Passeador 137,49): resta 1.212,51 ({await destaque(pg)})")
-            check(await linha(pg, "#sec-semana", "Passeador").count() == 0 and "Passeador" in await pg.locator("#sec-pagas").text_content(), "saiu do checklist e foi para Pagos")
+            check(await linha(pg, "#sec-semana", "Passeador").count() == 0 and "Passeador" in await pg.locator("#sec-pagas").text_content(), "saiu do checklist e foi para Pagas")
+            check(await contas(pg) == "2 de 7 contas pagas", f"contas: {await contas(pg)}")
+            toast = await txt(pg, ".toast")
+            check("Desfazer" in toast and await pg.locator(".toast.conquista-leve .gato-mini").count() == 1, f"mensagem curta com o gatinho e Desfazer ({toast[:40]})")
             await pagar(pg, "Comida dos cachorros", modo="processando", banco="norte")
             check(await destaque(pg) == "$1.150,02" and await linha_cr(pg, "curso") == "262,49", f"2º processando (62,49): resta 1.150,02, processando 262,49 ({await destaque(pg)})")
             check("Comida dos cachorros" in await txt(pg, "#sec-processando"), "foi para Processando")
@@ -95,6 +114,10 @@ async def main():
             check("sem tirar do dinheiro deste ciclo" in aviso and await destaque(pg) == "$1.150,02", "3º 'já tinha pago': quita sem tirar do ciclo")
             await pagar(pg, "Internet", banco="azul")
             check(await destaque(pg) == "$1.110,02" and await linha_cr(pg, "pago") == "177,49", f"4º (Internet 40): resta 1.110,02 ({await destaque(pg)})")
+            check(await contas(pg) == "5 de 7 contas pagas", f"contas: {await contas(pg)}")
+            await pg.locator(".toast .toast-acao").click(); await pg.wait_for_timeout(400)
+            check(await destaque(pg) == "$1.150,02" and await linha(pg, "#sec-semana", "Internet").count() == 1, "Desfazer: Internet volta ao checklist e o resta volta")
+            await pagar(pg, "Internet", banco="azul")
             # aviso contextual antes de pagar: risco de devolução por falta de saldo
             await linha(pg, "#sec-semana", "Condomínio").locator("input[data-pago]").click(); await pg.wait_for_timeout(300)
             await pg.select_option("#pg-banco", "norte"); await pg.wait_for_timeout(200)
@@ -133,12 +156,41 @@ async def main():
                 await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
             await toque([(bx["x"] + bx["width"] - 90 + i * -14, y) for i in range(12)]); await pg.wait_for_timeout(300)
             aberta = "aberta" in (await ln.get_attribute("class"))
-            check(aberta and await pg.locator(".ct-linha.aberta .dz-acoes button", has_text="Para depois").is_visible(), "deslizar revela Para depois e Editar")
+            check(aberta and await pg.locator(".ct-linha.aberta .dz-acoes button", has_text="Adiar").is_visible(), "deslizar revela as ações")
             check(await linha(pg, "#sec-semana", "Comida dos cachorros").count() == 1, "deslizar não executa nada")
+            rots = [" ".join(t.split()) for t in await pg.locator(".ct-linha.aberta .dz-acoes button").all_inner_texts()]
+            check(rots == ["Priorizar", "Adiar", "Já paguei", "Editar"], f"ações da conta aberta: {rots}")
             await pg.locator(".ct-linha.aberta [data-rap=adiar]").click(); await pg.wait_for_timeout(500)
-            check(await linha(pg, "#sec-semana", "Comida dos cachorros").count() == 0, "tocar em Para depois passa para o próximo ciclo")
+            check(await linha(pg, "#sec-semana", "Comida dos cachorros").count() == 0, "Adiar passa para o próximo ciclo")
+            await pg.locator(".toast .toast-acao").click(); await pg.wait_for_timeout(400)
+            check(await linha(pg, "#sec-semana", "Comida dos cachorros").count() == 1, "Desfazer traz de volta")
+            ln = linha(pg, "#sec-semana", "Celular"); await ln.evaluate("l=>l.scrollIntoView({block:'center'})"); await pg.wait_for_timeout(200)
+            bc = await ln.bounding_box(); yc = bc["y"] + bc["height"] / 2
+            await toque([(bc["x"] + bc["width"] - 90 + i * -16, yc) for i in range(14)]); await pg.wait_for_timeout(300)
+            await pg.locator(".ct-linha.aberta [data-rap=japaguei]").click(); await pg.wait_for_timeout(400)
+            check(await pg.locator("#pay-sheet input[value=anterior]").is_checked() and await pg.input_value("#pg-data") == "" and await pg.locator("#pg-ok").is_disabled(), "Já paguei: 'Já tinha pago' sem data, Registrar bloqueado até informar o dia")
+            await pg.click("#pg-cancel"); await pg.wait_for_timeout(300)
+            check(not await pg.evaluate(f"(()=>{{const s={MEU}; return !!((s.pagos['2026-12-25']||{{}}).celular)}})()"), "o gesto sozinho não registrou nada")
+            await pagar(pg, "Passeador", banco="azul")
+            r0 = await destaque(pg)
+            async def abrir_paga(nome):
+                if await pg.locator("#sec-pagas[open]").count() == 0: await pg.locator("#sec-pagas > summary").click(); await pg.wait_for_timeout(300)
+                lp = linha(pg, "#sec-pagas", nome); await lp.evaluate("l=>l.scrollIntoView({block:'center'})"); await pg.wait_for_timeout(200)
+                bp = await lp.bounding_box(); yp = bp["y"] + bp["height"] / 2
+                await toque([(bp["x"] + bp["width"] - 90 + i * -16, yp) for i in range(14)]); await pg.wait_for_timeout(300)
+            await abrir_paga("Passeador")
+            rots = [" ".join(t.split()) for t in await pg.locator(".ct-linha.aberta .dz-acoes button").all_inner_texts()]
+            check(rots == ["Detalhes", "Devolução", "Corrigir"], f"ações da conta paga: {rots}")
+            await pg.locator(".ct-linha.aberta [data-rap=corrigir]").click(); await pg.wait_for_timeout(400)
+            check("Corrigir" in await txt(pg, "#pg-title") and await pg.input_value("#pg-valor") in ("137.49", "137,49"), "Corrigir reabre o registro com o valor dele")
+            await pg.fill("#pg-valor", "140"); await pg.click("#pay-sheet button[type=submit]"); await pg.wait_for_timeout(500)
+            check(await destaque(pg) == "$1.210,00" and r0 == "$1.212,51", f"correção troca o valor (não soma de novo): {r0} → {await destaque(pg)}")
+            await abrir_paga("Passeador")
+            await pg.locator(".ct-linha.aberta [data-rap=devolucao]").click(); await pg.wait_for_timeout(400)
+            check(await pg.locator("#dv-sheet").count() == 1, "Devolução abre o registro de devolução (com confirmação)")
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
             # rolar na vertical não abre
-            ln2 = linha(pg, "#sec-semana", "Passeador"); bx2 = await ln2.bounding_box()
+            ln2 = linha(pg, "#sec-semana", "Internet"); await ln2.evaluate("l=>l.scrollIntoView({block:'center'})"); bx2 = await ln2.bounding_box()
             await toque([(bx2["x"] + 150, bx2["y"] + 20 + i * 12) for i in range(10)]); await pg.wait_for_timeout(300)
             check(not await pg.locator(".ct-linha.aberta").count(), "rolar a página não abre ações")
             # segurar e arrastar: Celular para o topo
@@ -160,11 +212,29 @@ async def main():
             check(not pg.erros, f"sem erros {pg.erros[:2]}")
             await c.close()
 
+            print("\n== 3b. Animação (sem movimento reduzido) e semana fechada ==")
+            c = await contexto(b, quando=SEXTA, movimento=True); pg = await entrar(c)
+            await linha(pg, "#sec-semana", "Passeador").locator("input[data-pago]").click(); await pg.wait_for_timeout(300)
+            await pg.click("#pay-sheet button[type=submit]"); await pg.wait_for_timeout(150)
+            check(await pg.locator("#sec-semana .ct-linha.recem", has_text="Passeador").count() == 1, "o círculo anima no checklist antes de a conta sair")
+            await pg.wait_for_timeout(1500)
+            check(await linha(pg, "#sec-semana", "Passeador").count() == 0 and await destaque(pg) == "$1.212,51", "depois da animação: em Pagas e o resta exato")
+            await pg.click("#fechar-semana"); await pg.wait_for_timeout(300)
+            await pg.click("#fechar-semana"); await pg.wait_for_timeout(500)
+            check("avançou" in (await pg.locator(".toast").first.inner_text() if await pg.locator(".toast").count() else ""), "fechar mostra a conquista")
+            await pg.wait_for_timeout(400)
+            await pg.click(".periodo-btn[data-week='-1']"); await pg.wait_for_timeout(700)
+            check(await pg.locator(".fech-card").count() == 1 and await pg.locator(".fech-card .gato-mini").count() == 1, "semana fechada: resumo fechado com o gatinho")
+            check(not pg.erros, f"sem erros {pg.erros[:2]}")
+            await c.close()
+
             print("\n== 4. Tamanhos ==")
-            for w, h in [(320, 640), (430, 932), (1280, 860)]:
+            for w, h in [(320, 640), (375, 667), (390, 844), (430, 932), (1280, 860)]:
                 c = await contexto(b, w, h, quando=SEXTA); pg = await entrar(c)
                 check(not await pg.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"), f"{w}px: sem rolagem horizontal")
-                quebra = await pg.evaluate("[...document.querySelectorAll('#cr-val, .cr-linhas dd, .ct-val, .resta-fixa b')].some(e=>e.getClientRects().length>1)")
+                quebra = await pg.evaluate("[...document.querySelectorAll('#cr-val, .cr-ind b, .ct-val, .resta-fixa b, .banco-linha b')].some(e=>e.getClientRects().length>1)")
+                vaza = await pg.evaluate("[...document.querySelectorAll('.cr-ind')].some(d=>{const r=d.getBoundingClientRect(); return [...d.querySelectorAll('b')].some(b=>b.getBoundingClientRect().right > r.right + 0.5)})")
+                check(not vaza, f"{w}px: valores dos indicadores dentro dos blocos")
                 check(not quebra, f"{w}px: valores sem quebrar linha")
                 sob = await pg.evaluate("[...document.querySelectorAll('#sec-semana .ct-frente')].some(f=>{const v=f.querySelector('.ct-val').getBoundingClientRect(), d=f.querySelector('.ct-dir').getBoundingClientRect(); return v.right > d.left + 1})")
                 check(not sob, f"{w}px: valor e círculo não se encostam")

@@ -2,6 +2,8 @@
 // COMPONENTES — funções que devolvem HTML usando as classes de
 // styles/components.css. Páginas só montam estas peças.
 // =========================================================
+import { GATO_MINI } from "./mascote.js";
+import { ICO_SEC } from "./icones.js";
 import { money, shortDate } from "../core/format.js";
 import { fromISO } from "../core/calendar.js";
 
@@ -161,15 +163,15 @@ export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, inp
   const [st, cls] = estado;
   const nm = esc(nome);
   const desliza = !organizar && acoes.length > 0;
-  return `<li class="ct-linha ${done ? "done" : ""} ${organizar ? "org" : ""} ${tipo}" data-id="${esc(id)}"${desliza ? " data-dz" : ""}>
+  return `<li class="ct-linha ${done ? "done" : ""} ${organizar ? "org" : ""} ${segurar && !organizar ? "move" : ""} ${tipo}" data-id="${esc(id)}"${desliza ? ` data-dz style="--n:${acoes.length}"` : ""}>
     <div class="ct-frente${desliza ? " dz-frente" : ""}">
     ${organizar ? (alca ? `<button class="pl-alca" type="button" data-alca="${esc(id)}" aria-label="Mover ${nm}, posição ${n}. Segure e arraste, ou use as setas" aria-roledescription="alça de arrastar">${GRIP}</button>` : `<span class="pl-alca vazia" aria-hidden="true"></span>`) : ""}
-    ${organizar ? `<span class="pl-n num">${n || ""}</span>` : `<span class="fin-ico" aria-hidden="true">${icone}</span>`}
+    ${organizar ? `<span class="pl-n num">${n || ""}</span>` : `<span class="fin-ico" aria-hidden="true">${icone}${segurar ? `<span class="ct-alca">${ICO_SEC.alca}</span>` : ""}</span>`}
     <button class="ct-abrir" type="button" data-abrir="${esc(abrir || id)}"${segurar && !organizar ? ` data-segurar="${esc(id)}"` : ""}><span class="ct-nome">${nm}</span>${sub ? `<span class="ct-sub ${subCls}">${sub}</span>` : ""}<span class="sr-only">, ${esc(st)}</span></button>
     <b class="ct-val num">${valor}</b>
     <div class="ct-dir">${input ? `<label class="pl-ctrl ${cls}">${input}<span class="pl-st ${cls} sr-only" aria-hidden="true">${st}</span></label>` : `<span class="pl-st ${cls} ct-selo">${st}</span>`}</div>
     </div>
-    ${desliza ? `<div class="dz-acoes" aria-label="Ações de ${nm}">${acoes.map((a) => `<button type="button" class="${a.p ? "p" : ""}" ${a.data}>${a.rot}</button>`).join("")}</div>` : ""}
+    ${desliza ? `<div class="dz-acoes" aria-label="Ações de ${nm}">${acoes.map((a) => `<button type="button" class="dz-${a.k || ""} ${a.p ? "p" : ""}" ${a.data}>${a.rot}</button>`).join("")}</div>` : ""}
   </li>`;
 }
 
@@ -200,8 +202,10 @@ export function mission(item, { coberto, pago, mostrarCobertura }) {
 export function toast(msg, opcoes = {}) {
   document.querySelectorAll(".toast").forEach((t) => t.remove());
   const t = document.createElement("div");
-  t.className = "toast";
+  t.className = `toast${opcoes.classe ? ` ${opcoes.classe}` : ""}`;
   t.setAttribute("role", "status");
+  // conquista leve (PE-004.4): o gatinho acompanha, sem interromper (some sozinho, com Desfazer)
+  if (opcoes.classe === "conquista-leve") t.insertAdjacentHTML("afterbegin", GATO_MINI);
   const txt = document.createElement("span");
   txt.textContent = msg;
   t.appendChild(txt);

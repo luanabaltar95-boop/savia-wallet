@@ -13,12 +13,13 @@ import { pagamento, ehAgendado, restante } from "../core/plan.js";
 import { semanaAberta } from "../core/calendar.js";
 import { money, diaMes } from "../core/format.js";
 import { esc } from "../components/ui.js";
+import { GATO_MINI } from "../components/mascote.js";
 import { weekNav, bindWeekNav } from "../components/weekNav.js";
 import { devolucoesDe, devolvivel } from "../core/devolucoes.js";
 import { folhaDevolucaoHtml, bindDevolucao } from "./devolucaoFolha.js";
 
-// Gatinho discreto ao lado do resultado
-const GATO = `<svg class="gato-mini" viewBox="0 0 40 36" aria-hidden="true"><path d="M7 14 L9 3 L17 10 Z M33 14 L31 3 L23 10 Z" fill="#f1a94e"/><ellipse cx="20" cy="20" rx="15" ry="13" fill="#f4b45f"/><circle cx="14.5" cy="19" r="1.8" fill="#3b2f2a"/><circle cx="25.5" cy="19" r="1.8" fill="#3b2f2a"/><path d="M17 24 q3 3 6 0" stroke="#3b2f2a" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="11" cy="23.5" r="2" fill="#f19a8c" opacity=".6"/><circle cx="29" cy="23.5" r="2" fill="#f19a8c" opacity=".6"/></svg>`;
+// Gatinho discreto ao lado do resultado (components/mascote.js)
+const GATO = GATO_MINI;
 
 export function renderFechada(root, ctx, { week, payday, iso, din, extraFeito, pagos, cover, PER, rotulo, subRotulo }) {
   const { state } = ctx;

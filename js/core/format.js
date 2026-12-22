@@ -42,6 +42,13 @@ export function diaMes(d) {
   return `${x.getDate()} ${MES3[x.getMonth()]}`;
 }
 
+// "25 – 31 dezembro" (mesmo mês) ou "29 dez – 4 jan" (seletor de ciclo, PE-004.4)
+const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+export function periodoCurto(a, b) {
+  if (!a || !b) return "";
+  return a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear() ? `${a.getDate()} – ${b.getDate()} ${MES[b.getMonth()]}` : `${diaMes(a)} – ${diaMes(b)}`;
+}
+
 export function shortDate(d) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }

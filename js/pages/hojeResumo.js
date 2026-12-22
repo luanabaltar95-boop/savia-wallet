@@ -10,6 +10,8 @@
 // Ao rolar, uma barra fixa mostra o que resta (#resta-fixa).
 // =========================================================
 import { money, numero } from "../core/format.js";
+import { ICO_SEC } from "../components/icones.js";
+import { gatinho } from "../components/mascote.js";
 import { esc } from "../components/ui.js";
 import { contaLigada } from "../integracao/painel.js";
 
@@ -26,6 +28,8 @@ export function extDoBanco(ctx, bancoId) {
   return { disponivel: c.saldoDisponivel ?? null, atual: c.saldoAtual ?? null, em: c.saldoEm || c.saldoObtidoEm || (cx && cx.ultimaSync) || null, dataDoBanco: !!c.saldoEm };
 }
 
+// Valores do último resumo mostrado: a barra e o número animam a partir deles (só visual)
+let ultimo = null;
 const pct = (v, base) => (base > 0 ? `${Math.max(0, Math.min(100, (v / base) * 100)).toFixed(1)}%` : "0%");
 
 // Números do resumo (puros: testados em tests/resumoCiclo.test.mjs)
@@ -37,36 +41,86 @@ export function numerosDoCiclo(din) {
   return { antes, base: r2(base), jaPago: din.saiu, emCurso, processando: din.agendado, reservado: din.reservado, resta, recebido: din.recebido, aReceber: din.aReceber, previsto: din.previsto };
 }
 
-export function resumoCicloHtml({ din, payday, aPagar = 0, rotCurso = "", ciclo = "", banco = null, urgente = null, entradas = "" }) {
+// Resumo (PE-004.4): cartão verde-claro; valor principal = previsto (antes de cair) ou o que resta;
+// três indicadores com ícone (A receber/Recebido · Já pago · Resta); barra do que já foi
+// comprometido; "X de Y contas pagas"; o gatinho acompanha o progresso (não muda números).
+// O banco sai do cartão: linha própria logo abaixo (bancoLinhaHtml).
+export function resumoCicloHtml({ din, payday, aPagar = 0, rotCurso = "", ciclo = "", contas = { n: 0, feitas: 0 }, urgente = null, entradas = "" }) {
   const c = numerosDoCiclo(din);
   const destaque = c.antes ? c.previsto : c.resta;
   const lbl = c.antes ? `Previsto · cai em ${esc(payday)}` : "Resta do pagamento";
-  const item = (rot, v, k = "") => `<div class="${k}"><dt>${rot}</dt><dd class="num">${numero(v)}</dd></div>`;
+  const valor = `${destaque < 0 ? "−" : ""}${money(Math.abs(destaque), true)}`;
+  const comprometido = r2(c.jaPago + c.emCurso);
+  const prog = c.base > 0 ? Math.max(0, Math.min(1, comprometido / c.base)) : 0;
+  const progContas = contas.n ? contas.feitas / contas.n : 0;
   const faltaContas = !c.antes && aPagar > c.resta + 0.005 ? r2(aPagar - Math.max(0, c.resta)) : 0;
   const passou = c.resta < -0.005;
-  // Banco: livre (seguro) e o que tirou da conta (desatualizado/desconhecido) — linha curta
-  let bancoHtml = "";
-  if (banco && banco.disp) {
-    const d = banco.disp, avisos = d.fora.length + d.confirmar.length;
-    bancoHtml = `<a class="cr-banco" href="/contas/bancos"><span>Livre nos bancos</span><b class="num hj-banco-val">${d.disponivel == null ? "—" : `${d.disponivel < 0 ? "−" : ""}${money(Math.abs(d.disponivel), true)}`}</b>${avisos ? `<span class="cr-alerta-mini">${avisos === 1 ? `${esc((d.fora[0] || d.confirmar[0]).nome)}: confira` : `${avisos} contas: confira`}</span>` : ""}${banco.nConferir ? `<span class="cr-conferir hj-conferir">${banco.nConferir} para conferir</span>` : ""}</a>`;
-  }
-  return `<section class="card ciclo-resumo ${c.antes ? "antes" : ""}" id="ciclo-resumo" aria-labelledby="cr-lbl">
-      <p class="cr-lbl" id="cr-lbl">${lbl}</p>
-      <p class="cr-val ${passou && !c.antes ? "neg" : ""}" id="cr-val"><span class="num">${destaque < 0 ? "−" : ""}${money(Math.abs(destaque), true)}</span></p>
-      <div class="cr-barra" role="img" aria-label="Já pago ${numero(c.jaPago)}, em curso ${numero(c.emCurso)}, resta ${numero(Math.max(0, c.resta))}">
-        <i class="pago" style="width:${pct(c.jaPago, c.base)}"></i><i class="curso" style="width:${pct(c.emCurso, c.base)}"></i></div>
-      <dl class="cr-linhas">
-        ${c.antes ? item("A receber", c.aReceber) : item("Recebido", c.recebido)}
-        ${item("Já pago", c.jaPago, "pago")}
-        ${c.processando > 0.005 ? item(rotCurso || "Processando", c.processando, "curso") : ""}
-        ${c.reservado > 0.005 ? item("Reservado", c.reservado, "curso") : ""}
-        ${item("Resta", c.resta, "resta")}
-      </dl>
-      ${!c.antes && c.aReceber > 0.005 ? `<p class="cr-nota">+ ${money(c.aReceber, true)} a receber em ${esc(payday)}</p>` : ""}
+  const ind = (k, ic, rot, v, extra = "") => `<div class="cr-ind ${k}" role="listitem"><span class="cr-ind-ic" aria-hidden="true">${ICO_SEC[ic]}</span><span class="cr-ind-txt"><span class="cr-ind-rot">${rot}</span><b class="num">${numero(v)}</b>${extra}</span></div>`;
+  // O bloco "Recebido / A receber" também abre as entradas (confirmar o que caiu) — sem uma linha a mais
+  const indEntrada = (rot, v, extra = "") => `<div class="cr-ind receber" role="listitem"><button type="button" class="cr-ind-btn" id="cr-entradas" aria-expanded="false" aria-controls="cr-entra-det"><span class="cr-ind-ic" aria-hidden="true">${ICO_SEC.entrada}</span><span class="cr-ind-txt"><span class="cr-ind-rot">${rot} ›</span><b class="num">${numero(v)}</b>${extra}</span></button></div>`;
+  const de = ultimo ? ultimo.valor : destaque;
+  ultimo = { pago: pct(c.jaPago, c.base), curso: pct(c.emCurso, c.base), valor: r2(destaque) };
+  return `<section class="ciclo-resumo ${c.antes ? "antes" : ""}" id="ciclo-resumo" data-de="${r2(de)}" aria-labelledby="cr-lbl">
+      <div class="cr-topo">
+        <div><p class="cr-lbl" id="cr-lbl">${lbl}</p>
+          <p class="cr-val ${passou && !c.antes ? "neg" : ""}" id="cr-val"><span class="num" data-valor="${r2(destaque)}">${valor}</span></p></div>
+        ${gatinho({ progresso: progContas, cls: "cr-mascote" })}
+      </div>
+      <div class="cr-inds" role="list" aria-label="Resumo do ciclo">
+        ${!entradas ? (c.antes ? ind("receber", "entrada", "A receber", c.aReceber) : ind("receber", "entrada", "Recebido", c.recebido)) : c.antes ? indEntrada("A receber", c.aReceber) : indEntrada("Recebido", c.recebido, c.aReceber > 0.005 ? `<small>+${numero(c.aReceber)} a receber</small>` : "")}
+        ${ind("pago", "pagas", "Já pago", c.jaPago)}
+        ${ind("resta", "carteira", "Resta", c.resta)}
+      </div>
+      <div class="cr-prog">
+        <div class="cr-barra" role="progressbar" aria-label="Dinheiro já comprometido com pagamentos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(prog * 100)}" aria-valuetext="${numero(comprometido)} de ${numero(c.base)}">
+          <i class="pago" style="--w:${pct(c.jaPago, c.base)};--de:${ultimo ? ultimo.pago : pct(c.jaPago, c.base)}"></i><i class="curso" style="--w:${pct(c.emCurso, c.base)};--de:${ultimo ? ultimo.curso : pct(c.emCurso, c.base)}"></i></div>
+        <p class="cr-contas"><span id="cr-contas"><b class="num">${contas.feitas}</b> de <b class="num">${contas.n}</b> ${contas.n === 1 ? "conta paga" : "contas pagas"}</span>${c.processando > 0.005 ? `<span class="cr-curso">${ICO_SEC.processando}<span class="num">${numero(c.processando)}</span> ${esc((rotCurso || "processando").toLowerCase())}</span>` : ""}${c.reservado > 0.005 ? `<span class="cr-curso">${numero(c.reservado)} reservado</span>` : ""}</p>
+      </div>
       ${passou ? `<p class="cr-risco">Passou ${money(-c.resta, true)} do ${c.antes ? "previsto" : "que caiu"}.</p>` : faltaContas ? `<p class="cr-risco">Contas abertas somam ${money(aPagar, true)}: faltam ${money(faltaContas, true)}.</p>` : ""}
       ${urgente ? `<button type="button" class="cr-urgente" id="cr-urgente"><b>${esc(urgente.nome)}</b> ${esc(urgente.quando)} · falta ${money(urgente.falta, true)}${urgente.mais ? ` · +${urgente.mais}` : ""}</button>` : ""}
-      ${bancoHtml}
       ${entradas}
     </section>
-    <div class="resta-fixa" id="resta-fixa" aria-hidden="true"><span>${c.antes ? "Previsto" : "Resta"}</span><b class="num">${destaque < 0 ? "−" : ""}${money(Math.abs(destaque), true)}</b><small>${esc(ciclo)}</small></div>`;
+    <div class="resta-fixa" id="resta-fixa" aria-hidden="true"><span class="rf-ic">${ICO_SEC[c.antes ? "entrada" : "carteira"]}</span><span>${c.antes ? "Previsto" : "Resta"}</span><b class="num">${valor}</b><span class="rf-barra"><i style="width:${pct(comprometido, c.base)}"></i></span><small class="num">${contas.feitas}/${contas.n}</small></div>`;
+}
+
+// Linha do banco (abaixo do resumo): disponível seguro nos bancos e o que conferir (saldos
+// desatualizados/desconhecidos e movimentos do banco). Nunca somado ao ciclo; desconhecido = "—".
+export function bancoLinhaHtml({ disp, nConferir = 0 }) {
+  if (!disp) return "";
+  const conferir = disp.fora.length + disp.confirmar.length + (nConferir || 0);
+  const v = disp.disponivel == null ? "—" : `${disp.disponivel < 0 ? "−" : ""}${money(Math.abs(disp.disponivel), true)}`;
+  return `<a class="banco-linha" id="banco-linha" href="/contas/bancos">
+      <span class="bl-ic" aria-hidden="true">${ICO_SEC.banco}</span>
+      <span class="bl-txt">Disponível nos bancos${conferir ? `<small class="bl-aviso hj-conferir">${conferir} para conferir</small>` : ""}</span>
+      <b class="num hj-banco-val">${v}</b><span class="bl-seta" aria-hidden="true">›</span></a>`;
+}
+
+// O número principal "conta" do valor anterior até o novo (≈ 0,5 s). Movimento reduzido: troca direto.
+export function animarResumo(root) {
+  const el = root.querySelector("#cr-val .num"), sec = root.querySelector("#ciclo-resumo");
+  if (!el || !sec) return;
+  const de = Number(sec.dataset.de), para = Number(el.dataset.valor);
+  if (!(Math.abs(de - para) > 0.005)) return;
+  sec.classList.add("mudou");
+  const reduz = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduz) return;
+  const fmt = (v) => `${v < 0 ? "−" : ""}${money(Math.abs(v), true)}`;
+  const t0 = performance.now(), D = 520;
+  const passo = (t) => {
+    const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(de + (para - de) * e);
+    if (k < 1 && el.isConnected) requestAnimationFrame(passo); else el.textContent = fmt(para);
+  };
+  requestAnimationFrame(passo);
+}
+
+// "Recebido / A receber" abre e fecha as entradas (a dobra fica dentro do resumo)
+export function ligarEntradasResumo(root) {
+  const b = root.querySelector("#cr-entradas"), d = root.querySelector('#ciclo-resumo [data-dobra="entradas"]');
+  if (!b || !d) return;
+  d.id = "cr-entra-det";
+  const sync = () => { b.setAttribute("aria-expanded", String(d.open)); d.classList.toggle("so-aberta", true); };
+  b.addEventListener("click", () => { d.open = !d.open; sync(); if (d.open) d.querySelector("summary")?.focus({ preventScroll: true }); });
+  d.addEventListener("toggle", sync);
+  sync();
 }

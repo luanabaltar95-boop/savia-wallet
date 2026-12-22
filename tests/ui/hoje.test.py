@@ -51,11 +51,13 @@ async def fixar_semana(pg):
     await pg.evaluate("location.hash='hoje'"); await pg.wait_for_timeout(500)
     # O seletor mostra o ciclo ("Ciclo de 11 a 17 dez") ou, na regra antiga, a semana ("Semana de 5 a 11 dez");
     # as contas da lista são as que vencem nos 7 dias seguintes
+    # PE-004.4: "11 – 17 dezembro" + "Recebimento · 11 dez". Ciclo: começa no dia do recebimento;
+    # regra antiga (semana): termina nele.
     rot = await pg.locator(".periodo-txt b").inner_text()
-    m = re.search(r"(\d+)\s*(?:[a-zç]+\s*)?a\s*(\d+)", rot)
-    if rot.startswith("Ciclo"):
-        # "Ciclo de 11 a 17 dez": paga as contas até a véspera do próximo pagamento
-        # (no primeiro ciclo da regra nova, a partir do dia seguinte)
+    rec = int(re.search(r"(\d+)", await pg.locator(".periodo-txt small").inner_text()).group(1))
+    m = re.search(r"(\d+)\s*(?:[a-zç]+\s*)?–\s*(\d+)", rot)
+    if int(m.group(1)) == rec:
+        # ciclo: paga as contas até a véspera do próximo pagamento (no primeiro ciclo, a partir do dia seguinte)
         pag = int(m.group(1)); ini, fim = pag + 1, int(m.group(2))
     else:
         pag = int(m.group(2)); ini, fim = pag + 1, pag + 7
@@ -89,7 +91,7 @@ async def main():
             check(await pg.locator("#cr-val").is_visible(), "valor do resumo visível")
             topoY = lambda: pg.evaluate("document.querySelector('#cr-val').getBoundingClientRect().top + scrollY")
             y0 = await topoY()
-            await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
+            await pg.click("#cr-entradas"); await pg.click(".entra-det.calc > summary")
             det = await txt(pg, ".entra-det:not(.calc)"); calc = await txt(pg, ".entra-det.calc")
             check("Outra entrada" in det and "Meus ganhos" in det and "Dinheiro previsto" in calc and "Já pago" in calc and "Planejado" in calc and "Falta cobrir" not in calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
             check(await topoY() == y0, "valor do resumo no mesmo lugar com as entradas abertas")
@@ -111,7 +113,7 @@ async def main():
             await pg.click("[data-tirar]"); await pg.wait_for_timeout(400)
             check(not await pg.locator(".cr-risco").count() and "Conta de luz" not in await txt(pg, "#sec-semana"), "desfazer: aviso some e a conta sai da lista")
             luz = pg.locator("#sec-atrasadas li", has_text="Conta de luz")
-            check(await luz.count() == 1 and "$95,00" in await luz.inner_text() and await luz.locator("[data-incluir]").count() == 1, "volta para pendências anteriores com o valor certo, atrasada")
+            check(await luz.count() == 1 and "95,00" in await luz.inner_text() and await luz.locator("[data-incluir]").count() == 1, "volta para pendências anteriores com o valor certo, atrasada")
             check("Conta de luz" not in await txt(pg, ".fica-card"), "atrasada não vira 'próximo ciclo'")
             check(await pg.evaluate(f"Object.keys(({MEU}.pagos||{{}})).length") == 0 or True, "status de pagamento intacto")
             pagos = await pg.evaluate(f"JSON.stringify({MEU}.pagos||{{}})")
@@ -140,7 +142,7 @@ async def main():
             lista = await txt(pg, "#sec-semana")
             check("$55,00 agora · resto na próxima" in lista or "55,00 agora · resto na próxima" in lista, "parcial: mostra o que está no plano")
             at = pg.locator(".prio-card li", has_text="Cartão Azul")
-            check(await at.count() == 1 and "$15,00" in await at.inner_text() and "$55,00" in await at.inner_text(), "o resto ($15) aparece em atenção: no plano $55, falta garantir $15")
+            check(await at.count() == 1 and "15,00" in await at.inner_text() and "55,00" in await at.inner_text(), "o resto ($15) aparece em atenção: no plano $55, falta garantir $15")
             await ir(pg, "hoje"); await pg.click(".add-menu.mini > summary"); await pg.click(".add-op[data-cadastro=pagarCartao]")
             # Data sugerida = próximo dia de pagamento (agendado). Se hoje for o dia, usa o dia seguinte.
             await pg.fill("#cadastro #valor", "70")
@@ -161,7 +163,7 @@ async def main():
             p0 = await txt(pg, ".periodo-txt")
             await pg.click('[data-week="1"]'); await pg.wait_for_timeout(400)
             p1 = await txt(pg, ".periodo-txt")
-            check(p0 != p1 and ("semana de" in p1.lower() or "ciclo de" in p1.lower()), f"outro ciclo, outro período ({p1.splitlines()[0]})")
+            check(p0 != p1 and re.search(r"\d+ – \d+", p1) and "Recebimento ·" in p1, f"outro ciclo, outro período ({p1.splitlines()[0]})")
             check(await pg.locator("[data-tirar]").count() == 0, "a minha inclusão não vale para outra semana")
             await pg.click('[data-week="-1"]'); await pg.wait_for_timeout(400)
             check(await pg.locator("[data-tirar]").count() == 1, "de volta: a escolha continua na semana dela")
@@ -173,7 +175,7 @@ async def main():
             print("\n== Larguras ==")
             for w, h in [(320, 640), (1280, 900)]:
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
-                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click(".entra-det:not(.calc) > summary"); await pg.click(".entra-det.calc > summary")
+                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click("#cr-entradas"); await pg.click(".entra-det.calc > summary")
                 check(await pg.evaluate("document.documentElement.scrollWidth") <= w + 1 and not pg.erros, f"{w}px sem rolagem horizontal e sem erros")
                 await c.close()
             await b.close()

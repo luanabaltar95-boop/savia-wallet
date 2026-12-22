@@ -87,12 +87,12 @@ async def main():
             check(await pg.locator("#sec-atencao .at-nums").first.is_visible(), "abrir mostra os valores")
             await foto(pg, "02_atencao_aberta_390", "#sec-atencao")
 
-            print("\n== 2. Organizar ==")
-            await pg.click("#organizar"); await pg.wait_for_timeout(300)
+            print("\n== 2. Reorganizar (PE-004.4: sem modo Organizar; detalhes → 'Outro ciclo ou trocar') ==")
             antes = await nomes_plano(pg)
             alvo = [n for n in antes if "Mercado" not in n and "Transporte" not in n][0] if [n for n in antes if "Mercado" not in n and "Transporte" not in n] else antes[0]
             await pg.locator("#sec-semana .ct-lista:not(.org-fora) .ct-linha", has_text=alvo).locator(".ct-abrir").click(); await pg.wait_for_timeout(300)
-            check(await pg.locator("#mv-sheet").count() == 1, "tocar numa conta no Organizar abre 'para onde vai'")
+            await pg.click("#det-sheet [data-dt=mover]"); await pg.wait_for_timeout(300)
+            check(await pg.locator("#mv-sheet").count() == 1, "detalhes → 'Outro ciclo ou trocar' abre 'para onde vai'")
             await foto(pg, "03_mover_folha_390")
             check("data não muda" in await pg.locator("#mv-sheet").inner_text() or "vencimento muda" in await pg.locator("#mv-sheet").inner_text(), "avisa que o vencimento não muda")
             await pg.locator("#mv-sheet [data-mv^='ciclo:']").first.click(); await pg.wait_for_timeout(400)
@@ -101,10 +101,11 @@ async def main():
             await toque_desfazer(pg)
             check(alvo in await nomes_plano(pg), "desfazer volta a conta para o plano")
 
-            fut = pg.locator("#sec-semana .org-fora .ct-linha", has_text="Futura")
+            if await pg.locator("#sec-proxima[open]").count() == 0: await pg.click("#sec-proxima > summary"); await pg.wait_for_timeout(200)
+            fut = pg.locator("#sec-proxima li:has([data-fora])")
             if await fut.count():
-                nome_f = await fut.first.locator(".ct-nome").inner_text()
-                await fut.first.locator(".ct-abrir").click(); await pg.wait_for_timeout(300)
+                nome_f = await fut.first.locator(".rs-nome span").first.inner_text()
+                await fut.first.locator("[data-fora]").click(); await pg.wait_for_timeout(300)
                 await pg.click("#mv-sheet [data-mv=trazer]"); await pg.wait_for_timeout(400)
                 check(nome_f in await nomes_plano(pg), "trazer uma conta futura para o ciclo atual")
                 ant = await pg.evaluate(f"Object.values({MEU}.antecipados||{{}}).map(m=>Object.values(m)).flat().length")
@@ -114,6 +115,7 @@ async def main():
                 check(False, "há contas futuras para trazer")
 
             await pg.locator("#sec-semana .ct-lista:not(.org-fora) .ct-linha", has_text=alvo).locator(".ct-abrir").click(); await pg.wait_for_timeout(300)
+            await pg.click("#det-sheet [data-dt=mover]"); await pg.wait_for_timeout(300)
             troca = pg.locator("#mv-sheet details.mv-trocar")
             if await troca.count():
                 await troca.locator("summary").click(); await pg.wait_for_timeout(150)
@@ -126,23 +128,12 @@ async def main():
             else:
                 check(False, "há contas para trocar")
 
-            # Arrastar com o mouse até "próximo ciclo"
-            linha = pg.locator("#sec-semana .ct-lista:not(.org-fora) .ct-linha", has_text=alvo)
-            alca = linha.locator("[data-alca]")
-            bb = await alca.bounding_box()
-            await pg.mouse.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2); await pg.mouse.down()
-            await pg.mouse.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2 + 20, steps=4); await pg.wait_for_timeout(150)
-            dest = pg.locator(".org-dest[data-destino=proximo]")
-            await dest.scroll_into_view_if_needed(); await pg.wait_for_timeout(100)
-            db = await dest.bounding_box()
-            await pg.mouse.move(db["x"] + db["width"] / 2, db["y"] + db["height"] / 2, steps=8); await pg.wait_for_timeout(150)
-            await foto(pg, "05_arrastando_para_proximo_390")
-            await pg.mouse.up(); await pg.wait_for_timeout(400)
-            check(alvo not in await nomes_plano(pg), "arrastar até 'próximo ciclo' move a conta")
+            # PE-004.4: adiar pelo gesto (o botão revelado ao deslizar)
+            await pg.locator("#sec-semana .ct-linha", has_text=alvo).locator("[data-rap=adiar]").dispatch_event("click"); await pg.wait_for_timeout(400)
+            check(alvo not in await nomes_plano(pg), "Adiar move a conta para o próximo ciclo")
             check(await pg.locator("#ordem-sugerida").count() == 1, "Restaurar sugestões disponível")
             await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(400)
             check(alvo in await nomes_plano(pg) and not await pg.evaluate(f"Object.keys({MEU}.adiados||{{}}).some(k=>Object.keys({MEU}.adiados[k]).length)"), "restaurar sugestões limpa minhas decisões")
-            await pg.click("#organizar"); await pg.wait_for_timeout(300)
 
             print("\n== 3. Pagamento processando ==")
             caixas = pg.locator("#sec-semana .ct-lista input[data-pago]")
@@ -222,13 +213,12 @@ async def main():
             print("\n== 6. Larguras ==")
             for w, h in [(320, 700), (390, 844), (1280, 900)]:
                 c = await contexto(b, w, h); pg = await entrar(c); await ir(pg, "hoje")
-                await pg.click("#organizar"); await pg.wait_for_timeout(300)
                 ruim = await pg.evaluate("document.documentElement.scrollWidth") > w + 1
                 check(not ruim and not pg.erros, f"{w}px: sem rolagem horizontal e sem erros {pg.erros[:1]}")
                 if w == 1280:
                     await pg.click("#sec-atencao > summary"); await pg.wait_for_timeout(200)
-                    await foto(pg, "11_desktop_hoje_organizar")
-                if w == 320: await foto(pg, "12_320_organizar")
+                    await foto(pg, "11_desktop_hoje")
+                if w == 320: await foto(pg, "12_320_hoje")
                 await c.close()
     finally:
         srv.terminate()
