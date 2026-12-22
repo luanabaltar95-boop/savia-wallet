@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21 — PE-004.4: refinamento visual e de interação da Hoje (branch `product-experience-004`, sem merge)
+- **Seletor de ciclo** na largura toda: "25 – 31 dezembro" · "Recebimento · 25 dez", setas nas pontas, mais baixo.
+- **Resumo verde-claro** com três indicadores (A receber/Recebido · Já pago · Resta, com ícones), barra do que já foi comprometido (anima), "X de Y contas pagas" e o gatinho com um brotinho que cresce com o progresso. Tocar em Recebido/A receber abre as entradas.
+- **Banco** fora do resumo: uma linha "Disponível nos bancos" com aviso discreto "N para conferir" (saldos desatualizados + movimentos do banco) e seta para Contas › Bancos.
+- **Barra fixa** em pílula verde: o que resta (ou o previsto), barrinha e contas resolvidas.
+- **Sem botão Organizar**: segurar ~500 ms e arrastar na própria lista (alça discreta, vibração quando o aparelho tem, linha elevada, espaço que abre, rolagem perto das bordas, Desfazer). Alternativa sem gesto: detalhes › Mudar a posição / Outro ciclo ou trocar. Antecipar contas futuras: Próximos ciclos › Posso antecipar.
+- **Deslizar**: contas abertas → Priorizar · Adiar · Já paguei · Editar; pagas → Detalhes · Devolução · Corrigir. Nada financeiro acontece só pelo gesto: "Já paguei" abre a folha em "Já tinha pago" e exige a data real; Corrigir reabre o registro e calcula o banco sem o antigo.
+- **Ícones** por conta (cartão, carro, alimentação, transferência, animais, moradia, serviços; recibo no lugar dos três pontos) e por seção (checklist, check, ampulheta, escudo, relógio, calendário), mesmo tamanho e fundo. Seções secundárias num cartão só, recolhidas, sem "!".
+- **Botões** em três estilos globais (`.btn.primary`, `.btn.sec`, `.btn.alt`); sem textos sublinhados. "Priorizar", "Incluir no plano", "Já paguei" com check, "Ajustar meu plano".
+- **Gamificação leve**: o círculo anima e a conta sai para Pagas/Processando; o número principal "conta" até o novo valor; mensagens curtas que variam ("Mais uma conta resolvida!"…) com Desfazer; conquista ao resolver todas e ao fechar. Movimento reduzido respeitado.
+- Testes: UI `pe004_hoje` 84/84 (antes e depois de cair, sexta com pagamentos seguidos, desfazer, corrigir sem contar duas vezes, devolução, gestos sem atrapalhar a rolagem, segurar e arrastar, semana fechada, 320/375/390/430/desktop, perfil iPhone/Safari em Chromium). Regressão completa ok; acessibilidade 62/62.
+
 ## 2026-12-20 (4) — PE-004.3: Hoje simplificada para executar o ciclo (branch `product-experience-004`, sem merge)
 - Ordem nova: cabeçalho compacto e ciclo · **um resumo** · **Para pagar** (checklist na primeira tela) · Processando · Pagas, Pendências e Próximos ciclos recolhidos.
 - **Resumo dinâmico**: antes de cair, o previsto e a data; depois, o que **resta do pagamento** (recebido − já pago − processando/agendado − reservado). Linha compacta Recebido · Já pago · Processando · Resta e barra de progresso; cada pagamento atualiza na hora. "Já tinha pago" não entra; devolvido volta.

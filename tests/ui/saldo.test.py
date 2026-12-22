@@ -35,7 +35,7 @@ async def plano(pg):
     # PE-004.3: o resumo do ciclo (resta) e "Como a Savia calculou" (composição, banco como informação)
     return await pg.evaluate("""() => { const t = (s) => (document.querySelector(s) || {}).textContent || null;
       const calc = Object.fromEntries([...document.querySelectorAll('.calc-card dl.orc > div')].map(d => [d.querySelector('dt').firstChild.textContent.trim(), d.querySelector('dd').textContent]));
-      return { previsto: calc['Dinheiro previsto'] || null, msg: t('.cr-risco'), jaPago: t('.cr-linhas .pago dd'), resta: t('.cr-linhas .resta dd'), planejado: calc['Planejado'] || null, livre: calc['Livre'] || calc['Passa do previsto'] || null,
+      return { previsto: calc['Dinheiro previsto'] || null, msg: t('.cr-risco'), jaPago: t('.cr-ind.pago b'), resta: t('.cr-ind.resta b'), planejado: calc['Planejado'] || null, livre: calc['Livre'] || calc['Passa do previsto'] || null,
         banco: calc['Nos bancos agora'] || null, atencao: t('.prio-card') }; }""")
 
 async def main():

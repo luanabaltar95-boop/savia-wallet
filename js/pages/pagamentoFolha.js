@@ -16,20 +16,23 @@ const MODOS = [
   { id: "processando", label: "Ainda vai sair do banco", desc: "Protejo até confirmar", icon: ICO.alerta },
 ];
 
-export function folhaPagamentoHtml({ item, sugerido, moedaItem, valorMoeda, contas, bancoPadrao, hoje, semParcial, fmtOrig = "" }) {
+// PE-004.4: modoInicial/dataInicial (swipe "Já paguei" abre em "Já tinha pago" sem data: a pessoa
+// informa o dia real); titulo "Corrigir pagamento" reabre um registro com os valores dele.
+export function folhaPagamentoHtml({ item, sugerido, moedaItem, valorMoeda, contas, bancoPadrao, hoje, semParcial, fmtOrig = "", modoInicial = "agora", dataInicial, titulo = "" }) {
+  const dataV = dataInicial === undefined ? hoje : dataInicial;
   return `<div class="sheet-backdrop">
     <form class="sheet pg-folha" id="pay-sheet" role="dialog" aria-modal="true" aria-labelledby="pg-title" novalidate>
       <div class="sheet-grip"></div>
-      <h2 id="pg-title">${esc(item.nome)}</h2>
+      <h2 id="pg-title">${titulo ? `${esc(titulo)} · ` : ""}${esc(item.nome)}</h2>
       <p class="hint">previsto ${money(item.valor, true)}${fmtOrig ? ` (${fmtOrig})` : ""}</p>
       <fieldset class="pg-modos"><legend class="sr-only">Como foi o pagamento</legend>
-        ${MODOS.map((m, i) => `<label class="pg-modo"><input type="radio" name="pg-modo" value="${m.id}" ${i === 0 ? "checked" : ""}>
+        ${MODOS.map((m) => `<label class="pg-modo"><input type="radio" name="pg-modo" value="${m.id}" ${m.id === modoInicial ? "checked" : ""}>
           <span class="pg-modo-ic" aria-hidden="true">${m.icon}</span><span><b>${m.label}</b><small>${m.desc}</small></span></label>`).join("")}
       </fieldset>
       <div class="fields">
         ${moedaItem ? field({ id: "pg-orig", label: `Paguei em ${moedaItem}`, value: Math.round(valorMoeda) }) : ""}
         ${field({ id: "pg-valor", label: moedaItem ? "Saiu da conta" : "Valor", value: sugerido, prefix: simbolo() })}
-        ${field({ id: "pg-data", label: "Data", type: "date", value: hoje, note: '<span id="pg-agendado"></span>' })}
+        ${field({ id: "pg-data", label: "Data", type: "date", value: dataV, note: '<span id="pg-agendado"></span>' })}
         ${contas.length > 1 ? select({ id: "pg-banco", label: "Conta", options: contas, value: bancoPadrao }) : ""}
       </div>
       <p class="pg-impacto" id="pg-impacto" role="status" aria-live="polite"></p>
@@ -76,10 +79,14 @@ export function ligarFolhaPagamento(sheet, { hoje, bancoPadrao, impacto, diaText
     if (ag) ag.textContent = futuro ? "Fica agendado: o valor já fica protegido." : "";
     msg.className = "pg-impacto";
     if (f.modo === "anterior") {
-      msg.textContent = `Quita esta conta sem tirar do dinheiro deste ciclo${f.data ? ` · paguei em ${diaTexto(f.data)}` : ""}.`;
-      ok.textContent = "Registrar";
+      // a data real é obrigatória: é ela que diz de qual ciclo o dinheiro saiu
+      const semData = !data || !data.value;
+      msg.textContent = semData ? "Em que dia você pagou? A data evita descontar do ciclo errado." : `Quita esta conta sem tirar do dinheiro deste ciclo · paguei em ${diaTexto(data.value)}.`;
+      if (semData) msg.classList.add("alerta");
+      ok.textContent = "Registrar"; ok.disabled = semData;
       return;
     }
+    ok.disabled = false;
     const i = impacto(banco, total);
     if (!i.conhecido) {
       msg.classList.add("alerta");
@@ -96,6 +103,12 @@ export function ligarFolhaPagamento(sheet, { hoje, bancoPadrao, impacto, diaText
       ok.textContent = "Registrar";
     }
   };
+  // trocar para "Já tinha pago" com a data de hoje que veio pronta: pede o dia real
+  if (data) data.addEventListener("input", () => { data.dataset.mexeu = "1"; });
+  sheet.querySelectorAll('input[name="pg-modo"]').forEach((r) => r.addEventListener("change", () => {
+    if (r.checked && r.value === "anterior" && data && data.value === hoje && !data.dataset.mexeu) data.value = "";
+    if (r.checked && r.value !== "anterior" && data && !data.value) data.value = hoje;
+  }));
   sheet.addEventListener("input", atualizar);
   sheet.addEventListener("change", atualizar);
   atualizar();

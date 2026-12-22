@@ -47,4 +47,54 @@ export const ICO_CAT = {
 ICO_CAT.casa = ICO_CAT.moradia; ICO_CAT.transporte = ICO_CAT.carro; ICO_CAT.outros = ICO_CAT.outras;
 ICO_CAT.pessoal = ICO.pessoa; ICO_CAT.pessoas = ICO.pessoa;
 ICO_CAT.cachorros = s2('<ellipse cx="12" cy="15.5" rx="4" ry="3.5"/><circle cx="6.5" cy="10" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="14" cy="6.5" r="1.8"/><circle cx="17.5" cy="10" r="1.8"/>');
+// PE-004.4: no lugar dos "três pontos", um recibo; e serviços (internet, celular, assinaturas)
+ICO_CAT.outras = s2('<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>');
+ICO_CAT.outros = ICO_CAT.outras;
+ICO_CAT.servicos = s2('<path d="M4.5 9.5a11 11 0 0 1 15 0"/><path d="M7.5 12.8a6.5 6.5 0 0 1 9 0"/><circle cx="12" cy="16.5" r="1.3" fill="currentColor"/>');
+ICO_CAT.transferencia = ICO.transferir;
+ICO_CAT.cartao = ICO.cartao;
+ICO_CAT.animais = ICO_CAT.cachorros;
 export const icoCat = (id) => ICO_CAT[id] || ICO_CAT.outras;
+
+// Ícone de uma conta pelo que ela é: cartão, carro, alimentação, transferência, animais,
+// moradia, serviços. Nome primeiro (o usuário escreve "Passeador", "BMW", "Tia Lucy"),
+// depois a categoria; por fim um recibo. Só visual: não muda categoria nem número.
+const PALAVRAS = [
+  ["cartao", /cart[aã]o|apple card|visa|master|amex|affirm|klarna|fatura/i],
+  ["carro", /\bbmw\b|carro|gasolina|combust|uber|lyft|ped[aá]gio|estaciona|seguro auto|ve[ií]culo|transporte/i],
+  ["animais", /cachorr|passeador|\bpet\b|vet|ra[cç][aã]o|dog|gato/i],
+  ["alimentacao", /comida|mercado|alimenta|restaurante|supermerc|feira|ifood|delivery|lanche/i],
+  ["moradia", /aluguel|condom[ií]nio|\bluz\b|energia|eletric|edesur|[aá]gua|aysa|\bg[aá]s\b|metrogas|storage|filtro|casa|limpeza/i],
+  ["servicos", /internet|wi-?fi|celular|telefone|at&t|\batt\b|streaming|netflix|spotify|assinatura|plano de/i],
+  ["saude", /sa[uú]de|m[eé]dic|farm[aá]cia|dentista|conv[eê]nio|terapia|seguro de vida/i],
+  ["transferencia", /transfer|pix|envio|\btia\b|\bm[aã]e\b|\bpai\b|empr[eé]stimo|pessoal/i],
+];
+export function iconeDaConta({ nome = "", categoria = "", cartao = false, grupo = "" } = {}) {
+  if (cartao) return ICO_CAT.cartao;
+  for (const [k, re] of PALAVRAS) if (re.test(nome)) return ICO_CAT[k];
+  if (categoria && ICO_CAT[categoria] && categoria !== "outras" && categoria !== "outros") return ICO_CAT[categoria];
+  if (grupo === "vida") return ICO_CAT.alimentacao;
+  return ICO_CAT.outras;
+}
+
+// Ícones das seções da Hoje (mesmo traço e tamanho): PE-004.4
+export const ICO_SEC = {
+  pagar: s2('<rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14.5 9.5H17M14.5 15.5H17"/>', 18),
+  pagas: s2('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.2l2.5 2.5 4.9-5"/>', 18),
+  processando: s2('<path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5c0 4.5 8 4.5 8 9s-8 4.5-8 8M16 3.5c0 4.5-8 4.5-8 9"/>', 18),
+  atencao: s2('<path d="M12 3.5l7 2.8v5.2c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6.3z"/>', 18),
+  anteriores: s2('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 18),
+  proximos: s2('<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>', 18),
+  entrada: s2('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>', 18),
+  carteira: s2('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2.5"/><circle cx="16" cy="13.5" r="1.2" fill="currentColor"/>', 18),
+  banco: s2('<path d="M3 10l9-6 9 6"/><path d="M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>', 18),
+  check: s2('<path d="M5.5 12.5l4 4 9-9"/>', 16),
+  alca: s2('<circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none"/>', 14),
+  calculo: s2('<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h1M12 12h1M15.5 12h0M8.5 16h1M12 16h1M15.5 16h0"/>', 18),
+  priorizar: s2('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>', 16),
+  adiar: s2('<path d="M5 12h12M13 7l5 5-5 5"/>', 16),
+  editar: s2('<path d="M4 20h4L19 9l-4-4L4 16z"/>', 16),
+  devolucao: s2('<path d="M9 6L4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/>', 16),
+  detalhes: s2('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h0"/>', 16),
+};
+
