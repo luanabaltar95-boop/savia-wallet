@@ -120,6 +120,7 @@ Desta entrega: `tests/pe004_modelo.test.mjs` (12/12) cobre 1 processando atrasad
 
 - **PE-004.3 (20/12):** a PE-004.2 foi publicada (PR #30). Depois do teste no celular: Hoje simplificada — um resumo (previsto → resta), checklist na primeira tela, Processando/Pagas/Pendências separados, barra fixa, deslizar e segurar. ADR-033.
 - **PE-004.4 (21/12):** refinamento visual e de interação da Hoje — resumo verde com 3 indicadores e o gatinho, banco numa linha, sem Organizar (segurar e arrastar), deslizar com ações seguras, ícones e botões padronizados, gamificação leve. ADR-034.
+- **PE-004.5 (23/12):** responsividade e Design System — causa dos botões quebrados (`.mini`), seção expansível única, Precisa de atenção em blocos, barra flutuante sólida, container queries. ADR-035.
 
 ## 13. Próximo passo
-Aprovação da PE-004.4 pelas capturas e pelo preview (testar no Safari do iPhone). Depois: editar a Hoje (trazer, trocar, mover contas; valor em dólar de conta em outra moeda) e painel de custo fixo/previsões (Evoluir).
+Aprovação da PE-004.5 pelas capturas e pelo preview (Safari do iPhone e PWA instalada). Depois: editar a Hoje (trazer, trocar, mover contas; valor em dólar de conta em outra moeda) e painel de custo fixo/previsões (Evoluir).

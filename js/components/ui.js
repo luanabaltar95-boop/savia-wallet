@@ -175,6 +175,18 @@ export function linhaConta({ id, nome, sub = "", subCls = "", valor, estado, inp
   </li>`;
 }
 
+// Linha financeira simples (Design System, PE-004.5): mesma anatomia do checklist, sem o círculo —
+// Pendências anteriores e Próximos ciclos. [ícone] nome / situação  valor; ações compactas abaixo
+// do nome; "No plano" vira um selo pequeno no lugar das ações.
+export function linhaFin({ icone = "", nome, sub = "", subCls = "", valor, selo = "", acoes = "", cls = "" }) {
+  return `<li class="lf ${cls}">
+    <span class="fin-ico" aria-hidden="true">${icone}</span>
+    <div class="lf-txt"><span class="lf-nome">${esc(nome)}</span>${sub ? `<span class="lf-sub ${subCls}">${sub}</span>` : ""}</div>
+    <b class="lf-val num">${valor}</b>
+    ${selo || acoes ? `<div class="lf-acoes">${selo}${acoes}</div>` : ""}
+  </li>`;
+}
+
 export function mission(item, { coberto, pago, mostrarCobertura }) {
   const tags = [];
   if (item.atrasado) tags.push(chip("atrasado", "miss"));

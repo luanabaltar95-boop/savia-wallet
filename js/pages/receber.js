@@ -35,7 +35,7 @@ export function receberHtml(ctx) {
           <div class="folha-acoes"><button class="btn" type="button" data-recebi="${esc(r.id)}">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
         </form>` : ""}
       ${ctx.receberDet === r.id ? `<div class="rcb-det">
-          ${(state.recebimentos || []).filter((x) => x.receberId === r.id).length ? `<ul class="mini">${(state.recebimentos || []).filter((x) => x.receberId === r.id).map((x) => `<li>${money(Number(x.valor), true)} em ${shortDate(fromISO(x.data))} <button class="link danger" type="button" data-delrec="${esc(x.id)}">apagar</button></li>`).join("")}</ul>` : `<p class="hint">Nada recebido ainda.</p>`}
+          ${(state.recebimentos || []).filter((x) => x.receberId === r.id).length ? `<ul class="mini-lista">${(state.recebimentos || []).filter((x) => x.receberId === r.id).map((x) => `<li>${money(Number(x.valor), true)} em ${shortDate(fromISO(x.data))} <button class="link danger" type="button" data-delrec="${esc(x.id)}">apagar</button></li>`).join("")}</ul>` : `<p class="hint">Nada recebido ainda.</p>`}
           <button class="link danger" type="button" data-rmrec="${esc(r.id)}">Remover este recebimento</button>
         </div>` : ""}
     </li>`;
