@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-23 — PE-004.5: responsividade e componentes do Design System (branch `product-experience-004`, sem merge)
+- **Causa dos botões quebrados**: uma regra genérica `.mini { display: grid }` (lista de Receber) também pegava todo `.btn.mini` e empilhava ícone e texto. Renomeada para `.mini-lista`; botões padronizados em linha (inline-flex, ícone fixo à esquerda, altura de toque, sem cortar texto).
+- **Causa do "Como a Savia calculou" desmontado**: a seção reaproveitava as classes `.entra-det` e `.calc` de outros componentes. Agora é uma seção do componente novo.
+- **Causa de palavras partidas** ("Processa|ndo"): `overflow-wrap: anywhere` em nomes e títulos. Agora quebram só entre palavras (com hifenização em português).
+- **Seção expansível única** (`components/secao.js`): Precisa de atenção, Processando, Pagas, Pendências anteriores, Próximos ciclos e Como a Savia calculou com ícone, título, quantidade embaixo, total à direita, seta e animação suave; todas recolhidas, avisos urgentes visíveis.
+- **Precisa de atenção**: cada compromisso num bloco creme (nome e valor, vencimento, "Falta reservar"), Priorizar e Já paguei lado a lado, "Ajustar meu plano" na largura toda; "No plano" só quando há valor.
+- **Pendências e Próximos ciclos** com a mesma linha financeira do app (ícone, nome, situação, valor) e o selo "No plano" no lugar de ações duplicadas.
+- **Barra flutuante** sólida, sem desfoque: "Previsto"/"Ainda resta" + valor à esquerda; contas concluídas e barrinha à direita; respeita a safe area.
+- **Responsividade**: cartões com container queries empilham pelo espaço real (telas estreitas e fonte ampliada); testado com nome longo, valor de 98.765,43, pesos e fonte 125% em 320px.
+- **Design System** centralizado em `styles/savia-componentes.css` e documentado em `docs/DESIGN_SYSTEM.md`.
+- Pagamento agendado não mostra mais mensagem de conquista (é registro, não confirmação).
+- Testes: UI `pe004_hoje` 106/106 (seções abertas e fechadas sem sobreposição em 320/375/390/430, botões em linha, barra flutuante, extremos, animação); regressão completa.
+
 ## 2026-12-21 — PE-004.4: refinamento visual e de interação da Hoje (branch `product-experience-004`, sem merge)
 - **Seletor de ciclo** na largura toda: "25 – 31 dezembro" · "Recebimento · 25 dez", setas nas pontas, mais baixo.
 - **Resumo verde-claro** com três indicadores (A receber/Recebido · Já pago · Resta, com ícones), barra do que já foi comprometido (anima), "X de Y contas pagas" e o gatinho com um brotinho que cresce com o progresso. Tocar em Recebido/A receber abre as entradas.

@@ -54,9 +54,10 @@ async def main():
                 check(re.search(r"\d+ – \d+", await pg.locator(".periodo-txt").inner_text()) and "Recebimento ·" in await pg.locator(".periodo-txt").inner_text(), "seletor diz de quais dias são as contas e quando recebo")
                 cd = await pg.locator(".ciclo-resumo").inner_text()
                 check("Disponível agora" not in cd and ("Previsto · cai em" in cd or "Resta do pagamento" in cd) and "Já pago" in cd and "Resta" in cd and "Falta cobrir" not in cd, "topo: um resumo do ciclo (previsto ou resta)")
+                await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-atencao'))"); await pg.wait_for_timeout(100)
                 pr = await pg.locator(".prio-card").inner_text() if await pg.locator(".prio-card").count() else ""
-                check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "Falta garantir" in pr and "No plano" in pr, "cartão sem dinheiro: precisa de atenção, com quanto falta garantir")
-                FALTA = ".prio-card .at-nums .falta dd"
+                check("Precisa de atenção" in pr and "mínimo do cartão" in pr and "Falta reservar" in pr, "cartão sem dinheiro: precisa de atenção, com quanto falta reservar")
+                FALTA = ".prio-card .atb-falta b"
                 f0 = await pg.locator(FALTA).first.inner_text()
                 await pg.click("#revisar-abrir"); await pg.wait_for_timeout(300)
                 rv = await pg.locator("#rev-sheet").inner_text()
@@ -65,6 +66,7 @@ async def main():
                 await pg.locator("#rev-sheet label:has-text('Mercado')").click()
                 check("Dá para cobrir" in await pg.locator("#rv-msg").inner_text(), "mostra quando o dinheiro liberado basta")
                 await pg.click("#rv-escolha"); await pg.wait_for_timeout(400)
+                await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-atencao'))"); await pg.wait_for_timeout(100)
                 check(not await pg.locator(".prio-card").count() or not await pg.locator(FALTA).count() or (await pg.locator(FALTA).first.inner_text()) != f0, "aplicar cobre (ou reduz) o que faltava do cartão")
                 check(await pg.locator("#ordem-sugerida").count() == 1, "a lista oferece 'Voltar à ordem sugerida' (sem modo Organizar)")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
@@ -73,6 +75,7 @@ async def main():
                 if await pg.locator(".fica-card").get_attribute("open") is None: await pg.click(".fica-card > summary")
                 await pg.evaluate(ABRE_ATENCAO)
                 # PE-003: passar para depois não apaga o risco — continua em Precisa de atenção, marcado
+                await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-atencao'))"); await pg.wait_for_timeout(100)
                 check("Passei para depois" in await pg.locator(".prio-card li", has_text="Cartão Verde").inner_text(), "deixar o cartão atrasar: a escolha fica visível e o risco continua em atenção")
                 await pg.click("#ordem-sugerida"); await pg.wait_for_timeout(300)
                 await pg.locator("#sec-semana .ct-lista > .ct-linha .ct-abrir").last.click(); await pg.wait_for_timeout(200)
@@ -86,6 +89,7 @@ async def main():
                 await pg.fill("#cadastro #valor", "120"); await pg.wait_for_timeout(200)
                 check("Fica agendado" in await pg.locator("#cadastro").inner_text(), "data futura (próximo pagamento): fica agendado")
                 await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
+                await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
                 t = await pg.locator("#sec-processando").inner_text()
                 check("Agendada" in t and "agendada para" in t and not await pg.locator(".prio-card li", has_text="Cartão Verde").count(), "agendado aparece na lista, cobre o mínimo e já conta como comprometido")
                 await ir(pg, "ajustes/cartoes"); await pg.locator("[data-cartao-menu]").first.click(); await pg.wait_for_timeout(300)

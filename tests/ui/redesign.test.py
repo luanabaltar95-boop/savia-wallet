@@ -88,7 +88,7 @@ async def main():
             await ir(pg, "evoluir")
             m = re.search(r"(\d+) contas? precisa", await pg.locator(".passo-card").inner_text())
             await ir(pg, "hoje/atrasadas")
-            h = re.match(r"(\d+)", await pg.locator("#sec-atrasadas summary .total").inner_text())
+            h = re.match(r"(\d+)", await pg.locator("#sec-atrasadas summary .secao-qtd").inner_text())
             check(m and h and m.group(1) == h.group(1), f"atrasos: Home e Hoje com a mesma contagem ({m and m.group(1)} e {h and h.group(1)})")
             await c.close()
 

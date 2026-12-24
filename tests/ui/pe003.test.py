@@ -21,7 +21,7 @@ def check(c, n):
     print(("OK    " if c else "FALHA ") + n); ok += bool(c); falhas += (not c)
 
 async def contexto(b, w=390, h=844):
-    c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2)
+    c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, reduced_motion="reduce")
     # Relógio fixo (sexta, dia de pagamento): o teste não pode depender do dia em que roda
     await c.clock.set_fixed_time("2026-12-11T10:00:00")
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
@@ -84,7 +84,7 @@ async def main():
             await foto(pu, "01b_atencao_urgente_fechada_390", "#sec-atencao")
             await cu.close()
             await pg.click("#sec-atencao > summary"); await pg.wait_for_timeout(200)
-            check(await pg.locator("#sec-atencao .at-nums").first.is_visible(), "abrir mostra os valores")
+            check(await pg.locator("#sec-atencao .at-bloco .atb-falta").first.is_visible(), "abrir mostra os valores (bloco com quanto falta reservar)")
             await foto(pg, "02_atencao_aberta_390", "#sec-atencao")
 
             print("\n== 2. Reorganizar (PE-004.4: sem modo Organizar; detalhes → 'Outro ciclo ou trocar') ==")
@@ -104,7 +104,7 @@ async def main():
             if await pg.locator("#sec-proxima[open]").count() == 0: await pg.click("#sec-proxima > summary"); await pg.wait_for_timeout(200)
             fut = pg.locator("#sec-proxima li:has([data-fora])")
             if await fut.count():
-                nome_f = await fut.first.locator(".rs-nome span").first.inner_text()
+                nome_f = await fut.first.locator(".lf-nome").first.inner_text()
                 await fut.first.locator("[data-fora]").click(); await pg.wait_for_timeout(300)
                 await pg.click("#mv-sheet [data-mv=trazer]"); await pg.wait_for_timeout(400)
                 check(nome_f in await nomes_plano(pg), "trazer uma conta futura para o ciclo atual")
@@ -143,6 +143,7 @@ async def main():
             await pg.locator("#pay-sheet label:has-text('Ainda vai sair do banco')").click()
             await foto(pg, "06_pagar_processando_390")
             await pg.click("#pay-sheet button[type=submit]"); await pg.wait_for_timeout(500)
+            await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
             lt = await pg.locator("#sec-processando .ct-linha", has_text=nome_p).first.inner_text()
             check("Processando" in lt and "processando" in lt, "linha mostra Processando")
             reg = await pg.evaluate(f"(()=>{{const m={MEU}; return Object.values(m.pagos).map(s=>Object.values(s)).flat().find(p=>p.processando)}})()")
@@ -153,6 +154,7 @@ async def main():
             await foto(pg, "07_linha_processando_390", "#sec-processando")
 
             print("\n== 4. Pagamento devolvido ==")
+            await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
             await pg.locator("#sec-processando .ct-linha", has_text=nome_p).first.locator(".ct-abrir").click(); await pg.wait_for_timeout(300)
             await pg.click("[data-dt=devolvido]"); await pg.wait_for_timeout(300)
             check(await pg.locator("#dv-sheet").count() == 1, "folha compacta de devolução")

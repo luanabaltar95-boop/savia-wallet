@@ -19,7 +19,7 @@ def check(c, n):
     print(("OK    " if c else "FALHA ") + n); ok += bool(c); falhas += (not c)
 
 async def contexto(b, w=390, h=844):
-    c = await b.new_context(viewport={"width": w, "height": h})
+    c = await b.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce")
     await c.clock.set_fixed_time("2026-12-11T10:00:00")  # não depender do dia em que roda
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
     await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
@@ -87,12 +87,12 @@ async def main():
             check(main.index("Resta do pagamento" if "Resta do pagamento" in main else "Previsto") < main.index("Para pagar") < main.index("Pendências anteriores") < main.index("Próximos ciclos") < main.index("Como a Savia calculou") < main.index("Fechar semana"), "ordem: resumo, para pagar, pendências, próximos ciclos, cálculo, fechar")
             check(await pg.locator("#sec-semana").count() == 1, "uma única lista principal")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "Pendências anteriores e Próximos ciclos começam fechados")
-            check(await pg.locator(".entra-det").first.get_attribute("open") is None and await pg.locator(".entra-det.calc").get_attribute("open") is None, "entradas e cálculo fechados")
+            check(await pg.locator("#ciclo-resumo .entra-det").get_attribute("open") is None and await pg.locator("#sec-calculo").get_attribute("open") is None, "entradas e cálculo fechados")
             check(await pg.locator("#cr-val").is_visible(), "valor do resumo visível")
             topoY = lambda: pg.evaluate("document.querySelector('#cr-val').getBoundingClientRect().top + scrollY")
             y0 = await topoY()
-            await pg.click("#cr-entradas"); await pg.click(".entra-det.calc > summary")
-            det = await txt(pg, ".entra-det:not(.calc)"); calc = await txt(pg, ".entra-det.calc")
+            await pg.click("#cr-entradas"); await pg.click("#sec-calculo > summary")
+            det = await txt(pg, "#ciclo-resumo .entra-det"); calc = await txt(pg, "#sec-calculo")
             check("Outra entrada" in det and "Meus ganhos" in det and "Dinheiro previsto" in calc and "Já pago" in calc and "Planejado" in calc and "Falta cobrir" not in calc, "Entradas (lista e ações) e 'Como a Savia calculou' (composição)")
             check(await topoY() == y0, "valor do resumo no mesmo lugar com as entradas abertas")
             check("Com $" not in main and not await pg.locator(".aviso-falta").count(), "sem o bloco 'Com $X eu pago'")
@@ -134,6 +134,8 @@ async def main():
             amanha = await pg.evaluate("(()=>{const d=new Date(); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10)})()")
             await pg.fill("#pg-data", amanha); await pg.locator("#pg-data").dispatch_event("change")
             await pg.click("form.sheet button[type=submit], #pagar-sheet button[type=submit]"); await pg.wait_for_timeout(500)
+            await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
+            await pg.wait_for_timeout(1300)  # a conta fica um instante no checklist (animação do círculo)
             check("Agendada" in await pg.locator("#sec-processando .ct-linha", has_text="PRESENTE-UNICO").inner_text(), "agendado: vai para a seção Agendado (fora do checklist)")
             await c.close()
 
@@ -150,6 +152,7 @@ async def main():
             if dt <= await pg.evaluate("new Date().toISOString().slice(0,10)"):
                 await pg.fill("#cadastro #data", await pg.evaluate("(()=>{const d=new Date(); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10)})()")); await pg.locator("#cadastro #data").dispatch_event("change")
             await pg.click("#cadastro button[type=submit]"); await pg.wait_for_timeout(500)
+            await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
             linha = pg.locator("#sec-processando .ct-linha", has_text="Cartão Azul")
             lt = await linha.inner_text()
             check("Agendada" in lt and "Paga" not in lt and not await linha.locator("input[data-pago]").count(), "agendado aparece como Agendada (não como paga)")
@@ -175,7 +178,7 @@ async def main():
             print("\n== Larguras ==")
             for w, h in [(320, 640), (1280, 900)]:
                 c = await contexto(b, w, h); pg = await entrar(c, "ana", prep(215)); await fixar_semana(pg); await ir(pg, "hoje")
-                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click("#cr-entradas"); await pg.click(".entra-det.calc > summary")
+                await pg.click("#sec-atrasadas > summary"); await pg.click(".fica-card > summary"); await pg.click("#cr-entradas"); await pg.click("#sec-calculo > summary")
                 check(await pg.evaluate("document.documentElement.scrollWidth") <= w + 1 and not pg.erros, f"{w}px sem rolagem horizontal e sem erros")
                 await c.close()
             await b.close()

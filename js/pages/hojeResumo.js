@@ -80,7 +80,10 @@ export function resumoCicloHtml({ din, payday, aPagar = 0, rotCurso = "", ciclo 
       ${urgente ? `<button type="button" class="cr-urgente" id="cr-urgente"><b>${esc(urgente.nome)}</b> ${esc(urgente.quando)} · falta ${money(urgente.falta, true)}${urgente.mais ? ` · +${urgente.mais}` : ""}</button>` : ""}
       ${entradas}
     </section>
-    <div class="resta-fixa" id="resta-fixa" aria-hidden="true"><span class="rf-ic">${ICO_SEC[c.antes ? "entrada" : "carteira"]}</span><span>${c.antes ? "Previsto" : "Resta"}</span><b class="num">${valor}</b><span class="rf-barra"><i style="width:${pct(comprometido, c.base)}"></i></span><small class="num">${contas.feitas}/${contas.n}</small></div>`;
+    <div class="barra-fin resta-fixa" id="resta-fixa" aria-hidden="true">
+      <span class="bf-esq"><span class="bf-rot">${c.antes ? "Previsto" : "Ainda resta"}</span><b class="num bf-val">${valor}</b></span>
+      <span class="bf-dir"><small class="num">${contas.feitas}/${contas.n}</small><span class="bf-barra"><i style="width:${pct(contas.feitas, contas.n)}"></i></span></span>
+    </div>`;
 }
 
 // Linha do banco (abaixo do resumo): disponível seguro nos bancos e o que conferir (saldos

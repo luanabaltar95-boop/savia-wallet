@@ -80,7 +80,7 @@ async def main():
             check(per == "25 – 31 dezembro Recebimento · 25 dez", f"seletor: {per}")
             pw = await pg.evaluate("[document.querySelector('.periodo').getBoundingClientRect().width, document.querySelector('#ciclo-resumo').getBoundingClientRect().width]")
             check(abs(pw[0] - pw[1]) < 2, f"seletor com a largura dos cartões ({pw})")
-            sec_ic = await pg.evaluate("[...document.querySelectorAll('.sec-ic')].map(e=>{const r=e.getBoundingClientRect(); return Math.round(r.width)+'x'+Math.round(r.height)})")
+            sec_ic = await pg.evaluate("[...document.querySelectorAll('.sec-ic, .secao-ic')].map(e=>{const r=e.getBoundingClientRect(); return Math.round(r.width)+'x'+Math.round(r.height)})")
             check(len(set(sec_ic)) == 1 and len(sec_ic) >= 5, f"ícones de seção do mesmo tamanho ({set(sec_ic)})")
             check(await pg.locator(".sec-grupo > .sec-item").count() >= 3 and await pg.locator(".sec-grupo .sec-item[open]").count() == 0, "seções secundárias num cartão só, recolhidas")
             check(await pg.locator("main button.link, main a.link").count() == 0, "sem textos sublinhados como botão")
@@ -93,7 +93,9 @@ async def main():
             check(vals and not any("USD" in v or "$" in v for v in vals), "linhas sem repetir USD")
             check(await pg.locator("#sec-pagas").count() == 0 or await pg.locator("#sec-pagas").get_attribute("open") is None, "Pagos recolhido")
             check(await pg.locator("#sec-atrasadas").get_attribute("open") is None and await pg.locator(".fica-card").get_attribute("open") is None, "pendências e fora do plano recolhidas")
+            await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
             check("Aluguel" in await txt(pg, "#sec-processando") and "Aluguel" not in await txt(pg, "#sec-semana"), "processando fica fora do checklist")
+            await pg.evaluate("document.querySelector('#sec-processando').open=false")
             await pg.screenshot(path=f"{CAP}/01_domingo_390.png")
             await c.close()
 
@@ -109,6 +111,7 @@ async def main():
             check("Desfazer" in toast and await pg.locator(".toast.conquista-leve .gato-mini").count() == 1, f"mensagem curta com o gatinho e Desfazer ({toast[:40]})")
             await pagar(pg, "Comida dos cachorros", modo="processando", banco="norte")
             check(await destaque(pg) == "$1.150,02" and await linha_cr(pg, "curso") == "262,49", f"2º processando (62,49): resta 1.150,02, processando 262,49 ({await destaque(pg)})")
+            await pg.evaluate("(d=>d&&(d.open=true))(document.querySelector('#sec-processando'))"); await pg.wait_for_timeout(100)
             check("Comida dos cachorros" in await txt(pg, "#sec-processando"), "foi para Processando")
             aviso = await pagar(pg, "Celular", modo="anterior", data="2026-12-19")
             check("sem tirar do dinheiro deste ciclo" in aviso and await destaque(pg) == "$1.150,02", "3º 'já tinha pago': quita sem tirar do ciclo")
@@ -226,6 +229,57 @@ async def main():
             await pg.click(".periodo-btn[data-week='-1']"); await pg.wait_for_timeout(700)
             check(await pg.locator(".fech-card").count() == 1 and await pg.locator(".fech-card .gato-mini").count() == 1, "semana fechada: resumo fechado com o gatinho")
             check(not pg.erros, f"sem erros {pg.erros[:2]}")
+            await c.close()
+
+            print("\n== 3c. Componentes: seções, botões, barra flutuante (PE-004.5) ==")
+            SOBREPOE = """() => { const r = (e) => e && e.getBoundingClientRect(); const cruza = (a, b) => a && b && a.width && b.width && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+              const ruins = [];
+              const par = (sel, a, b) => document.querySelectorAll(sel).forEach((el) => { if (cruza(r(el.querySelector(a)), r(el.querySelector(b)))) ruins.push(sel + ': ' + el.textContent.trim().slice(0, 30)); });
+              par('.secao-cab', '.secao-txt', '.secao-total'); par('.secao-cab', '.secao-total', '.secao-seta');
+              par('.lf', '.lf-txt', '.lf-val'); par('.ct-frente', '.ct-abrir', '.ct-val'); par('.ct-frente', '.ct-val', '.ct-dir');
+              par('.atb-top', '.atb-nome', '.atb-val'); par('.secao-orc > div', 'dt', 'dd'); par('.barra-fin', '.bf-esq', '.bf-dir');
+              par('.cr-topo', '.cr-val', '.cr-mascote'); par('.banco-linha', '.bl-txt', 'b');
+              document.querySelectorAll('.cr-ind-rot, .cr-ind b, .secao-tit, .ct-nome, .lf-nome, .bl-txt').forEach((e) => { if (e.offsetParent && e.scrollWidth > e.clientWidth + 1) ruins.push('cortado: ' + e.textContent.trim().slice(0, 25)); });
+              document.querySelectorAll('.cr-val .num, .cr-ind b').forEach((e) => { const b = r(e), box = r(e.closest('.ciclo-resumo')); if (b.right > box.right - 4) ruins.push('fora do cartão: ' + e.textContent.trim()); });
+              document.querySelectorAll('.num').forEach((n) => { const b = r(n), box = r(n.closest('li, .secao-cab, .cr-ind, .banco-linha, .barra-fin, .ciclo-resumo')); if (b && box && b.width && (b.right > box.right + 0.5 || b.left < box.left - 0.5)) ruins.push('valor fora: ' + n.textContent.trim()); });
+              document.querySelectorAll('.btn').forEach((bt) => { const s = bt.querySelector(':scope > svg'); if (!s || !bt.offsetParent) return; const a = r(bt), c = r(s); if (Math.abs((c.top + c.bottom) / 2 - (a.top + a.bottom) / 2) > 6 || bt.scrollWidth > bt.clientWidth + 1) ruins.push('botão: ' + bt.textContent.trim()); });
+              return ruins; }"""
+            for w in (320, 375, 390, 430):
+                c = await contexto(b, w, 844, quando=SEXTA); pg = await entrar(c)
+                await pagar(pg, "Passeador", banco="azul")
+                for estado in ("fechadas", "abertas"):
+                    if estado == "abertas": await pg.evaluate("document.querySelectorAll('details.secao').forEach(d=>d.open=true)"); await pg.wait_for_timeout(200)
+                    ruins = await pg.evaluate(SOBREPOE)
+                    check(not ruins, f"{w}px, seções {estado}: nada sobreposto ou cortado {ruins[:3]}")
+                    check(not await pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"), f"{w}px, seções {estado}: sem rolagem horizontal")
+                if w == 390:
+                    await pg.screenshot(path=f"{CAP}/05_abertas_390.png", full_page=True)
+                    await pg.evaluate("document.querySelectorAll('details.secao').forEach(d=>d.open=false)")
+                    await pg.evaluate("window.scrollTo(0, 900)"); await pg.wait_for_timeout(400)
+                    bf = await pg.locator("#resta-fixa").bounding_box(); t = " ".join((await pg.locator("#resta-fixa").inner_text()).split())
+                    check(bf["height"] < 64 and t.startswith("Ainda resta") and "1.212,51" in t and "2/7" in t, f"barra flutuante: Ainda resta + valor, 2/7 e barrinha, compacta ({bf['height']:.0f}px · {t})")
+                    check(await pg.evaluate("getComputedStyle(document.querySelector('#resta-fixa')).backdropFilter") in ("none", ""), "barra sem desfoque")
+                    await pg.screenshot(path=f"{CAP}/06_barra_390.png")
+                await c.close()
+            # nome longo, valor alto, outra moeda e fonte ampliada (125%)
+            c = await contexto(b, 320, 700, quando=SEXTA); pg = await entrar(c)
+            await pg.evaluate("""(()=>{ const troca = (o) => { if (Array.isArray(o)) return o.forEach(troca); if (o && typeof o === 'object') { if (o.nome === 'Internet') { o.nome = 'Internet fibra 1 Gbps + telefone fixo + TV a cabo da casa nova'; if ('valor' in o) o.valor = 98765.43; } Object.values(o).forEach(troca); } };
+              for (const k of Object.keys(localStorage)) { if (!/^savia-wallet(:u:[^:]+|-mock)$/.test(k)) continue; try { const v = JSON.parse(localStorage.getItem(k)); troca(v); localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } })()""")
+            await pg.reload(); await pg.wait_for_timeout(1500)
+            await pg.evaluate("document.documentElement.style.zoom='1.25'; document.querySelectorAll('details.secao').forEach(d=>d.open=true)"); await pg.wait_for_timeout(300)
+            ruins = await pg.evaluate(SOBREPOE)
+            check(not ruins, f"320px + fonte 125% + nome longo + 98.765,43 + pesos: nada sobreposto {ruins[:3]}")
+            check("98.765,43" in await pg.locator("main").text_content(), "valor alto aparece inteiro")
+            await pg.screenshot(path=f"{CAP}/07_extremos_320.png", full_page=True)
+            await c.close()
+            # animação de abrir/recolher
+            c = await contexto(b, quando=SEXTA, movimento=True); pg = await entrar(c)
+            await pg.click("#sec-atrasadas > summary"); await pg.wait_for_timeout(60)
+            anim = await pg.evaluate("document.querySelector('#sec-atrasadas .secao-corpo').getAnimations().length")
+            await pg.wait_for_timeout(400)
+            check(anim >= 1 and await pg.locator("#sec-atrasadas[open]").count() == 1, "abrir anima e fica aberta")
+            await pg.click("#sec-atrasadas > summary"); await pg.wait_for_timeout(400)
+            check(await pg.locator("#sec-atrasadas[open]").count() == 0, "recolher anima e fecha")
             await c.close()
 
             print("\n== 4. Tamanhos ==")

@@ -69,3 +69,29 @@ Estilos em `styles/ds.css` (carregado depois dos demais) e `styles/hoje.css`; HT
 - Cenário da jornada (`scene.js`): paisagem que clareia com o progresso (começo nublado, sem tempestade); o **gatinho** anda até a etapa atual pela fração real e pula numa conquista de organização (`scene(p, { feliz })`, só animação). Vale para qualquer objetivo.
 - Hoje: cartão verde "Disponível agora" (Recebido · Previsto; Entradas e "Como a Savia calculou" recolhidos) → Prioridade da semana → "Contas desta semana" (aberta, com atalhos no fim) → "Atrasadas" e "Próxima semana" (`details.sec-dobra`, fechadas) → "Fechar semana". Status na linha com texto: Paga, Agendada, Débito automático, Atrasada · incluída no plano.
 - Home: objetivo principal (★) → próximo passo (uma ação que abre o lugar certo) → jornada compacta com o próximo marco e "Ver caminho completo" → outros objetivos.
+
+## Componentes centrais (PE-004.5)
+
+Fonte única: `styles/savia-componentes.css` (carregado depois de `ds.css`). As páginas só fazem layout. Antes de criar um estilo novo, use um destes; mesma função = mesmo componente.
+
+| Componente | Marcação / JS | Regras |
+|---|---|---|
+| **Botões** | `.btn` + `.primary` (verde-escuro, texto branco) · `.sec` (verde-claro, texto verde-escuro) · `.alt` (branco, borda suave, texto verde-escuro); tamanho `.mini` (40px) ou padrão (48px); `.block` ocupa a largura | `inline-flex` em linha, ícone à esquerda com tamanho fixo (18px; 16px no mini), `gap` 8/6px, texto sem quebra. Abaixo de 360px o texto pode ir a duas linhas, nunca é cortado. Nada de texto sublinhado como ação (`.link` só para links de navegação). |
+| **Seção expansível** | `secaoHtml()` e `ligarSecoes()` em `js/components/secao.js` → `details.secao` | Ícone 32px com fundo suave · título 16px + quantidade 12.5px empilhados · total à direita, tabular, sem quebra · seta. Divisória entre seções num `.sec-grupo`. Começa recolhida; abre e recolhe com animação de altura (200ms), sem animação com movimento reduzido. Tons: `secao-atencao` (âmbar), `secao-lilas` (processando). |
+| **Linha do checklist** | `linhaConta()` (`ui.js`) | ícone 30px · nome 15px (2 linhas no máximo) · valor 15px à direita · círculo 28px. Deslizar: `components/deslizar.js`; segurar e arrastar: `components/arrastar.js`. |
+| **Linha financeira** | `linhaFin()` (`ui.js`) → `.lf` | Mesma anatomia sem o círculo: ícone · nome / situação · valor; ações `.btn.mini` ou selo abaixo do nome. Pendências, próximos ciclos, antecipar. |
+| **Bloco de compromisso** | `.at-bloco` (Precisa de atenção) | fundo creme, nome + valor, vencimento, "Falta reservar"; duas ações lado a lado (`.atb-acoes.duas`), mesma altura. |
+| **Ícones de categoria** | `iconeDaConta()`, `ICO_CAT`, `ICO_SEC` (`components/icones.js`) | mesmo traço (1.75), tamanho fixo, `flex: none`. Seções: checklist, check, ampulheta, escudo, relógio, calendário, calculadora. |
+| **Indicadores de status** | `.selo-st` + `.ok` / `.atencao` / `.proc` | pílula 26px, 12px, com ícone opcional. "No plano" = `.selo-st.ok`. |
+| **Barra de progresso** | `.barra-prog > i` (genérica), `.cr-barra` (resumo) | 8–10px, cantos cheios; anima a largura; tabular nos números ao lado. |
+| **Barra financeira flutuante** | `.barra-fin` (`#resta-fixa`) | fixa no topo, respeita `safe-area-inset-top` (Safari e PWA), fundo verde sólido, sombra discreta, sem desfoque. Esquerda: Previsto / Ainda resta + valor; direita: contas concluídas (2/7) + barrinha. Some no desktop. |
+
+**Tipografia:** número principal 28px (24–26 em espaço estreito) · títulos de seção 16–18px · nomes 15px · complementos 12–13px · valores com `font-variant-numeric: tabular-nums`, peso 600.
+
+**Espaçamento:** tokens `--s1…--s6`; cartões com `var(--s3) var(--s4)`; linhas 50–56px de altura de toque.
+
+**Responsividade (regras que evitam corte e sobreposição):**
+- Item flex/grid que contém texto: `min-width: 0`. Valores: `white-space: nowrap; flex: none`. Ícones: tamanho fixo e `flex: none`.
+- Nomes e títulos quebram entre palavras (`overflow-wrap: break-word`, hifenização pt-BR); não usar `overflow-wrap: anywhere` em nomes (quebrava "Processa|ndo").
+- Cartões com `container-type: inline-size` (resumo, checklist, grupo de seções) empilham pelo espaço real do cartão (`@container (max-width: 230px)`), o que cobre telas estreitas **e** fonte ampliada. Não colocar `container-type` em elementos com filhos `position: fixed`.
+- Classes curtas e genéricas (`.mini`, `.calc`, `.sec`) colidem com modificadores: componentes usam prefixo (`.mini-lista`, `.secao-*`, `.lf-*`). Foi uma regra `.mini { display: grid }` que empilhava ícone e texto em todos os `.btn.mini`.

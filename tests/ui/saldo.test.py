@@ -61,7 +61,7 @@ async def main():
             t = await pg.locator("main").inner_text()
             check("Taxas e" not in t and "Ajuste com o banco" not in t and "Disponível agora" not in t and "Falta cobrir" not in t, "Hoje sem 'Taxas e ajustes', 'Disponível agora' e 'Falta cobrir'")
             check(all(depois[k] == antes[k] for k in ["previsto", "msg", "jaPago", "resta", "planejado", "livre", "atencao"]), "plano do ciclo igual antes e depois de atualizar o saldo")
-            await pg.click(".entra-det.calc > summary"); calc = await pg.locator(".entra-det.calc").inner_text()
+            await pg.click("#sec-calculo > summary"); calc = await pg.locator("#sec-calculo").inner_text()
             check("Nos bancos agora" in calc and "não entra nesta conta" in calc, "'Como a Savia calculou' mostra o saldo do banco como informação, fora da conta")
 
             print("\n== 2. Mesmo saldo em Home, Hoje e Bancos ==")
@@ -76,7 +76,7 @@ async def main():
             print("\n== 3. Mudar o valor de uma entrada recalcula ==")
             await mexer(pg, "const e = (s.config.entradas||[]).find(e => e.valor); e.valor = Number(e.valor) + 100;")
             novo = await plano(pg)
-            await pg.click(".entra-det.calc > summary"); calc2 = await pg.locator(".entra-det.calc").inner_text()
+            await pg.click("#sec-calculo > summary"); calc2 = await pg.locator("#sec-calculo").inner_text()
             check(abs(num(novo["previsto"]) - num(depois["previsto"]) - 100) < 0.01, f"Dinheiro previsto sobe 100 ({depois['previsto']} → {novo['previsto']})")
             check(novo["planejado"] != depois["planejado"] or novo["livre"] != depois["livre"] or novo["atencao"] != depois["atencao"], "o plano se reorganiza com o dinheiro a mais")
             check(novo["banco"] == depois["banco"], "saldo do banco não muda por causa de entrada prevista")

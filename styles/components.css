@@ -78,13 +78,7 @@
 .btn.primary { background: var(--green); color: #fff; }
 .btn.primary:hover { background: #33785a; }
 .btn.light { background: #fff; color: var(--green-ink); }
-/* PE-004.4 — três estilos de botão para todo o app:
-   primário (.primary) verde-escuro · secundário (.sec) verde-claro · alternativo (.alt) branco com borda */
-.btn.sec { background: var(--green-soft); color: var(--green-ink); }
-.btn.sec:hover { background: #e1e9cc; }
-.btn.alt { background: var(--surface); color: var(--green); box-shadow: inset 0 0 0 1px var(--line); }
-.btn.alt:hover { background: var(--bg); }
-.btn svg { flex: none; }
+/* Estilos .sec e .alt e o tamanho .mini: styles/savia-componentes.css (Design System) */
 .btn.danger { background: var(--coral-soft); color: var(--terra-ink); }
 .btn.icon { padding: 0; width: 44px; min-width: 44px; min-height: 44px; }
 .btn.block, .add-btn { display: flex; width: 100%; margin: var(--s3) 0 var(--s2); }
@@ -286,7 +280,8 @@
 .debt.receber .debt-main { grid-column: 1 / -1; }
 .debt.receber .fill { background: var(--lilac); }
 .row-actions { display: flex; gap: var(--s4); }
-.mini { list-style: none; margin: 0; padding: 0; font-size: var(--t-xs); color: var(--ink-2); display: grid; gap: 2px; }
+/* lista curta de recebimentos (Receber). Era ".mini" e colidia com .btn.mini (PE-004.5) */
+.mini-lista { list-style: none; margin: 0; padding: 0; font-size: var(--t-xs); color: var(--ink-2); display: grid; gap: 2px; }
 .rec-form { margin-top: var(--s2); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 @media (max-width: 420px) { .rec-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rec-form .btn { grid-column: 1 / -1; } }
 
