@@ -22,6 +22,33 @@ const dinheiro = (v) => (v == null ? `<span class="num">—</span>` : `<span cla
 // das outras páginas (financeiro/fonteBanco.extDe), com os movimentos da conta para evidência.
 export const extDoBanco = (ctx, bancoId) => extDe(ctx.bank && ctx.bank.dados, bancoId);
 
+// FC-001 (F4, F1) — avisos por banco, logo abaixo da linha do banco:
+//   · falta num banco: "Faltam US$ 300 no Citibank para os pagamentos previstos." Se outra conta minha
+//     tem dinheiro livre, sugere transferir — sem executar e sem contar o dinheiro antes de chegar.
+//   · incerto: o saldo do banco caiu e nada prova qual pagamento saiu. Continua protegido; eu respondo.
+export function bancoAvisosHtml({ disp }) {
+  if (!disp) return "";
+  const faltas = disp.faltas || [];
+  const incertos = disp.incertos || [];
+  if (!faltas.length && !incertos.length) return "";
+  const livreFora = (id) => disp.contas.filter((c) => c.entra && c.id !== id && c.livre > 0.004);
+  const lf = faltas.map((f) => {
+    const outras = livreFora(f.id);
+    const tot = r2(outras.reduce((a, c) => a + c.livre, 0));
+    return `<li class="at-bloco ba-falta" data-falta="${esc(f.id)}">
+      <div class="atb-top"><span class="atb-nome">Faltam <span class="num">${money(f.falta, true)}</span> no ${esc(f.nome)}</span></div>
+      <p class="atb-sub">para os pagamentos previstos dessa conta.</p>
+      ${outras.length ? `<p class="atb-falta">Há <b class="num">${money(tot, true)}</b> livres em ${esc(outras.map((c) => c.nome).join(" e "))}. Uma transferência antes do pagamento resolve — só conto o dinheiro quando ela chegar.</p>` : ""}
+    </li>`;
+  });
+  const li = incertos.map((i) => `<li class="at-bloco ba-incerto" data-incerto="${esc(i.iso)}|${esc(i.id)}">
+      <div class="atb-top"><span class="atb-nome">${esc(i.pergunta)}</span><b class="num atb-val">${numero(i.valor)}</b></div>
+      <p class="atb-sub">${esc(i.contaNome || "")} · continua protegido até eu responder</p>
+      <div class="atb-acoes duas"><button type="button" class="btn mini alt" data-inc-saiu="${esc(i.iso)}|${esc(i.id)}">${ICO_SEC.check}Já saiu</button><button type="button" class="btn mini sec" data-inc-nao="${esc(i.iso)}|${esc(i.id)}|${esc(i.conta)}">Ainda não</button></div>
+    </li>`);
+  return `<section class="banco-avisos" aria-label="Avisos dos bancos"><ul class="at-itens">${lf.join("")}${li.join("")}</ul></section>`;
+}
+
 // Valores do último resumo mostrado: a barra e o número animam a partir deles (só visual)
 let ultimo = null;
 const pct = (v, base) => (base > 0 ? `${Math.max(0, Math.min(100, (v / base) * 100)).toFixed(1)}%` : "0%");

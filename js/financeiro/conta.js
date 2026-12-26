@@ -70,7 +70,7 @@ export function protecaoDaConta(state, b, { ext = null, automaticos = [], agora 
     const explicado = refletidos.reduce((a, x) => a + x.valor, 0);
     const residual = r2(n(base.alternativa.valor) - base.valor - explicado);
     if (residual >= tolerancia(residual)) {
-      processando.filter((x) => x.valor <= residual + tolerancia(x.valor)).forEach((x) => incertos.push({ tipo: "pagamento", iso: x.iso, id: x.item, item: x.item, nome: x.nome, valor: x.valor, motivo: "o saldo do banco caiu, mas nenhum movimento prova este pagamento", pergunta: pergunta(x) }));
+      processando.filter((x) => x.valor <= residual + tolerancia(x.valor) && (x.registro.refletido || {})[`banco:${base.em}`] !== "nao").forEach((x) => incertos.push({ tipo: "pagamento", iso: x.iso, id: x.item, item: x.item, nome: x.nome, valor: x.valor, motivo: "o saldo do banco caiu, mas nenhum movimento prova este pagamento", pergunta: pergunta(x) }));
     }
   }
   // Marcados para conferir pela pessoa ("Não tenho certeza")

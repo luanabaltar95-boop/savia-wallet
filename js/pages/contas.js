@@ -10,6 +10,10 @@
 // =========================================================
 import { syncNote } from "../core/sync.js";
 import { TIPOS, mascara, saldoBanco, salvarSaldo } from "../core/bancos.js";
+import { folhaConferirSaldoHtml, ligarConferirSaldo, pendentesParaConferir } from "../components/conferirSaldo.js";
+import { folhaPerguntaHtml, ligarPergunta, RESULTADO } from "../components/perguntaSaldo.js";
+import { confirmarSaida } from "../core/estadoPagamento.js";
+import { hojeNoFuso } from "../core/fuso.js";
 import { money, shortDate } from "../core/format.js";
 import { base, movimentos, previstoNaConta, transferir, apagarTransferencia } from "../core/saldo.js";
 import { toISO, semanaAberta } from "../core/calendar.js";
@@ -48,7 +52,8 @@ export function renderContas(root, ctx) {
     ${abas}
     ${maisEmContas(ctx)}
     ${corpo}
-    ${syncNote(ctx)}`;
+    ${syncNote(ctx)}
+    ${folhaConferirSaldoHtml(ctx)}${folhaPerguntaHtml(ctx)}`;
   bindContas(root, ctx, { area, bancoId });
 }
 
@@ -276,10 +281,25 @@ function bindContas(root, ctx, { area, bancoId }) {
     const raw = f.querySelector("input").value.replace(",", ".").trim();
     const v = Number(raw);
     if (raw === "" || !Number.isFinite(v)) { f.querySelector("#sd-erro").textContent = "Digite o saldo que o banco mostra."; f.querySelector("input").setAttribute("aria-invalid", "true"); return; }
-    salvarSaldo(state, (state.bancos || []).find((x) => x.id === f.dataset.saldo), v);
-    ctx.bancoMenu = null; persist(); ctx.rerender();
+    const b = (state.bancos || []).find((x) => x.id === f.dataset.saldo);
+    // FC-001: com pagamentos em curso nesta conta, pergunta antes quais já aparecem nesse saldo
+    const itens = pendentesParaConferir(state, b.id, { ext: extDoBanco(ctx, b.id), hoje: hojeNoFuso() });
+    ctx.bancoMenu = null;
+    if (itens.length) { ctx.conferirSaldo = { banco: b.id, nome: b.banco, valor: v, origem: "manual", itens }; return ctx.rerender(); }
+    salvarSaldo(state, b, v);
+    persist(); ctx.rerender();
     toast("Saldo atualizado");
   }));
+  ligarPergunta(root, ctx, { responder: (p, resp) => {
+    if (p.tipo === "pagamento") confirmarSaida(state, p.iso, p.id, { refletido: resp });
+    persist(); ctx.rerender(); toast(RESULTADO[p.tipo][resp]);
+  } });
+  ligarConferirSaldo(root, ctx, { salvar: (c, opcoes) => {
+    const b = (state.bancos || []).find((x) => x.id === c.banco);
+    if (b) salvarSaldo(state, b, c.valor, opcoes);
+    persist(); ctx.rerender();
+    toast(opcoes.refletidos.length ? `Saldo atualizado · ${opcoes.refletidos.length} pagamento${opcoes.refletidos.length > 1 ? "s" : ""} já saíram` : "Saldo atualizado");
+  } });
   const abrirTransf = (de) => { ctx.bancoMenu = null; ctx.transfAberta = true; ctx.transfDe = de || null; ctx.rerender(); document.querySelector("#tf-saiu")?.focus(); };
   const ta = root.querySelector("#tf-abrir");
   if (ta) ta.onclick = () => abrirTransf();

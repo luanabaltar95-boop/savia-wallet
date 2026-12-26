@@ -192,3 +192,25 @@ body.com-faixa .barra-fin { padding-top: calc(env(safe-area-inset-top, 0px) + 24
   .cr-ind-ic { display: none !important; }
   .cr-ind-rot { grid-column: 1 / -1 !important; }
 }
+
+/* ---------- FC-001: perguntas e avisos do dinheiro ---------- */
+/* Pergunta do saldo ("Esse pagamento já aparece no saldo que você informou?") */
+.pergunta-saldo .ps-conf { margin: 0 0 var(--s3); font-size: var(--t-sm); color: var(--ink-2); }
+.pergunta-saldo .ps-opcoes { display: grid; gap: var(--s2); margin: var(--s2) 0; }
+.pergunta-saldo .ps-nota { margin-top: var(--s2); }
+/* Conferir saldo com pagamentos em curso: uma linha por pagamento, três escolhas */
+.conferir-saldo .cs-lista { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s2); }
+.cs-ops { border: 0; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.cs-op { position: relative; display: block; }
+.cs-op input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.cs-op span { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 8px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); font-size: 12.5px; font-weight: 600; text-align: center; line-height: 1.2; }
+.cs-op input:checked + span { border-color: var(--green); background: var(--green-soft); color: var(--green-ink); }
+.cs-op input:focus-visible + span { outline: 2px solid var(--green); outline-offset: 2px; }
+@container (max-width: 300px) { .cs-ops { grid-template-columns: minmax(0, 1fr); } }
+.conferir-saldo { container-type: inline-size; }
+/* Avisos dos bancos na Hoje (falta num banco, pagamento incerto) */
+.banco-avisos { margin: var(--s2) 0 var(--s3); }
+.banco-avisos .at-itens { margin: 0; }
+.ba-falta { background: var(--amber-soft); }
+.ba-falta .atb-nome { color: var(--amber-ink); }
+.bc-limite { margin: 6px 0 0; }
