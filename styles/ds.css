@@ -481,3 +481,27 @@ div.dv-c-info { cursor: default; }
 .home-head2 h1, .home-head h1, .login h1, .pub h1 { font-family: var(--f-brand); font-weight: 800; letter-spacing: -0.01em; }
 .home-head .brand > div { display: grid; }
 .banner.calm.demo-aviso { display: block; } /* texto corrido (antes flex quebrava em colunas) */
+
+/* Dividir › Carteira nossa (uma por contato, estilo Splitwise) */
+.cn-voltar { display: inline-block; margin: 0 0 var(--s2); font-weight: 600; }
+.cn-topo { display: grid; gap: var(--s3); }
+.cn-nome { margin: 0; font-size: var(--t-lg); color: var(--ink); }
+.cn-nome small { display: block; margin-top: 2px; font-size: var(--t-xs); font-weight: 500; color: var(--ink-2); }
+.cn-saldo { margin: 0; display: grid; gap: 2px; color: var(--ink-2); font-size: var(--t-sm); }
+.cn-saldo b { font-size: var(--t-xl); color: var(--ink); }
+.cn-saldo b.deve { color: var(--terra-ink); }
+.cn-saldo b.recebe { color: var(--green); }
+.cn-acoes { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.cn-acoes .btn { flex: 1 1 8rem; }
+.cn-movs { list-style: none; margin: 0; padding: 0; display: grid; }
+.cn-mov { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s2); align-items: start; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.cn-mov:first-child { border-top: 0; }
+.cn-dia { font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); min-width: 3.2em; padding-top: 2px; }
+.cn-txt { display: grid; gap: 2px; min-width: 0; }
+.cn-txt b { font-weight: 600; overflow-wrap: anywhere; }
+.cn-txt small { font-size: var(--t-xs); color: var(--ink-2); }
+.cn-val { display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
+.cn-val b.deve { color: var(--terra-ink); }
+.cn-val b.recebe { color: var(--green); }
+.cn-mov.acerto .cn-txt b { font-weight: 500; }
+a.dv-p-info { color: inherit; text-decoration: none; }

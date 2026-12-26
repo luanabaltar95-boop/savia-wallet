@@ -85,6 +85,9 @@ export function cartoes(ctx) {
 }
 
 // ---- Extrato com uma pessoa: o que ela me deve, o que eu devo, pagamentos ----
+// Detalhe de uma despesa (estilo Splitwise), quando foi lançada com total
+const infoDespesa = (d) => (d && Number(d.total) > 0 ? { total: Number(d.total), pagou: d.pagou, divisao: d.divisao, minha: Number(d.minha), outra: r2(Number(d.total) - Number(d.minha)) } : null);
+
 // saldo > 0: ela me deve · saldo < 0: eu devo
 export function extrato(ctx, card) {
   const eu = ctx.userId;
@@ -95,7 +98,7 @@ export function extrato(ctx, card) {
   }
   if (!card.userId) {
     (ctx.state.dividasP || []).filter((d) => d.pessoa === card.pessoa.id).forEach((d) =>
-      mov.push({ data: d.data, desc: d.nome, valor: d.tipo === "me_deve" ? Number(d.valor) : -Number(d.valor), tipo: "divida", ref: { local: d.id } }));
+      mov.push({ data: d.data, desc: d.nome, valor: d.tipo === "me_deve" ? Number(d.valor) : -Number(d.valor), tipo: "divida", ref: { local: d.id }, info: infoDespesa(d) }));
     (ctx.state.pagDivisao || []).filter((p) => p.pessoa === card.pessoa.id).forEach((p) =>
       mov.push({ data: p.data, desc: p.dir === "recebi" ? "Recebi" : "Paguei", valor: p.dir === "recebi" ? -Number(p.valor) : Number(p.valor), tipo: "pagamento", ref: { local: p.id }, meu: true }));
   } else {
@@ -106,7 +109,9 @@ export function extrato(ctx, card) {
       }
       if (it.tipo === "me_deve" || it.tipo === "eu_devo") {
         const elaMeDeve = (it.tipo === "me_deve") === meu;
-        mov.push({ data: (it.criado_em || "").slice(0, 10), desc: it.nome, valor: elaMeDeve ? Number(it.valor) : -Number(it.valor), tipo: "divida", ref: { row: it.id }, meu });
+        // Detalhe da despesa (total, quem pagou, minha parte) vem de quem lançou; do lado dela, inverte
+        const inf = infoDespesa(it.dados), info = inf && !meu ? { ...inf, pagou: inf.pagou === "eu" ? "outra" : "eu", minha: inf.outra, outra: inf.minha } : inf;
+        mov.push({ data: (it.dados || {}).data || (it.criado_em || "").slice(0, 10), desc: it.nome, valor: elaMeDeve ? Number(it.valor) : -Number(it.valor), tipo: "divida", ref: { row: it.id }, meu, info });
       }
       (it.pagamentos || []).forEach((p) => {
         // Pagamento novo tem de/para; os antigos seguem a direção da dívida

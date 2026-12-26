@@ -12,7 +12,10 @@ import { receberHtml, bindReceber } from "./receber.js";
 import { parte, salvarParte } from "../core/config.js";
 import { rede, carregarRede, aceitas, arroba } from "../core/rede.js";
 import { criarContato, editarContato } from "../core/contatos.js";
-import { dividaDeUmaVez, partesMeioAMeio, chaveDe, pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
+import { calcularDespesa } from "../core/despesas.js";
+import { carteiraHtml, despesaFormHtml, chaveDaSub, linkCarteira, subDaCarteira } from "./dividirCarteira.js";
+import { ir } from "../core/rotas.js";
+import { partesMeioAMeio, chaveDe, pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
 import { toISO, fromISO, nextPayday, pagamentoAnterior } from "../core/calendar.js";
 import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, segmented, escolhas, esc, toast } from "../components/ui.js";
@@ -47,6 +50,8 @@ export function renderDividir(root, ctx) {
   const naSemana = (data) => data > ini && data <= fim;
   const hoje = toISO(new Date());
   const lista = cartoes(ctx);
+  const chaveRota = chaveDaSub(ctx.sub);
+  const cardRota = chaveRota ? lista.find((c) => c.chave === chaveRota) : null;
   const nomeDe = (pessoaId) => (pessoas(state).find((p) => p.id === pessoaId) || {}).nome;
 
   // Quem pode entrar numa conta: minhas pessoas, conexões ainda não usadas, ou um nome novo
@@ -78,13 +83,13 @@ export function renderDividir(root, ctx) {
     const k = card.chave;
     const txt = saldo > 0.004 ? `Te deve ${money(saldo, true)}` : saldo < -0.004 ? `Você deve ${money(-saldo, true)}` : "Tudo certo";
     return `<li class="dv-p">
-      <button type="button" class="dv-p-info" data-dv-abrir="pessoa|${esc(k)}" aria-haspopup="dialog">
+      <a class="dv-p-info" href="${linkCarteira(k)}">
         <span class="bk-ava" style="--c:${saldo < -0.004 ? "var(--amber)" : "var(--green)"}" aria-hidden="true">${inicial(card.nome)}</span>
         <span class="bk-txt"><b>${esc(card.nome)}</b><small class="${saldo < -0.004 ? "deve" : saldo > 0.004 ? "recebe" : ""}">${txt}</small></span>
-      </button>
+      </a>
       <div class="dv-p-acoes">
         ${saldo > 0.004 ? `<button type="button" class="btn mini primary" data-dv-abrir="pagar|${esc(k)}|recebi">Recebi</button>` : saldo < -0.004 ? `<button type="button" class="btn mini primary" data-dv-abrir="pagar|${esc(k)}|paguei">Paguei</button>` : ""}
-        <button type="button" class="btn mini" data-dv-abrir="divida|${esc(k)}">Nova dívida</button>
+        <button type="button" class="btn mini" data-dv-abrir="despesa|${esc(k)}">${ICO.mais} Despesa</button>
       </div>
     </li>`;
   };
@@ -145,42 +150,9 @@ export function renderDividir(root, ctx) {
         </div>
         <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
       </form>`);
-  } else if (v.divida && cardDe(v.divida)) {
-    const card = cardDe(v.divida), k = card.chave;
-    folha = casca("dv-sh-divida", `Nova dívida com ${esc(card.nome)}`, `<form class="dv-form" data-dv-divida="${esc(k)}" novalidate>
-        ${segmented({ name: "tipo", label: "Quem deve", options: [{ id: "me_deve", label: `${card.nome} me deve` }, { id: "eu_devo", label: "Eu devo" }], value: "me_deve" })}
-        <div class="fields stack">
-          ${field({ id: `ddn-${k}`, name: "nome", label: "O que é", type: "text" })}
-          ${field({ id: `ddv-${k}`, name: "valor", label: "Valor", prefix: simbolo(), placeholder: "0,00" })}
-        </div>
-        <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Adicionar</button></div>
-      </form>`);
-  } else if (v.pessoa && cardDe(v.pessoa)) {
-    const card = cardDe(v.pessoa), k = card.chave;
-    const { mov, saldo } = extrato(ctx, card);
-    const hist = mov.filter((m) => m.valor !== 0).slice(0, 40).map((m) => `<li class="reg">
-        <span class="reg-dia">${m.data ? shortDate(fromISO(m.data)) : ""}</span>
-        <span class="reg-info">${esc(m.desc)}</span>
-        <span class="reg-val ${m.tipo === "pagamento" ? "ok" : ""}">${m.valor > 0 ? "+" : "−"}${money(Math.abs(m.valor), true)}</span>
-        <span>${m.tipo === "pagamento" && m.meu ? `<button class="link danger" data-dv-rmpg='${esc(JSON.stringify(m.ref))}'>apagar</button>` : ""}</span></li>`).join("");
-    const dividas = mov.filter((m) => m.tipo === "divida").map((m) => `<li class="share">
-        <div><div class="name">${esc(m.desc)}</div><div class="hint">${m.valor > 0 ? "me deve" : "eu devo"} ${money(Math.abs(m.valor), true)}</div></div>
-        ${m.ref.local || m.meu ? `<button class="link danger" data-dv-rmdiv='${esc(JSON.stringify(m.ref))}'>remover</button>` : ""}</li>`).join("");
-    const vincular = card.pessoa && !card.userId && livres.length ? `<form class="dv-link" data-dv-vincular="${esc(card.pessoa.id)}">
-        ${select({ id: `dvl-${k}`, label: "Vincular a um @", options: livres.map((c) => ({ id: c.outro, label: `@${c.usuario}` })), value: livres[0].outro })}
-        <button class="btn" type="submit">Vincular</button></form>` : "";
-    folha = casca("dv-sh-pessoa", esc(card.nome), `
-      <p class="bk-sheet-saldo"><span>${saldo > 0.004 ? "Te deve" : saldo < -0.004 ? "Você deve" : "Saldo"}</span><b class="num">${Math.abs(saldo) > 0.004 ? money(Math.abs(saldo), true) : "tudo certo"}</b></p>
-      <div class="dv-p-acoes largo">
-        ${saldo > 0.004 ? `<button type="button" class="btn primary" data-dv-abrir="pagar|${esc(k)}|recebi">Recebi</button>` : saldo < -0.004 ? `<button type="button" class="btn primary" data-dv-abrir="pagar|${esc(k)}|paguei">Paguei</button>` : ""}
-        <button type="button" class="btn" data-dv-abrir="divida|${esc(k)}">Nova dívida</button>
-      </div>
-      ${dividas ? `<h3 class="dv-h3">Dívidas anotadas</h3><ul class="shares">${dividas}</ul>` : ""}
-      <details class="mais-det" ${v.hist === k ? "open" : ""} data-dv-det="hist|${esc(k)}"><summary>Histórico</summary>
-        ${hist ? `<ul class="regs">${hist}</ul>` : `<p class="hint">Nada ainda.</p>`}</details>
-      ${card.pessoa ? contatoHtml(card, v.editarContato === card.pessoa.id) : ""}
-      ${vincular}
-      ${card.pessoa ? `<p class="dv-perigo">${btnRemover("data-dv-rmpessoa", card.pessoa.id, `Remover ${esc(card.nome)}`)}</p>` : ""}`);
+  } else if (v.despesa && cardDe(v.despesa)) {
+    const card = cardDe(v.despesa);
+    folha = casca("dv-sh-despesa", `Despesa com ${esc(card.nome)}`, despesaFormHtml(card, hoje));
   } else if (v.conta) {
     const c = minhas.find((x) => x.id === v.conta);
     if (c) {
@@ -245,12 +217,14 @@ export function renderDividir(root, ctx) {
   }
 
   const corpo = aba === "contas" ? contas : aba === "receber" ? receberHtml(ctx) : acertos;
+  // Carteira nossa (uma pessoa): página própria, sem o resumo e as abas
+  const pagina = cardRota ? carteiraHtml(ctx, cardRota, { livres, btnRemover, contatoHtml: (c) => contatoHtml(c, v.editarContato === c.pessoa.id) })
+    : chaveRota ? `<a class="link cn-voltar" href="/dividir/">← Dividir</a><p class="hint">${r.carregado ? "Não encontrei essa pessoa." : "Carregando…"}</p>`
+    : `${resumo}${abas}${corpo}`;
   root.innerHTML = `
     <header class="page-head"><h1>Dividir</h1></header>
-    ${!r.carregado ? `<p class="hint">Carregando…</p>` : ""}
-    ${resumo}
-    ${abas}
-    ${corpo}
+    ${!r.carregado && !chaveRota ? `<p class="hint">Carregando…</p>` : ""}
+    ${pagina}
     ${folha}
     ${syncNote(ctx)}
   `;
@@ -266,7 +240,7 @@ function bindDividir(root, ctx, lista) {
   const v = ui(ctx);
   const cardDe = (k) => lista.find((c) => c.chave === k);
   const salvar = () => { ctx.persist(); ctx.rerender(); };
-  const fechar = () => { v.pagar = v.divida = v.editar = v.pessoa = v.conta = v.dir = v.editarContato = null; v.nova = v.contato = false; };
+  const fechar = () => { v.pagar = v.despesa = v.editar = v.conta = v.dir = v.editarContato = null; v.nova = v.contato = false; };
   // Folhas: fechar com ✕, Cancelar, fundo ou Esc; o foco volta para quem abriu
   const sh = root.querySelector(".sheet-backdrop .sheet");
   if (sh) {
@@ -298,12 +272,14 @@ function bindDividir(root, ctx, lista) {
   };
 
   // Dívida com uma pessoa: vinculada vai para o Supabase; só na agenda fica na carteira
-  async function anotarDivida(card, { tipo, nome, valor, data }) {
+  // `info` (opcional): total, quem pagou, como dividiu e minha parte — para mostrar na carteira
+  async function anotarDivida(card, { tipo, nome, valor, data, info }) {
+    const det = info ? { total: info.total, pagou: info.pagou, divisao: info.divisao, minha: info.minha } : {};
     if (card.userId) {
-      await backend.compartilhar({ com: card.userId, tipo, nome, valor, freq: "unica", pagamentos: [], dados: {} });
+      await backend.compartilhar({ com: card.userId, tipo, nome, valor, freq: "unica", pagamentos: [], dados: { ...det, data } });
       fechar(); await carregarRede(ctx, true);
     } else {
-      state.dividasP = [...(state.dividasP || []), { id: novoId("dv-"), pessoa: card.pessoa.id, tipo, nome, valor, data }];
+      state.dividasP = [...(state.dividasP || []), { id: novoId("dv-"), pessoa: card.pessoa.id, tipo, nome, valor, data, ...det }];
       fechar(); salvar();
     }
   }
@@ -320,8 +296,8 @@ function bindDividir(root, ctx, lista) {
     const nome = fc.nome.value.trim() || (con ? `@${con.usuario}` : "");
     const r = criarContato(state, { nome, email: fc.email.value, userId }, { id: novoId("pe-"), hoje: toISO(new Date()) });
     if (r.erro) return toast(r.erro);
-    fechar(); v.pessoa = chaveDe(r.pessoa); v.volta = "#dvc-abrir";
-    salvar(); toast("Contato adicionado ✓");
+    fechar(); ctx.persist(); toast("Contato adicionado ✓");
+    ir(`dividir/${subDaCarteira(chaveDe(r.pessoa))}`);
   });
   root.querySelectorAll("[data-dv-ct-edit]").forEach((b) => (b.onclick = () => { v.editarContato = b.dataset.dvCtEdit; ctx.rerender(); }));
   root.querySelectorAll("[data-dv-ct-cancel]").forEach((b) => (b.onclick = () => { v.editarContato = null; ctx.rerender(); }));
@@ -342,8 +318,8 @@ function bindDividir(root, ctx, lista) {
       fn.querySelector("#dvn-minha").textContent = money(pt.minha, true); fn.querySelector("#dvn-outra").textContent = money(pt.outra, true);
       fn.querySelector("#dvn-unica").hidden = !unica; fn.querySelector("#dvn-repete").hidden = unica;
       fn.querySelector("#dvn-desde").closest(".field").querySelector(".lbl").textContent = unica ? "Data" : "A partir de";
-      const d = dividaDeUmaVez(val, fn.querySelector('input[name="pagou"]:checked')?.value);
-      fn.querySelector("#dvn-saldo").textContent = !unica || !val ? "" : d.tipo === "me_deve" ? `A outra pessoa me deve ${money(d.valor, true)}` : `Eu devo ${money(d.valor, true)}`;
+      const d = calcularDespesa({ total: val, pagou: fn.querySelector('input[name="pagou"]:checked')?.value, divisao: "meio" });
+      fn.querySelector("#dvn-saldo").textContent = !unica || !val || d.erro ? "" : d.tipo === "me_deve" ? `A outra pessoa me deve ${money(d.valor, true)}` : `Eu devo ${money(d.valor, true)}`;
     };
     fn.addEventListener("input", atualizar); fn.addEventListener("change", atualizar); atualizar();
   }
@@ -359,9 +335,10 @@ function bindDividir(root, ctx, lista) {
       // Só uma vez: vira uma dívida com a parte de quem não pagou (na moeda da carteira)
       const [base] = converterItens(state, [{ valor, ...m }]);
       if (base.semCotacao) return toast("Sem cotação dessa moeda agora — tente em dólar ou mais tarde");
-      const d = dividaDeUmaVez(base.valor, fn.querySelector('input[name="pagou"]:checked')?.value);
+      const d = calcularDespesa({ total: base.valor, pagou: fn.querySelector('input[name="pagou"]:checked')?.value, divisao: "meio" });
+      if (d.erro) return toast(d.erro);
       const card = p.userId ? { userId: p.userId, pessoa: p } : { pessoa: p };
-      try { await anotarDivida(card, { ...d, nome, data: desde }); toast("Salvo ✓"); }
+      try { await anotarDivida(card, { tipo: d.tipo, valor: d.valor, nome, data: desde, info: d }); toast("Salvo ✓"); }
       catch (err) { toast(err.message || "Não consegui salvar"); }
       return;
     }
@@ -438,15 +415,28 @@ function bindDividir(root, ctx, lista) {
     try { await apagarPagamento(ctx, JSON.parse(b.dataset.dvRmpg)); ctx.rerender(); } catch { toast("Não consegui apagar"); }
   }));
 
-  root.querySelectorAll("[data-dv-divida]").forEach((f) => f.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const card = cardDe(f.dataset.dvDivida);
-    const nome = f.nome.value.trim(), valor = Number(f.valor.value);
-    const tipo = f.querySelector('input[name="tipo"]:checked').value;
-    if (!nome || !(valor > 0)) return;
-    try { await anotarDivida(card, { tipo, nome, valor, data: toISO(new Date()) }); }
-    catch (err) { toast(err.message || "Não consegui salvar"); }
-  }));
+  // + Despesa (carteira nossa): total, quem pagou, como dividir
+  const fd = root.querySelector("#cn-form");
+  if (fd) {
+    const num = (x) => Number(String(x || "").replace(",", "."));
+    const ler = () => ({ total: num(fd.total.value), pagou: fd.querySelector('input[name="pagou"]:checked')?.value, divisao: fd.querySelector('input[name="divisao"]:checked')?.value, minha: num(fd.minha.value) });
+    const nomeDela = cardDe(fd.dataset.dvDespesa)?.nome || "";
+    const atualizar = () => {
+      const e = ler(); fd.querySelector("#cnf-exato").hidden = e.divisao !== "exato";
+      const d = e.total > 0 ? calcularDespesa(e) : null;
+      fd.querySelector("#cnf-saldo").textContent = !d || d.erro ? "" : d.tipo === "me_deve" ? `${nomeDela} me deve ${money(d.valor, true)}` : `Eu devo ${money(d.valor, true)} para ${nomeDela}`;
+    };
+    fd.addEventListener("input", atualizar); fd.addEventListener("change", atualizar); atualizar();
+    fd.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nome = fd.nome.value.trim();
+      if (!nome) return toast("Escreva o que foi");
+      const d = calcularDespesa(ler());
+      if (d.erro) return toast(d.erro);
+      try { await anotarDivida(cardDe(fd.dataset.dvDespesa), { tipo: d.tipo, valor: d.valor, nome, data: fd.data.value || toISO(new Date()), info: d }); toast("Despesa salva ✓"); }
+      catch (err) { toast(err.message || "Não consegui salvar"); }
+    });
+  }
   root.querySelectorAll("[data-dv-rmdiv]").forEach((b) => (b.onclick = async () => {
     if (!confirma(b)) return;
     const ref = JSON.parse(b.dataset.dvRmdiv);
@@ -475,7 +465,7 @@ function bindDividir(root, ctx, lista) {
   root.querySelectorAll("[data-dv-rmpessoa]").forEach((b) => (b.onclick = () => {
     if (!confirma(b)) return;
     state.pessoas = pessoas(state).filter((p) => p.id !== b.dataset.dvRmpessoa);
-    fechar(); salvar();
+    fechar(); ctx.persist(); ir("dividir/");
   }));
 }
 
