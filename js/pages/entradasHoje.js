@@ -30,13 +30,14 @@ export function entradasLinhas(ctx, iso) {
   const lista = entradasDaSemana(seed, state, iso);
   const html = lista.map((e) => {
     const contas = e.partes.map((p) => nomeConta(state, p.conta)).join(" + ");
-    const st = e.confirmado ? "recebido" : e.pendente ? "confirmar" : "previsto";
+    // FC-001 (F6): parcial, recebido, aguardando (o dia chegou: confirmar) ou previsto
+    const st = e.situacao === "parcial" ? "parcial" : e.confirmado ? "recebido" : e.pendente ? "confirmar" : "previsto";
     return linhaRc({
       icone: e.tipo === "fixo" ? ICONE.salario : ICONE.extra,
       nome: e.nome,
       sub: `${esc(contas)} · ${dia(e.data)}${e.mudou ? " · só esta semana" : ""}`,
       valor: e.valor,
-      status: `<span class="rc-st ${st === "confirmar" ? "warn" : st === "previsto" ? "" : "ok"}">${st}</span>`,
+      status: `<span class="rc-st ${st === "confirmar" || st === "parcial" ? "warn" : st === "previsto" ? "" : "ok"}">${st}</span>`,
       acao: e.pendente ? `<button class="pill ok" type="button" data-ent-ok="${esc(e.id)}" data-valor="${e.valor}">Confirmar</button>` : "",
       menu: btnMenu(`data-ent-menu="${esc(e.id)}"`),
     });
@@ -112,7 +113,20 @@ export function bindEntradasHoje(root, ctx, iso) {
   if (nova) nova.onclick = () => abrir("avNova", true, "av-nome");
   // Fechar: botão Cancelar ou toque fora do sheet
   root.querySelectorAll("[data-sheet-fechar]").forEach((el) => el.addEventListener("click", (e) => { if (e.target === el) { limpar(); ctx.rerender(); } }));
-  root.querySelectorAll("[data-ent-ok]").forEach((b) => (b.onclick = () => { confirmar(state, iso, b.dataset.entOk, Number(b.dataset.valor)); salvar("Confirmado ✓"); }));
+  // FC-001 (F3): confirmar depois de atualizar o saldo da conta de destino pergunta se a entrada
+  // já aparece naquele saldo (components/perguntaSaldo.js, ligado pela Hoje). Sem resposta, nada muda.
+  const confirmarComPergunta = (id, v) => {
+    const r = confirmar(state, iso, id, v);
+    if (r && r.perguntar) {
+      const ent = entradasDaSemana(ctx.seed, state, iso).find((x) => x.id === id);
+      const c = r.conferencias[r.conferencias.length - 1];
+      limpar();
+      ctx.perguntaSaldo = { tipo: "entrada", iso, id, nome: ent ? ent.nome : id, valor: v, banco: c.conta, bancoNome: nomeConta(state, c.conta), conferencia: { ts: c.ts, valor: c.valor } };
+      return ctx.rerender();
+    }
+    salvar("Confirmado ✓");
+  };
+  root.querySelectorAll("[data-ent-ok]").forEach((b) => (b.onclick = () => confirmarComPergunta(b.dataset.entOk, Number(b.dataset.valor))));
   root.querySelectorAll("[data-ent-padrao]").forEach((b) => (b.onclick = () => { voltarPadrao(state, iso, b.dataset.entPadrao); salvar(); }));
   root.querySelectorAll("[data-ent-desfaz]").forEach((b) => (b.onclick = () => { desconfirmar(state, iso, b.dataset.entDesfaz); salvar(); }));
   root.querySelectorAll("[data-abrir-sec]").forEach((a) => a.addEventListener("click", () => { ctx.openSec = a.dataset.abrirSec; limpar(); }));
@@ -121,7 +135,7 @@ export function bindEntradasHoje(root, ctx, iso) {
     const v = Number(f.querySelector("input").value.replace(",", "."));
     if (!Number.isFinite(v) || v < 0) return;
     const ent = entradasDaSemana(ctx.seed, state, iso).find((x) => x.id === f.dataset.entForm);
-    if (ent && ent.tipo === "variavel" && (ent.pendente || ent.confirmado)) { confirmar(state, iso, ent.id, v); salvar("Confirmado ✓"); }
+    if (ent && (ent.tipo === "variavel" || ent.regraNova) && (ent.pendente || ent.confirmado)) confirmarComPergunta(ent.id, v);
     else { mudarValor(state, iso, f.dataset.entForm, v); salvar("Salvo ✓"); }
   }));
   const fa = root.querySelector("#av-form");

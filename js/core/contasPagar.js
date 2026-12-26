@@ -51,7 +51,7 @@ export function formDe(state, src, r) {
     nome: r.nome || "", valor: outra ? r.valorMoeda : (r.valor || ""), moeda: outra ? r.moeda : moedaBase(state),
     categoria: r.categoria || "outras", ate: r.ate || "", divida: r.divida || "",
     semParcial: !!r.semParcial, investimento: r.grupo === "investimento", compartilhado: !!r.compartilhado,
-    debito: r.debito || "", naoAtrasa: !!r.naoAtrasa, cobraEm: r.cobraEm || "",
+    debito: r.debito || "", naoAtrasa: !!r.naoAtrasa, cobraEm: r.cobraEm || "", categoriaGasto: r.categoriaGasto || "",
   };
   if (src === "semanais") return { ...base, repete: true, freq: "semanal", vence: r.desde || "" };
   if (src === "mensais") return { ...base, repete: true, freq: r.freq || "mensal", vence: r.diaConfirmar ? "" : toISO(proximoVencimento(r.dia)), desde: r.desde || "" };
@@ -86,6 +86,8 @@ export function registroDe(state, f, antes = null, hoje = new Date()) {
     r.grupo = "vida";
     if (f.vence) r.desde = f.vence; else if (!antes) delete r.desde;
     if (f.compartilhado) r.compartilhado = true; else delete r.compartilhado;
+    // FC-001 (F5): o orçamento da semana cobre os gastos desta categoria (ex.: Alimentação)
+    if (f.categoriaGasto) r.categoriaGasto = f.categoriaGasto; else delete r.categoriaGasto;
     return { destino: "semanais", registro: r };
   }
   delete r.compartilhado;

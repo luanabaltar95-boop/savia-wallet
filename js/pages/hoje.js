@@ -44,7 +44,10 @@ import * as PM from "../core/planoManual.js";
 import { estadoPagamento, ROTULO, confirmarSaida, registroDePagamento } from "../core/estadoPagamento.js";
 import { folhaPagamentoHtml, ligarFolhaPagamento, lerFolha } from "./pagamentoFolha.js";
 import { impactoDoPagamento, automaticosDaSemana, disponivelParaUsar } from "../core/protecao.js";
-import { resumoCicloHtml, bancoLinhaHtml, extDoBanco, animarResumo, ligarEntradasResumo } from "./hojeResumo.js";
+import { resumoCicloHtml, bancoLinhaHtml, bancoAvisosHtml, extDoBanco, animarResumo, ligarEntradasResumo } from "./hojeResumo.js";
+import { folhaPerguntaHtml, ligarPergunta, RESULTADO } from "../components/perguntaSaldo.js";
+import { orcamentoDoCiclo, livreAposPlanejamento } from "../financeiro/orcamento.js";
+import { confirmar as confirmarEntrada, regraNova } from "../core/entradas.js";
 import { ativarDeslizar } from "../components/deslizar.js";
 import { devolucoesDe, devolvivel, devolvidoAoCaixa, taxasDevolucao, desfazerDevolucao } from "../core/devolucoes.js";
 import { totalSaindo } from "../core/saldo.js";
@@ -272,7 +275,10 @@ export function renderHoje(root, ctx) {
   const lyftSolto = usaEntradas(state, iso) ? renda - entradasTotal(ctx, iso) - totalAvulsas(state, iso) - (Number(r.extras) || 0) - ajuda - receb.valor : 0;
   const comp = (rot, v, sinal = "", exp = "", k = "") => `<div class="${k}"><dt>${rot}${exp ? `<small>${exp}</small>` : ""}</dt><dd class="num">${sinal}${money(Math.abs(v), true)}</dd></div>`;
   // Dinheiro previsto do ciclo (recebido + a receber) e para onde ele vai. Não é saldo do banco.
-  const dist = distribuicao(din.previsto, r2(din.saiu + din.agendado + din.reservado), aPagarPlano);
+  const dist0 = distribuicao(din.previsto, r2(din.saiu + din.agendado + din.reservado), aPagarPlano);
+  // FC-001 (F5): gasto dentro do orçamento não mexe no livre; excedente e gasto fora do plano (no débito) mexem
+  const orc = regraNova(state, iso) ? orcamentoDoCiclo(seed, state, iso, { planejadoDe: (o) => (week.items.find((i) => i.id === o.id) || {}).valor }) : null;
+  const dist = orc ? { ...dist0, ...livreAposPlanejamento(dist0, orc) } : dist0;
   // Saldo real dos bancos (conferido + movimentos registrados): mesmo número da Home e de Bancos
   const rec = recursos(seed, state, semanaAberta(state));
   const temBanco = contasCorrentes(state).length > 0;
@@ -290,6 +296,8 @@ export function renderHoje(root, ctx) {
     din.agendado > 0.005 ? comp("Agendado", din.agendado, "− ", "sai na data marcada") : "",
     din.reservado > 0.005 ? comp("Reservado", din.reservado, "− ", "separado para compromissos") : "",
     comp("Planejado", aPagarPlano, "− ", "contas do plano ainda abertas"),
+    orc && orc.reduzLivre > 0.005 ? comp("Gastos além do plano", orc.reduzLivre, "− ", "acima do orçamento ou fora dele, no débito") : "",
+    orc && din.gastos > 0.005 ? comp("Gastos do ciclo no débito", din.gastos, "", "já saíram do que recebi; dentro do orçamento não mudam o livre", "obs") : "",
     dist.passa > 0.005 ? comp("Passa do previsto", dist.passa, "− ", "o que já está comprometido é maior que o previsto", "total") : comp("Livre", dist.livre, "", "sem destino ainda", "total"),
     din.aReceber > 0.005 ? comp("Ainda não recebido", din.aReceber, "", "já está no plano, mas ainda não caiu na conta", "obs") : "",
     cls.totalAtencao > 0.005 ? comp("Precisa de atenção", cls.totalAtencao, "", "vence antes do próximo pagamento, sem dinheiro no plano", "obs") : "",
@@ -437,6 +445,7 @@ export function renderHoje(root, ctx) {
     ${weekNav(payday, "Hoje", subRotulo, "", rotulo)}
     ${resumoCicloHtml({ ...resumoArgs, entradas: entradasDet })}
     ${temBanco ? bancoLinhaHtml({ disp, nConferir }) : ""}
+    ${temBanco ? bancoAvisosHtml({ disp }) : ""}
     ${listaHtml}
     <section class="card sec-grupo" aria-label="Outras seções">
     ${prioHtml}
@@ -456,6 +465,7 @@ export function renderHoje(root, ctx) {
     ${folhaRevisar()}
     ${folhaCompromisso()}
     ${entradasSheet(ctx, iso)}
+    ${folhaPerguntaHtml(ctx)}
   `;
 
   // =========================================================
@@ -704,8 +714,35 @@ export function renderHoje(root, ctx) {
   root.querySelectorAll("[data-tirar]").forEach((b) => (b.onclick = () => { marcar("incluidos", b.dataset.tirar, false); salvar("Saiu do plano desta semana"); }));
   root.querySelectorAll("[data-voltar]").forEach((b) => (b.onclick = () => { marcar("adiados", b.dataset.voltar, false); salvar("De volta para esta semana"); }));
   root.querySelectorAll("[data-pagar-item]").forEach((b) => (b.onclick = () => { ctx.pagarItem = b.dataset.pagarItem; ctx.pagarFora = true; ctx.rerender(); }));
-  root.querySelectorAll("[data-confirmar]").forEach((el) => el.addEventListener("change", () => {
-    if (confirmarSaida(state, iso, el.dataset.confirmar)) salvar("Saiu da conta ✓");
+  // FC-001 (F2): "Saiu da conta" depois de atualizar o saldo pergunta se o pagamento já estava nele
+  const pedirSaida = (isoP, id) => {
+    const r = confirmarSaida(state, isoP, id);
+    if (r && r.perguntar) {
+      const p = (state.pagos[isoP] || {})[id] || {};
+      ctx.detalhe = null;
+      ctx.perguntaSaldo = { tipo: "pagamento", iso: isoP, id, nome: p.nome || id, valor: r2((Number(p.valor) || 0) + (Number(p.juros) || 0)), banco: r.conferencia.banco, bancoNome: nomeBanco(r.conferencia.banco), conferencia: r.conferencia };
+      return ctx.rerender();
+    }
+    if (r) return salvar("Saiu da conta ✓");
+    ctx.rerender();
+  };
+  ligarPergunta(root, ctx, { responder: (p, resp) => {
+    if (p.tipo === "pagamento") confirmarSaida(state, p.iso, p.id, { refletido: resp });
+    else confirmarEntrada(state, p.iso, p.id, p.valor, { refletido: resp });
+    salvar(RESULTADO[p.tipo][resp]);
+  } });
+  root.querySelectorAll("[data-confirmar]").forEach((el) => el.addEventListener("change", () => pedirSaida(iso, el.dataset.confirmar)));
+  // Incerto (o saldo do banco caiu sem prova): eu respondo; nada muda sozinho
+  root.querySelectorAll("[data-inc-saiu]").forEach((b) => (b.onclick = () => { const [i, id] = b.dataset.incSaiu.split("|"); pedirSaida(i, id); }));
+  root.querySelectorAll("[data-inc-nao]").forEach((b) => (b.onclick = () => {
+    const [i, id, conta] = b.dataset.incNao.split("|");
+    const p = (state.pagos[i] || {})[id];
+    if (!p) return;
+    const pc = disp.contas.find((c) => c.id === conta);
+    const chave = `banco:${pc && pc.base ? pc.base.em : "?"}`; // vale para este saldo do banco; um saldo novo pergunta de novo
+    const { conferir: _c, ...resto } = p;
+    state.pagos[i] = { ...state.pagos[i], [id]: { ...resto, refletido: { ...(p.refletido || {}), [chave]: "nao" } } };
+    salvar("Continua processando · o dinheiro fica protegido");
   }));
 
   // Tocar na conta abre os detalhes (a caixinha e a alça têm alvo próprio)
@@ -849,9 +886,9 @@ export function renderHoje(root, ctx) {
       if (a === "devolvido") { ctx.devolver = { iso, id }; return ctx.rerender(); }
       if (a === "confirmar" || a === "cancelar-agendamento") {
         const p = (state.pagos[iso] || {})[id];
-        if (a === "confirmar") confirmarSaida(state, iso, id);
-        else { const pg = { ...state.pagos[iso] }; delete pg[id]; state.pagos[iso] = pg; removeMov(state, `pg:${iso}:${id}`); state.avulsos = (state.avulsos || []).filter((x) => x.id !== id); }
-        return salvar(a === "confirmar" ? "Saiu da conta ✓" : "Cancelado");
+        if (a === "confirmar") return pedirSaida(iso, id);
+        const pg = { ...state.pagos[iso] }; delete pg[id]; state.pagos[iso] = pg; removeMov(state, `pg:${iso}:${id}`); state.avulsos = (state.avulsos || []).filter((x) => x.id !== id);
+        return salvar("Cancelado");
       }
       if (a === "mover") { ctx.detalhe = null; ctx.mover = id; return ctx.rerender(); }
       if (a === "desfazer") { const pg = { ...state.pagos[iso] }; delete pg[id]; state.pagos[iso] = pg; removeMov(state, `pg:${iso}:${id}`); return salvar("Pagamento desfeito"); }
@@ -1050,12 +1087,15 @@ export function renderHoje(root, ctx) {
         if (antesPg && item.cartao) addMov(state, { id: `pg:${iso}:${item.id}`, cartao: item.cartao, tipo: "pagamento", valor: antesPg.valor, semana: iso, desc: item.nome, data: antesPg.data });
         ctx.recemPago = null; persist(); toast(antesPg ? "Correção desfeita" : "Pagamento desfeito"); ctx.rerender();
       };
-      const msg = corrigindo ? "Pagamento corrigido"
+      // FC-001 (F4): depois de registrar, o risco do banco aparece na hora (antes, a folha já avisava)
+      const faltaDepois = f.modo === "anterior" ? null : (disponivelParaUsar(state, { week, extDe: (id) => extDoBanco(ctx, id) }).faltas || []).find((x) => x.id === reg.banco);
+      const msg = faltaDepois ? `Registrado · faltam ${money(faltaDepois.falta, true)} no ${faltaDepois.nome}`
+        : corrigindo ? "Pagamento corrigido"
         : f.modo === "processando" ? "Registrado · confirmo quando sair do banco"
         : f.modo === "anterior" ? "Quitada · não saiu deste ciclo"
         : reg.agendado ? `Agendado para ${diaMes(fromISO(reg.data))} · confirmo quando sair`
         : celebracao();
-      toast(msg, { acao: "Desfazer", aoTocar: desfazerPg, classe: f.modo === "agora" && !corrigindo && !reg.agendado ? "conquista-leve" : "" });
+      toast(msg, { acao: "Desfazer", aoTocar: desfazerPg, classe: f.modo === "agora" && !corrigindo && !reg.agendado && !faltaDepois ? "conquista-leve" : "" });
       ctx.rerender();
     });
     sheet.querySelector("#pg-valor").focus();

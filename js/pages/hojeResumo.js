@@ -13,19 +13,40 @@ import { money, numero } from "../core/format.js";
 import { ICO_SEC } from "../components/icones.js";
 import { gatinho } from "../components/mascote.js";
 import { esc } from "../components/ui.js";
-import { contaLigada } from "../integracao/painel.js";
+import { extDe } from "../financeiro/fonteBanco.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const dinheiro = (v) => (v == null ? `<span class="num">—</span>` : `<span class="num">${v < 0 ? "−" : ""}${money(Math.abs(v), true)}</span>`);
 
-// Saldo do banco conectado ligado a este banco da carteira (se já carregou)
-export function extDoBanco(ctx, bancoId) {
-  const d = ctx.bank && ctx.bank.dados;
-  if (!d || !d.contas) return null;
-  const c = contaLigada(d.contas, "banco", bancoId);
-  if (!c) return null;
-  const cx = (d.conexoes || []).find((x) => x.id === c.conexao);
-  return { disponivel: c.saldoDisponivel ?? null, atual: c.saldoAtual ?? null, em: c.saldoEm || c.saldoObtidoEm || (cx && cx.ultimaSync) || null, dataDoBanco: !!c.saldoEm };
+// Saldo do banco conectado ligado a este banco da carteira (se já carregou). FC-001: mesma fonte
+// das outras páginas (financeiro/fonteBanco.extDe), com os movimentos da conta para evidência.
+export const extDoBanco = (ctx, bancoId) => extDe(ctx.bank && ctx.bank.dados, bancoId);
+
+// FC-001 (F4, F1) — avisos por banco, logo abaixo da linha do banco:
+//   · falta num banco: "Faltam US$ 300 no Citibank para os pagamentos previstos." Se outra conta minha
+//     tem dinheiro livre, sugere transferir — sem executar e sem contar o dinheiro antes de chegar.
+//   · incerto: o saldo do banco caiu e nada prova qual pagamento saiu. Continua protegido; eu respondo.
+export function bancoAvisosHtml({ disp }) {
+  if (!disp) return "";
+  const faltas = disp.faltas || [];
+  const incertos = disp.incertos || [];
+  if (!faltas.length && !incertos.length) return "";
+  const livreFora = (id) => disp.contas.filter((c) => c.entra && c.id !== id && c.livre > 0.004);
+  const lf = faltas.map((f) => {
+    const outras = livreFora(f.id);
+    const tot = r2(outras.reduce((a, c) => a + c.livre, 0));
+    return `<li class="at-bloco ba-falta" data-falta="${esc(f.id)}">
+      <div class="atb-top"><span class="atb-nome">Faltam <span class="num">${money(f.falta, true)}</span> no ${esc(f.nome)}</span></div>
+      <p class="atb-sub">para os pagamentos previstos dessa conta.</p>
+      ${outras.length ? `<p class="atb-falta">Há <b class="num">${money(tot, true)}</b> livres em ${esc(outras.map((c) => c.nome).join(" e "))}. Uma transferência antes do pagamento resolve — só conto o dinheiro quando ela chegar.</p>` : ""}
+    </li>`;
+  });
+  const li = incertos.map((i) => `<li class="at-bloco ba-incerto" data-incerto="${esc(i.iso)}|${esc(i.id)}">
+      <div class="atb-top"><span class="atb-nome">${esc(i.pergunta)}</span><b class="num atb-val">${numero(i.valor)}</b></div>
+      <p class="atb-sub">${esc(i.contaNome || "")} · continua protegido até eu responder</p>
+      <div class="atb-acoes duas"><button type="button" class="btn mini alt" data-inc-saiu="${esc(i.iso)}|${esc(i.id)}">${ICO_SEC.check}Já saiu</button><button type="button" class="btn mini sec" data-inc-nao="${esc(i.iso)}|${esc(i.id)}|${esc(i.conta)}">Ainda não</button></div>
+    </li>`);
+  return `<section class="banco-avisos" aria-label="Avisos dos bancos"><ul class="at-itens">${lf.join("")}${li.join("")}</ul></section>`;
 }
 
 // Valores do último resumo mostrado: a barra e o número animam a partir deles (só visual)
@@ -37,8 +58,8 @@ export function numerosDoCiclo(din) {
   const emCurso = r2(din.agendado + din.reservado);
   const antes = din.recebido <= 0.005 && din.aReceber > 0.005;
   const base = antes ? din.previsto : din.recebido;
-  const resta = r2(base - din.saiu - emCurso);
-  return { antes, base: r2(base), jaPago: din.saiu, emCurso, processando: din.agendado, reservado: din.reservado, resta, recebido: din.recebido, aReceber: din.aReceber, previsto: din.previsto };
+  const resta = r2(base - din.saiu - emCurso - (Number(din.gastos) || 0)); // FC-001 (F5): gastos do ciclo no débito
+  return { antes, base: r2(base), jaPago: din.saiu, emCurso, processando: din.agendado, reservado: din.reservado, gastos: r2(Number(din.gastos) || 0), resta, recebido: din.recebido, aReceber: din.aReceber, previsto: din.previsto };
 }
 
 // Resumo (PE-004.4): cartão verde-claro; valor principal = previsto (antes de cair) ou o que resta;

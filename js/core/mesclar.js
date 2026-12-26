@@ -28,8 +28,43 @@ export function igual(a, b) {
   return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && igual(a[k], b[k]));
 }
 
+// FC-001 (H2): o ESTADO de um pagamento (pagos.<ciclo>.<item>) vem inteiro de um lado só.
+// Juntar campo a campo podia criar registros impossíveis (anterior + processando) ou trocar a data
+// do banco pela hora de um toque. Se só um lado mudou o estado, vale esse lado; se os dois mudaram,
+// vale a evidência do banco (transações/integração), depois o registro mais novo, depois este aparelho.
+// Os outros campos (valor, juros, nome…) continuam juntando campo a campo.
+const ESTADO_PG = ["agendado", "processando", "anterior", "reserva", "saiuEm", "transacoes", "origem", "conferir", "refletido"];
+const ehPagamento = (caminho) => /^pagos\.[^.]+\.[^.~]+$/.test(caminho || ""); // "~": o resto do registro, já tratado
+const estadoDe = (r) => (ehObj(r) ? Object.fromEntries(ESTADO_PG.filter((k) => k in r).map((k) => [k, r[k]])) : {});
+const temEvidencia = (r) => ehObj(r) && ((Array.isArray(r.transacoes) && r.transacoes.length > 0) || !!(r.origem && r.origem.fonte === "integracao"));
+const marca = (r) => (ehObj(r) ? Number(r.registradoEm || r.ts) || 0 : 0);
+function juntarPagamento(base, local, remoto, caminho, conflitos, semBase) {
+  const eb = estadoDe(base), el = estadoDe(local), er = estadoDe(remoto);
+  const mudouL = semBase || base === AUSENTE || !igual(eb, el);
+  const mudouR = semBase || base === AUSENTE || !igual(eb, er);
+  let estado;
+  if (igual(el, er)) estado = el;
+  else if (mudouL && !mudouR) estado = el;
+  else if (mudouR && !mudouL) estado = er;
+  else {
+    conflitos.push(`${caminho}(estado)`);
+    if (temEvidencia(remoto) !== temEvidencia(local)) estado = temEvidencia(remoto) ? er : el;
+    else if (marca(remoto) !== marca(local)) estado = marca(remoto) > marca(local) ? er : el;
+    else estado = el;
+  }
+  const semEstado = (r) => (ehObj(r) ? Object.fromEntries(Object.entries(r).filter(([k]) => !ESTADO_PG.includes(k))) : r);
+  const c2 = [];
+  const resto = juntar(semBase ? AUSENTE : semEstado(base), semEstado(local), semEstado(remoto), `${caminho}~`, c2, semBase);
+  c2.forEach((c) => conflitos.push(c.replace(`${caminho}~`, caminho)));
+  // Os dois lados criaram/mudaram o estado: o registro inteiro vem do lado vencedor (data, valor e
+  // estado do mesmo registro — nunca a data de um com o estado do outro)
+  if (mudouL && mudouR && !igual(el, er)) return estado === er ? remoto : local;
+  return { ...(ehObj(resto) ? resto : {}), ...estado };
+}
+
 function juntar(base, local, remoto, caminho, conflitos, semBase) {
   if (igual(local, remoto)) return local;
+  if (ehPagamento(caminho) && ehObj(local) && ehObj(remoto)) return juntarPagamento(base, local, remoto, caminho, conflitos, semBase);
   if (!semBase && igual(base, local)) return remoto;
   if (!semBase && igual(base, remoto)) return local;
 

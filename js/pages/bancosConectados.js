@@ -13,7 +13,10 @@
 import { esc, toast, menuLinha } from "../components/ui.js";
 import { money } from "../core/format.js";
 import { parte, saldoAtual as saldoDoCartao } from "../core/config.js";
-import { saldoBanco, salvarSaldo } from "../core/bancos.js";
+import { saldoCalculado, salvarSaldo } from "../core/bancos.js";
+import { pendentesParaConferir } from "../components/conferirSaldo.js";
+import { extDe } from "../financeiro/fonteBanco.js";
+import { hojeNoFuso } from "../core/fuso.js";
 import { ICO } from "../components/icones.js";
 import { disponivel, demonstracao, servico, podeTerBancos, verificarLiberacao } from "../integracao/servico.js";
 import { AMBIENTE } from "../config/ambiente.js";
@@ -94,7 +97,7 @@ const quandoSaldo = (sit, cx) => (sit && sit.quando ? haQuanto(sit.quando) : haQ
 export function blocoSaldoBanco(ctx, banco) {
   const d = est(ctx).dados;
   if (!d) return "";
-  const s = saldoComBanco(d.contas, banco.id, saldoBanco(ctx.state, banco));
+  const s = saldoComBanco(d.contas, banco.id, saldoCalculado(ctx.state, banco));
   if (!s.ext) return "";
   const cx = d.conexoes.find((c) => c.id === s.ext.conexao);
   const sit = situacaoDoSaldo(comHora(s.ext, cx));
@@ -151,7 +154,8 @@ function conexaoHtml(ctx, cx) {
     ${cx.estado.acao === "reconectar" ? `<p class="bc-aviso">O login expirou. Reconecto e nada se perde.</p>
       <button type="button" class="btn block" data-bc-reconectar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Abrindo…" : "Reconectar"}</button>` : ""}
     ${cx.contas.length ? `<ul class="bc-contas">${cx.contas.map((c) => contaHtml(ctx, cx, c)).join("")}</ul>` : ""}
-    ${cx.estado.acao === "atualizar" ? `<button type="button" class="btn block" data-bc-atualizar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Atualizando…" : "Atualizar agora"}</button>` : ""}
+    ${cx.estado.acao === "atualizar" ? `<button type="button" class="btn block" data-bc-atualizar="${esc(cx.id)}" ${ocup ? "disabled" : ""}>${ocup ? "Atualizando…" : "Atualizar agora"}</button>
+      <p class="hint bc-limite">Busco o que a Plaid já recebeu do banco. O banco atualiza de 1 a 4 vezes por dia: compras de hoje podem ainda não aparecer.</p>` : ""}
   </li>`;
 }
 
@@ -249,7 +253,7 @@ function folhaHtml(ctx) {
     </div></div>`;
     return `<div class="sheet-backdrop"><div class="sheet" id="bc-sheet" role="dialog" aria-modal="true" aria-labelledby="bc-sheet-tit">${topo}
       <ul class="menu-lista">
-        ${ativo && cx.estado.acao === "atualizar" ? menuLinha({ attrs: `data-bc-atualizar="${esc(cx.id)}"`, icon: ICO.transferir, nome: "Atualizar agora", info: "movimentos e saldos" })
+        ${ativo && cx.estado.acao === "atualizar" ? menuLinha({ attrs: `data-bc-atualizar="${esc(cx.id)}"`, icon: ICO.transferir, nome: "Atualizar agora", info: "o que a Plaid já recebeu" })
           + menuLinha({ attrs: `data-bc-saldo="${esc(cx.id)}"`, icon: ICO.banco, nome: "Saldo agora", info: "consulta na hora" }) : ""}
         ${ativo && cx.status !== "desconectando" ? menuLinha({ attrs: `data-bc-reconectar="${esc(cx.id)}"`, icon: ICO.banco, nome: "Reconectar" }) : ""}
         ${ativo && cx.status === "ativa" && !ehProducao() ? menuLinha({ attrs: `data-bc-simular="${esc(cx.id)}"`, icon: ICO.gasto, nome: "Simular login expirado", info: "só no teste" }) : ""}
@@ -327,7 +331,7 @@ export function bindBancosConectados(root, ctx) {
   on("[data-bc-fechar]", fechar);
   on("[data-bc-atualizar]", (el) => { b.folha = null; rodar(ctx, el.dataset.bcAtualizar, async () => {
     const r = await servico().acao("sincronizar", { conexao: el.dataset.bcAtualizar });
-    if (r.ok === false) aviso(r); else toast(r.emAndamento ? "Já estava atualizando; termina em instantes." : r.novas ? `${r.novas} movimento${r.novas > 1 ? "s" : ""} novo${r.novas > 1 ? "s" : ""}` : "Tudo em dia");
+    if (r.ok === false) aviso(r); else toast(r.emAndamento ? "Já estava atualizando; termina em instantes." : r.novas ? `${r.novas} movimento${r.novas > 1 ? "s" : ""} novo${r.novas > 1 ? "s" : ""}` : "Nada novo na Plaid · o banco pode ainda não ter enviado");
   }); });
   on("[data-bc-saldo]", (el) => { b.folha = null; rodar(ctx, el.dataset.bcSaldo, async () => {
     const r = await servico().acao("saldos", { conexao: el.dataset.bcSaldo });
@@ -363,8 +367,12 @@ export function bindBancosConectados(root, ctx) {
     const banco = (ctx.state.bancos || []).find((x) => x.id === el.dataset.bcUsar);
     const v = Number(el.dataset.valor);
     if (!banco || !Number.isFinite(v)) return;
+    ctx.bancoMenu = null;
+    // FC-001: pagamentos em curso nesta conta? Pergunta quais já aparecem (com o que o banco mostra marcado)
+    const itens = pendentesParaConferir(ctx.state, banco.id, { ext: extDe(est(ctx).dados, banco.id), hoje: hojeNoFuso() });
+    if (itens.length) { ctx.conferirSaldo = { banco: banco.id, nome: banco.banco, valor: v, origem: "banco", itens }; return ctx.rerender(); }
     salvarSaldo(ctx.state, banco, v); // o mesmo "Atualizar saldo": saldo + data + histórico, sem despesa
-    ctx.bancoMenu = null; ctx.persist(); ctx.rerender();
+    ctx.persist(); ctx.rerender();
     toast("Saldo atualizado com o valor do banco");
   });
 }

@@ -7,6 +7,10 @@
 // Cada estado tem uma ação. As opções e o impacto detalhado continuam
 // em "Ver os detalhes". Nada é gravado até eu escolher.
 // =========================================================
+import { disponivelParaUsar } from "../financeiro/conta.js";
+import { bancoAvisosHtml } from "./hojeResumo.js";
+import { buildWeek } from "../core/plan.js";
+import { semanaAberta } from "../core/calendar.js";
 import { ativo } from "../core/modulos.js";
 import { syncNote } from "../core/sync.js";
 import { avaliarCompra, primeiraDataQueCabe, novoPedido, parcelasTexto } from "../core/pedidos.js";
@@ -116,8 +120,14 @@ export function renderPlanejar(root, ctx) {
       <span class="fin-val num">${money(total, true)}</span></div></li>`;
   }).join("");
 
+  // FC-001: o mesmo dinheiro por banco da Hoje (financeiro/conta). Antes de planejar, a falta num
+  // banco aparece aqui também — o plano do ciclo não pode esconder que um banco não cobre o que vai sair.
+  const disp = disponivelParaUsar(state, { week: buildWeek(seed, state, semanaAberta(state)) });
+  const avisoBanco = bancoAvisosHtml({ disp: { ...disp, incertos: [] } });
+
   root.innerHTML = `
     <header class="page-head"><h1>Planejar</h1></header>
+    ${avisoBanco}
     ${CICLOS_HTML}
     <h2 class="pl-sec">Planejar uma compra</h2>
 

@@ -351,7 +351,15 @@ export function bindConferir(root, ctx) {
   on("[data-cm-manter]", (el) => { revisar(ctx, el.dataset.cmManter); toast("Mantido como está"); depois(); });
   on("[data-cm-saiu]", (el) => {
     const d = acha(el.dataset.cmSaiu); if (!d || !d.alvo) return;
-    if (confirmarSaida(ctx.state, d.alvo.periodo, d.alvo.id)) { revisar(ctx, d.chave); ctx.persist(); toast("Saiu da conta ✓"); }
+    const r = confirmarSaida(ctx.state, d.alvo.periodo, d.alvo.id);
+    // FC-001 (F2): com "Atualizar saldo" no meio, pergunta se já aparece naquele saldo (folha em Contas)
+    if (r && r.perguntar) {
+      const p = ((ctx.state.pagos || {})[d.alvo.periodo] || {})[d.alvo.id] || {};
+      revisar(ctx, d.chave);
+      ctx.perguntaSaldo = { tipo: "pagamento", iso: d.alvo.periodo, id: d.alvo.id, nome: p.nome || d.alvo.id, valor: Number(p.valor) || 0, banco: r.conferencia.banco, conferencia: r.conferencia };
+      ctx.persist(); return ctx.rerender();
+    }
+    if (r) { revisar(ctx, d.chave); ctx.persist(); toast("Saiu da conta ✓"); }
     depois();
   });
   on("[data-cm-cancelado]", (el) => {

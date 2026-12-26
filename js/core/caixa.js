@@ -12,7 +12,8 @@ import { hojeNoFuso } from "./fuso.js";
 import { bancosDe, CONTA } from "./gastos.js";
 import { jurosDa, ehAgendado } from "./plan.js";
 import { parte } from "./config.js";
-import { usaEntradas, entradasDaSemana, avulsas, lista as listaEntradas } from "./entradas.js";
+import { usaEntradas, entradasDaSemana, avulsas, lista as listaEntradas, regraNova } from "./entradas.js";
+import { orcamentoDoCiclo } from "../financeiro/orcamento.js";
 import { fromISO } from "./calendar.js";
 
 const n = (v) => Number(v) || 0;
@@ -106,10 +107,14 @@ export function dinheiroDaSemana(seed, state, iso, efetivaValor, extraFeito = 0,
     else saiu += v;
   });
   const recebido = r2(previsto - aReceber);
+  // FC-001 (F5): gastos do ciclo no débito que ainda não estão em "Já pago" saem do restante do
+  // recebimento (financeiro/orcamento.js). Só a partir do ciclo state.fc001.desde: ciclos anteriores
+  // (e semanas fechadas) continuam exatamente como eram.
+  const gastos = regraNova(state, iso) ? orcamentoDoCiclo(seed, state, iso).saidaCaixa : 0;
   // Diferenças de conferência com o banco NÃO entram aqui: atualizar saldo não é despesa.
   // Taxas reais são registradas como gasto ou pagamento e já aparecem no saldo do banco.
   return {
-    previsto, aReceber: r2(aReceber), recebido, saiu: r2(saiu), agendado: r2(agendado), reservado: r2(reservado), ajuste: 0,
-    disponivel: r2(recebido - saiu - agendado - reservado),
+    previsto, aReceber: r2(aReceber), recebido, saiu: r2(saiu), agendado: r2(agendado), reservado: r2(reservado), gastos: r2(gastos), ajuste: 0,
+    disponivel: r2(recebido - saiu - agendado - reservado - gastos),
   };
 }

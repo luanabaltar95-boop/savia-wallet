@@ -4,6 +4,7 @@
 // No cartão, o gasto vira compra e aumenta o saldo usado.
 // No banco, o saldo da conta desconta o gasto.
 // =========================================================
+import { orcamentoDoCiclo } from "../financeiro/orcamento.js";
 import { CATEGORIAS, nomeCat, somaGastos, gastosDaSemana, gastosDoMes, porCategoria, CONTA, meiosDePagamento, ehCartao, disponivel } from "../core/gastos.js";
 import { saldoBanco } from "../core/bancos.js";
 import { bancosDe } from "../core/gastos.js";
@@ -49,6 +50,9 @@ export function gastosListaHtml(ctx) {
   const alim = (seed.semanais || []).find((s) => s.id === "vida");
   const alimPlano = alim ? alim.valor * (periodo(ctx.payday).dias / 7) : 0;
   const alimGasto = somaGastos(sem.filter((g) => g.cat === "alimentacao"));
+  // FC-001 (F5): orçamentos ligados a categorias (Ajustes › custo da semana › "Gastos que usam este orçamento")
+  // o período desta tela (ini … véspera do pagamento) é o ciclo que começou em ini
+  const orc = orcamentoDoCiclo(seed, state, toISO(pagamentoAnterior(ctx.payday)));
   const ini = pagamentoAnterior(ctx.payday), fim = addDays(ctx.payday, -1);
   const cats = porCategoria(sem);
   const filtro = cats.some((c) => c.id === ctx.gsCat) ? ctx.gsCat : "";
@@ -73,7 +77,9 @@ export function gastosListaHtml(ctx) {
       <p class="bk-tot-lbl" id="gs-tit">Meus gastos no período</p>
       <b class="bk-tot num">${money(somaGastos(sem), true)}</b>
       <p class="bk-sub">${sem.length} ${sem.length === 1 ? "gasto" : "gastos"} · ${MESES[hoje.getMonth()]}: ${money(somaGastos(mes), true)}</p>
-      ${alimPlano ? `<p class="bk-nota">Alimentação: ${money(alimGasto, true)} de ${money(alimPlano, true)} planejados${alimGasto > alimPlano ? " · passei do plano" : ""}</p>` : ""}
+      ${orc.categorias.length ? orc.categorias.map((c) => `<p class="bk-nota orc-linha">${esc(c.nome)}: <span class="num">${money(c.consumido, true)}</span> de <span class="num">${money(c.planejado, true)}</span>${c.excedente > 0.005 ? ` · passei <span class="num">${money(c.excedente, true)}</span> do orçamento` : ` · restam <span class="num">${money(c.restante, true)}</span>`}</p>`).join("")
+        : alimPlano ? `<p class="bk-nota">Alimentação: ${money(alimGasto, true)} de ${money(alimPlano, true)} planejados${alimGasto > alimPlano ? " · passei do plano" : ""}</p>` : ""}
+      ${orc.foraDoPlano.caixa > 0.005 ? `<p class="bk-nota">Fora do plano (débito): <span class="num">${money(orc.foraDoPlano.caixa, true)}</span> · reduz o livre</p>` : ""}
     </section>
     <button class="btn primary block" type="button" data-cadastro="gasto" id="add-gasto">${ICO_MAIS} Registrar gasto</button>
     ${sem.length ? `

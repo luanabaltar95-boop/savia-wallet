@@ -15,6 +15,7 @@
 // =========================================================
 import { hojeNoFuso } from "./fuso.js";
 import { devolvidoDe, registrarDevolucao } from "./devolucoes.js";
+import { contaPrincipal } from "./contasCorrentes.js";
 
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -38,12 +39,44 @@ export const ROTULO = Object.freeze({
   reservado: ["Reservado", "ok"], pago: ["Paga", "ok"], devolvido: ["Devolvido", "terra"], devolvido_parcial: ["Devolvido em parte", "terra"],
 });
 
-// Confirmar que saiu: o débito aparece no saldo a partir de agora (ou da data do banco)
-export function confirmarSaida(state, iso, id, quando = Date.now()) {
+// Confirmar que saiu (FC-001, F2). A hora do toque nunca vira, sozinha, a hora em que o dinheiro saiu:
+//   confirmarSaida(state, iso, id, quando)   número = hora conhecida (data do banco, conciliação): grava
+//   confirmarSaida(state, iso, id, opcoes?)  confirmação da pessoa:
+//     · sem conferência de saldo dessa conta entre o registro e agora → grava (agora ou opcoes.quando)
+//     · com conferência no meio e sem resposta → { perguntar: true, conferencia } e NADA muda
+//     · opcoes.refletido "sim"     → saiu antes da conferência (já está naquele saldo): não desconta de novo
+//     · opcoes.refletido "nao"     → "Não, ainda vai sair": continua processando (a resposta fica guardada;
+//                                    a próxima confirmação conta depois da conferência)
+//     · opcoes.refletido "incerto" → nada muda; o pagamento fica marcado para conferir
+// Devolve false quando não há o que confirmar (não está processando/agendado).
+function gravarSaida(state, iso, id, p, quando, extra = {}) {
+  const { conferir, ...resto } = p;
+  state.pagos[iso] = { ...state.pagos[iso], [id]: { ...resto, ...extra, agendado: false, saiuEm: quando } };
+}
+export function conferenciasDepois(state, banco, desde, ate) {
+  return (state.conferencias || []).filter((c) => c && c.banco === banco && n(c.ts) > desde && n(c.ts) <= ate).sort((a, b) => a.ts - b.ts);
+}
+export function confirmarSaida(state, iso, id, opcoes) {
   const p = reg(state, iso, id);
   if (!p || p.agendado !== true) return false;
-  state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, agendado: false, saiuEm: quando } };
-  return true;
+  if (typeof opcoes === "number") { gravarSaida(state, iso, id, p, opcoes); return true; }
+  const o = opcoes || {};
+  const agora = o.agora ?? Date.now();
+  const banco = p.banco || contaPrincipal(state);
+  const ultima = conferenciasDepois(state, banco, n(p.registradoEm || p.ts), agora).pop();
+  if (!ultima) { gravarSaida(state, iso, id, p, o.quando ?? agora); return true; }
+  const guardada = (p.refletido || {})[ultima.id];
+  const resp = o.refletido || guardada;
+  if (!resp) return { perguntar: true, conferencia: { id: ultima.id, ts: ultima.ts, data: ultima.data, banco, valor: ultima.real } };
+  const refletido = { ...(p.refletido || {}), [ultima.id]: resp };
+  if (resp === "sim") { gravarSaida(state, iso, id, p, ultima.ts - 1, { refletido }); return { aplicado: true }; }
+  if (resp === "nao") {
+    // Respondi agora "ainda vai sair": continua processando. Resposta antiga "não": saiu depois da conferência.
+    if (o.refletido) { state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, refletido } }; return { aplicado: false, mantido: true }; }
+    gravarSaida(state, iso, id, p, o.quando ?? agora, { refletido }); return { aplicado: true };
+  }
+  state.pagos[iso] = { ...state.pagos[iso], [id]: { ...p, conferir: true } };
+  return { aplicado: false, conferir: true };
 }
 
 // Registro novo de pagamento "processando" (a folha de pagar usa o mesmo formato)

@@ -95,3 +95,8 @@ Fonte única: `styles/savia-componentes.css` (carregado depois de `ds.css`). As 
 - Nomes e títulos quebram entre palavras (`overflow-wrap: break-word`, hifenização pt-BR); não usar `overflow-wrap: anywhere` em nomes (quebrava "Processa|ndo").
 - Cartões com `container-type: inline-size` (resumo, checklist, grupo de seções) empilham pelo espaço real do cartão (`@container (max-width: 230px)`), o que cobre telas estreitas **e** fonte ampliada. Não colocar `container-type` em elementos com filhos `position: fixed`.
 - Classes curtas e genéricas (`.mini`, `.calc`, `.sec`) colidem com modificadores: componentes usam prefixo (`.mini-lista`, `.secao-*`, `.lf-*`). Foi uma regra `.mini { display: grid }` que empilhava ícone e texto em todos os `.btn.mini`.
+
+## Componentes do Financial Core (FC-001)
+- **Pergunta do saldo** (`components/perguntaSaldo.js`, `.pergunta-saldo`): folha com a pergunta ("Esse pagamento/entrada já aparece no saldo que você informou?"), o saldo informado e três botões em bloco (primário, secundário, alternativo). Fechar nunca muda nada.
+- **Conferir saldo com pagamentos em curso** (`components/conferirSaldo.js`, `.conferir-saldo`): um `.at-bloco` por pagamento com três escolhas segmentadas (`.cs-ops`); empilham abaixo de 300 px (container query). Padrão: "Responder depois".
+- **Avisos dos bancos** (`.banco-avisos`, logo abaixo da linha do banco na Hoje e no topo do Planejar): `.at-bloco` âmbar para falta (`.ba-falta`) e bloco neutro com "Já saiu"/"Ainda não" para incerto (`.ba-incerto`). Sugestão de transferência é texto, nunca ação automática.

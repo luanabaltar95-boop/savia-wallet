@@ -5,15 +5,20 @@
 // Os números ficam só nos seus dados (privados), nunca no código.
 // =========================================================
 import { saldoAtual, conferir } from "./saldo.js";
+import { saldoDeReferencia } from "../financeiro/conta.js";
 
 export const TIPOS = [{ id: "checking", label: "Conta corrente" }, { id: "savings", label: "Poupança" }];
 export const final4 = (n) => String(n || "").slice(-4);
 export const mascara = (n) => (n ? `•••• ${final4(n)}` : "—");
 
-// Saldo calculado sozinho (último conferido + o que entrou e saiu depois)
-export const saldoBanco = (state, b) => saldoAtual(state, b);
-// Atualizar saldo: guarda o saldo real e a data (a diferença fica só no histórico, não vira despesa)
-export const salvarSaldo = (state, b, valor) => conferir(state, b, valor);
+// Saldo que a Savia mostra para a conta (FC-001, F7): o mesmo saldo de referência da Hoje e do
+// Evoluir — o do banco conectado quando é o mais confiável, senão o conferido + movimentos.
+export const saldoBanco = (state, b, opts = {}) => saldoDeReferencia(state, b, opts);
+// Saldo calculado pela Savia (último conferido + o que entrou e saiu depois), sem o banco
+export const saldoCalculado = (state, b) => saldoAtual(state, b);
+// Atualizar saldo: guarda o saldo real e a data (a diferença fica só no histórico, não vira despesa).
+// opcoes.refletidos: pagamentos processando que já aparecem nesse saldo (FC-001, F1).
+export const salvarSaldo = (state, b, valor, opcoes) => conferir(state, b, valor, opcoes);
 
 // Cadastro do banco: só Banco é obrigatório; o resto é conferido quando preenchido.
 // Routing (EUA): 9 dígitos com o dígito verificador da ABA. Agência (Brasil): 4 dígitos (+ dígito opcional).

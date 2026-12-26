@@ -16,7 +16,9 @@ import { toISO } from "../core/calendar.js";
 import { buildWeek, allocate, rendaEfetiva, tier, TIER_OBJETIVOS } from "../core/plan.js";
 import { CATEGORIAS, categoria, estrategiaAtual } from "./estrategia.js";
 import { contasCorrentes } from "../core/caixa.js";
-import { saldoAtual, base as baseSaldo } from "../core/saldo.js";
+// FC-001 (F7): o Evoluir lê o mesmo saldo de referência da Hoje e de Contas
+import { saldoDeReferencia } from "../financeiro/conta.js";
+const temSaldo = (state, b) => saldoDeReferencia(state, b) != null;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const n = (v) => Number(v) || 0;
@@ -37,8 +39,8 @@ export function recursos(seed, state, payday) {
   const jaPago = r2(Object.values((state.pagos || {})[iso] || {}).reduce((a, p) => a + (p && typeof p === "object" && !p.anterior ? n(p.valor) : 0), 0)); // "já tinha pago" não é deste ciclo
   // Saldo nas contas correntes (só as conferidas contam como confirmado)
   const contas = contasCorrentes(state);
-  const conferidas = contas.filter((b) => baseSaldo(state, b));
-  const saldo = r2(conferidas.reduce((a, b) => a + n(saldoAtual(state, b)), 0));
+  const conferidas = contas.filter((b) => temSaldo(state, b));
+  const saldo = r2(conferidas.reduce((a, b) => a + n(saldoDeReferencia(state, b)), 0));
   return {
     iso, estrategia: estrategiaAtual().id,
     entra: r2(ef.valor), entraFonte: ef.previsao ? "projecao" : "confirmado",

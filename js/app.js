@@ -6,6 +6,7 @@ import { definirFuso, fusoDe } from "./core/fuso.js";
 import { retornoPendente, lerRetorno } from "./core/retornoLink.js";
 import { SEED } from "./config/seed.js";
 import { vazioState } from "./core/store.js";
+import { vincularBanco } from "./financeiro/fonteBanco.js";
 import { renderHoje } from "./pages/hoje.js";
 import { renderEmBreve } from "./pages/emBreve.js";
 import { renderDividas } from "./pages/dividas.js";
@@ -18,7 +19,7 @@ import { iniciar, mudou } from "./core/sync.js";
 import { getSeed } from "./core/config.js";
 import { setSimbolo } from "./core/format.js";
 import { prepararSimbolos, atualizarMercado } from "./core/cambio.js";
-import { setCiclo, semanaAberta, toISO } from "./core/calendar.js";
+import { setCiclo, semanaAberta, toISO, pagamentoSeguinte } from "./core/calendar.js";
 import { dataTexto } from "./components/ui.js";
 import { renderAjustes } from "./pages/ajustes.js";
 import { renderHome } from "./pages/home.js";
@@ -110,6 +111,7 @@ function render(opts = {}) {
   definirFuso(fusoDe(ctx.state)); // fuso financeiro da pessoa ("que dia é hoje")
   setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
   ctx.seed = getSeed(ctx.state);
+  vincularBanco(ctx.state, ctx.bank && ctx.bank.dados); // FC-001: toda página lê o mesmo saldo do banco
   atualizarMercado(ctx);
   // Contas no dia do pagamento (ciclo "11 a 17"): vale a partir do ciclo aberto quando a
   // carteira abre pela primeira vez com esta versão; semanas anteriores continuam como eram.
@@ -127,6 +129,12 @@ function render(opts = {}) {
     ctx.cicloAtual = assinatura;
   }
   if (!ctx.payday) ctx.payday = semanaAberta(ctx.state);
+  // FC-001 (F6): entrada fixa só vira recebida quando confirmada, a partir do PRÓXIMO ciclo depois
+  // de a carteira abrir com esta versão. Gravado uma vez (reexecutável); ciclos anteriores não mudam.
+  if (ctx.userId && ctx.pronta === ctx.userId && !(ctx.state.fc001 && ctx.state.fc001.desde)) {
+    ctx.state.fc001 = { desde: toISO(pagamentoSeguinte(semanaAberta(ctx.state))), em: Date.now() };
+    ctx.persist();
+  }
   renderNav(nav, page);
   // Página atual no <main> (o CSS usa para as colunas no desktop)
   main.dataset.pagina = `${page}${ctx.sub ? `/${ctx.sub}` : ""}`;
