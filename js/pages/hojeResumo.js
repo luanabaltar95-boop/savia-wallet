@@ -58,8 +58,8 @@ export function numerosDoCiclo(din) {
   const emCurso = r2(din.agendado + din.reservado);
   const antes = din.recebido <= 0.005 && din.aReceber > 0.005;
   const base = antes ? din.previsto : din.recebido;
-  const resta = r2(base - din.saiu - emCurso);
-  return { antes, base: r2(base), jaPago: din.saiu, emCurso, processando: din.agendado, reservado: din.reservado, resta, recebido: din.recebido, aReceber: din.aReceber, previsto: din.previsto };
+  const resta = r2(base - din.saiu - emCurso - (Number(din.gastos) || 0)); // FC-001 (F5): gastos do ciclo no débito
+  return { antes, base: r2(base), jaPago: din.saiu, emCurso, processando: din.agendado, reservado: din.reservado, gastos: r2(Number(din.gastos) || 0), resta, recebido: din.recebido, aReceber: din.aReceber, previsto: din.previsto };
 }
 
 // Resumo (PE-004.4): cartão verde-claro; valor principal = previsto (antes de cair) ou o que resta;

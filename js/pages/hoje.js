@@ -46,7 +46,8 @@ import { folhaPagamentoHtml, ligarFolhaPagamento, lerFolha } from "./pagamentoFo
 import { impactoDoPagamento, automaticosDaSemana, disponivelParaUsar } from "../core/protecao.js";
 import { resumoCicloHtml, bancoLinhaHtml, bancoAvisosHtml, extDoBanco, animarResumo, ligarEntradasResumo } from "./hojeResumo.js";
 import { folhaPerguntaHtml, ligarPergunta, RESULTADO } from "../components/perguntaSaldo.js";
-import { confirmar as confirmarEntrada } from "../core/entradas.js";
+import { orcamentoDoCiclo, livreAposPlanejamento } from "../financeiro/orcamento.js";
+import { confirmar as confirmarEntrada, regraNova } from "../core/entradas.js";
 import { ativarDeslizar } from "../components/deslizar.js";
 import { devolucoesDe, devolvivel, devolvidoAoCaixa, taxasDevolucao, desfazerDevolucao } from "../core/devolucoes.js";
 import { totalSaindo } from "../core/saldo.js";
@@ -274,7 +275,10 @@ export function renderHoje(root, ctx) {
   const lyftSolto = usaEntradas(state, iso) ? renda - entradasTotal(ctx, iso) - totalAvulsas(state, iso) - (Number(r.extras) || 0) - ajuda - receb.valor : 0;
   const comp = (rot, v, sinal = "", exp = "", k = "") => `<div class="${k}"><dt>${rot}${exp ? `<small>${exp}</small>` : ""}</dt><dd class="num">${sinal}${money(Math.abs(v), true)}</dd></div>`;
   // Dinheiro previsto do ciclo (recebido + a receber) e para onde ele vai. Não é saldo do banco.
-  const dist = distribuicao(din.previsto, r2(din.saiu + din.agendado + din.reservado), aPagarPlano);
+  const dist0 = distribuicao(din.previsto, r2(din.saiu + din.agendado + din.reservado), aPagarPlano);
+  // FC-001 (F5): gasto dentro do orçamento não mexe no livre; excedente e gasto fora do plano (no débito) mexem
+  const orc = regraNova(state, iso) ? orcamentoDoCiclo(seed, state, iso, { planejadoDe: (o) => (week.items.find((i) => i.id === o.id) || {}).valor }) : null;
+  const dist = orc ? { ...dist0, ...livreAposPlanejamento(dist0, orc) } : dist0;
   // Saldo real dos bancos (conferido + movimentos registrados): mesmo número da Home e de Bancos
   const rec = recursos(seed, state, semanaAberta(state));
   const temBanco = contasCorrentes(state).length > 0;
@@ -292,6 +296,8 @@ export function renderHoje(root, ctx) {
     din.agendado > 0.005 ? comp("Agendado", din.agendado, "− ", "sai na data marcada") : "",
     din.reservado > 0.005 ? comp("Reservado", din.reservado, "− ", "separado para compromissos") : "",
     comp("Planejado", aPagarPlano, "− ", "contas do plano ainda abertas"),
+    orc && orc.reduzLivre > 0.005 ? comp("Gastos além do plano", orc.reduzLivre, "− ", "acima do orçamento ou fora dele, no débito") : "",
+    orc && din.gastos > 0.005 ? comp("Gastos do ciclo no débito", din.gastos, "", "já saíram do que recebi; dentro do orçamento não mudam o livre", "obs") : "",
     dist.passa > 0.005 ? comp("Passa do previsto", dist.passa, "− ", "o que já está comprometido é maior que o previsto", "total") : comp("Livre", dist.livre, "", "sem destino ainda", "total"),
     din.aReceber > 0.005 ? comp("Ainda não recebido", din.aReceber, "", "já está no plano, mas ainda não caiu na conta", "obs") : "",
     cls.totalAtencao > 0.005 ? comp("Precisa de atenção", cls.totalAtencao, "", "vence antes do próximo pagamento, sem dinheiro no plano", "obs") : "",

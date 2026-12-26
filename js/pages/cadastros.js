@@ -200,6 +200,8 @@ function corpoPagar(ctx, c) {
     !semanal ? toggle({ name: "naoAtrasa", label: "Não pode atrasar", desc: "O plano paga antes das outras", checked: d.naoAtrasa }) : "",
     !semanal ? toggle({ name: "semParcial", label: "Pagar por inteiro", desc: "Não aceita pagamento parcial", checked: d.semParcial }) : "",
     semanal && ativo(state, "dividir") ? toggle({ name: "compartilhado", label: "Dividir com alguém", checked: d.compartilhado }) : "",
+    // FC-001 (F5): orçamento da semana × gastos — gasto dentro do orçamento não mexe no livre
+    semanal ? `<div class="fields stack">${select({ id: "categoriaGasto", label: "Gastos que usam este orçamento", options: [{ id: "", label: "Nenhum" }, ...CATEGORIAS], value: d.categoriaGasto || "", note: "Ex.: Alimentação. Gastar dentro do valor não muda o livre; passar dele, sim." })}</div>` : "",
     d.repete && !semanal ? toggle({ name: "investimento", label: "É investimento", checked: d.investimento }) : "",
     !semanal && dividas.length ? toggle({ name: "reduz", label: "Reduz alguma dívida", checked: !!d.divida || d.reduz === true }) : "",
     !semanal && dividas.length && (d.divida || d.reduz === true) ? `<div class="fields stack">${select({ id: "divida", label: "Qual dívida", options: dividas.map((o) => ({ id: o.id, label: o.nome || "Sem nome" })), value: d.divida || dividas[0].id })}</div>` : "",
