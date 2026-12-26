@@ -6,6 +6,8 @@ demais telas e larguras de 320 px a desktop sem rolagem horizontal.
 Uso: python3 tests/ui/redesign.test.py"""
 import asyncio, os, re, subprocess, sys
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from relogio import fixar_relogio
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 URL = "http://127.0.0.1:8766/?mock"
@@ -18,6 +20,7 @@ def check(c, n):
 
 async def contexto(b, w=390, h=844):
     c = await b.new_context(viewport={"width": w, "height": h})
+    await fixar_relogio(c)  # FC-001.1: sem depender do dia em que o teste roda
     await c.route("https://esm.sh/**", lambda r: r.fulfill(content_type="application/javascript", body="export const createClient=()=>({});"))
     await c.route("https://fonts.googleapis.com/**", lambda r: r.fulfill(content_type="text/css", body=""))
     await c.route("https://open.er-api.com/**", lambda r: r.fulfill(content_type="application/json", body='{"result":"success","rates":{"USD":1,"BRL":5,"ARS":1000}}'))

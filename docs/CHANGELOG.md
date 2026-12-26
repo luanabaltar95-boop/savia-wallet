@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 — FC-001.1: arquitetura e contrato do Financial Core (branch `financial-core-001`, sem merge)
+- **`docs/FINANCIAL_CORE_001.md`**: fonte central (`js/financeiro/`, proposta), contrato da foto financeira, modelo de datas (operação, registro, banco, conciliação, refletido), regra de "refletido na referência", critérios de confiabilidade do saldo da Plaid (H1), falta por banco (F4), mesclagem de pagamentos (H2), proposta para gastos × restante do ciclo (F5), arquivos da FC-001.2 e riscos.
+- **`tests/fc001_regressao.test.mjs`**: 37 casos com relógio controlado; 15 passam e 22 ficam `CONHECIDO` até a FC-001.2 (F1, F2, F3, F4, F6, F7, H1, H2).
+- **Relógio fixo nos testes de UI** (`tests/ui/relogio.py`): `pagamentos`, `fase4` e `redesign` deixam de falhar conforme o dia; aplicado também em `b5`, `b51`, `fase5`, `pe004_nav` e `rotas`.
+- Nenhum comportamento do app mudou; nenhum dado real ou publicação.
+
 ## 2026-12-25 — Auditoria do Financial Core (branch `auditoria-financial-core`, só documentação)
 - **`docs/FINANCIAL_CORE_AUDIT.md`**: mapa da arquitetura financeira, fluxo do dinheiro, inventário (completo, parcial, não integrado, ausente), cálculos duplicados, problemas de integridade, limitações da Plaid, testes e recomendações por prioridade. Fatos, hipóteses e recomendações separados, com arquivo e função.
 - **`tests/auditoria/financial_core.repro.mjs`**: reproduções com dados fictícios (29 passos, 9 problemas). Não faz parte da suíte e não grava nada.

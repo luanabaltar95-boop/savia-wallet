@@ -13,7 +13,11 @@ node tests/conciliacaoB5.test.mjs   # B5: banco → decisão → carteira → de
 node tests/b51.test.mjs   # B5.1: primeira conexão de carteira antiga, assinatura no cartão, juros, entradas parciais, regras (19)
 node tests/historico.test.mjs   # B6.2: carteira × histórico do servidor com falhas (rede, app fechado, sessão, outro aparelho, concorrência) (12)
 node tests/planoFlexivel.test.mjs   # PE-003: mover entre ciclos, antecipar, substituir, processando, devolvido, Bank Connect (20)
+node tests/fc001_regressao.test.mjs   # FC-001: contrato do Financial Core (CONHECIDO = falha esperada até a FC-001.2; FC001_ESTRITO=1 cobra tudo)
+node tests/auditoria/financial_core.repro.mjs   # reproduções da auditoria (não é suíte: só imprime)
 ```
+
+**Relógio dos testes de UI:** toda suíte de UI começa num instante fixo. `tests/ui/relogio.py` (`fixar_relogio`, padrão 23/12/2026 15h NY, o tempo continua andando) ou `clock.set_fixed_time` do Playwright. Nenhum teste pode depender do dia em que roda.
 
 ## 2. App no navegador (modo demonstração)
 ```
