@@ -93,7 +93,7 @@ t("F1 · 'Atualizar saldo' 900 respondendo 'Sim, já aparece' → disponível 90
   invalidate(st);
   perto(prot(st, { agora: T_REG + 86500e3 }).livre, 900);
   eq(EP.estadoPagamento(st, DEZ11, "cartao", "2026-12-13").estado, "pago");
-}, { conhecido: "FC-001.2" });
+});
 t("F1 · 'Atualizar saldo' 1.500 durante o processando (ainda não saiu) → continua protegido: 900", () => {
   const st = carteira(); processando(st);
   comRelogio(T_REG + 7200e3, () => S.conferir(st, bc(st), 1500));
@@ -141,7 +141,7 @@ t("F2 · confirmar a saída depois de conferir, sem resposta → não grava; ped
   const r = comRelogio(T_REG + 90000e3, () => EP.confirmarSaida(st, DEZ11, "cartao"));
   sim(r && r.perguntar === true, "pede a resposta");
   eq(JSON.stringify(st.pagos), antes, "nada mudou");
-}, { conhecido: "FC-001.2" });
+});
 t("F2 · resposta 'Sim, já aparece' → saiu antes da conferência; saldo 900 (nunca 300)", () => {
   const st = conferido900();
   comRelogio(T_REG + 90000e3, () => EP.confirmarSaida(st, DEZ11, "cartao", { refletido: "sim" }));
@@ -149,19 +149,19 @@ t("F2 · resposta 'Sim, já aparece' → saiu antes da conferência; saldo 900 (
   const p = st.pagos[DEZ11].cartao;
   sim(typeof p.saiuEm === "number" && p.saiuEm <= T_REG + 86400e3, "saiuEm é número e não passa da conferência");
   perto(S.saldoAtual(st, bc(st), T_REG + 90100e3), 900);
-}, { conhecido: "FC-001.2" });
+});
 t("F2 · resposta 'Não, ainda vai sair' → continua processando e protegido", () => {
   const st = conferido900();
   comRelogio(T_REG + 90000e3, () => EP.confirmarSaida(st, DEZ11, "cartao", { refletido: "nao" }));
   eq(EP.estadoPagamento(st, DEZ11, "cartao", "2026-12-13").estado, "processando");
-}, { conhecido: "FC-001.2" });
+});
 t("F2 · resposta 'Não tenho certeza' → não muda o registro e fica marcado para conferir", () => {
   const st = conferido900(); const antes = JSON.stringify(st.pagos[DEZ11].cartao);
   const r = comRelogio(T_REG + 90000e3, () => EP.confirmarSaida(st, DEZ11, "cartao", { refletido: "incerto" }));
   sim(r && r.aplicado === false, "não aplicado");
   eq(JSON.stringify({ ...st.pagos[DEZ11].cartao, conferir: undefined }), antes, "só a marca de conferir pode mudar");
   sim(st.pagos[DEZ11].cartao.conferir === true, "marcado para conferir");
-}, { conhecido: "FC-001.2" });
+});
 t("F2 · sem nenhuma conferência entre o registro e a confirmação → confirma sem perguntar (como hoje)", () => {
   const st = carteira(); processando(st);
   const r = comRelogio(T_REG + 3600e3, () => EP.confirmarSaida(st, DEZ11, "cartao"));
@@ -190,7 +190,7 @@ t("F3 · saldo 0 → recebo 200 → atualizo para 200 → confirmo a entrada sem
   const r = comRelogio(H(DEZ11, 18), () => EN.confirmar(st, DEZ11, "ej", 200));
   sim(r && r.perguntar === true, "pergunta 'Essa entrada já aparece no saldo que você informou?'");
   invalidate(st); perto(S.saldoAtual(st, wj(st), H(DEZ11, 19)), 200);
-}, { conhecido: "FC-001.2" });
+});
 t("F3 · mesma coisa respondendo 'Sim, já aparece' → 200 (nunca 400) e o vínculo previsto↔recebido fica", () => {
   const st = comEntradas();
   comRelogio(H(DEZ11, 16), () => S.conferir(st, wj(st), 200));
@@ -199,15 +199,30 @@ t("F3 · mesma coisa respondendo 'Sim, já aparece' → 200 (nunca 400) e o vín
   const r = st.renda[DEZ11].entradas.ej;
   sim(typeof r.ts === "number" && r.ts <= H(DEZ11, 16), "hora da entrada é número e não passa da conferência");
   perto(S.saldoAtual(st, wj(st), H(DEZ11, 19)), 200);
-}, { conhecido: "FC-001.2" });
-t("F3 · 'Não, ainda vai cair' → entrada fica aguardando, saldo 200 (só a conferência)", () => {
+});
+// Mudança de regra (FC-001.2, documentada em docs/FINANCIAL_CORE_001.md §"Mudanças de regra"):
+// na FC-001.1 este caso esperava "aguardando" para a resposta "Não". Mas a pergunta só aparece
+// quando EU confirmo que recebi; "Não" ali quer dizer "entrou DEPOIS do saldo que informei" — a
+// entrada é recebida e soma uma vez. Quem ainda não recebeu não confirma (a entrada continua
+// aguardando, caso F6). Para a dúvida existe "Não tenho certeza" (não soma até eu responder).
+t("F3 · 'Não, entrou depois do saldo informado' → recebida e soma uma vez: 200 + 200 = 400", () => {
   const st = comEntradas();
   comRelogio(H(DEZ11, 16), () => S.conferir(st, wj(st), 200));
   comRelogio(H(DEZ11, 18), () => EN.confirmar(st, DEZ11, "ej", 200, { refletido: "nao" }));
   invalidate(st);
   const e = EN.entradasDaSemana({ fontes: [] }, st, DEZ11, H(DEZ11, 19)).find((x) => x.id === "ej");
-  eq(e.situacao, "aguardando");
-}, { conhecido: "FC-001.2" });
+  eq(e.situacao, "recebido");
+  perto(S.saldoAtual(st, wj(st), H(DEZ11, 19)), 400);
+});
+t("F3 · 'Não tenho certeza' → recebida, mas não soma no saldo até eu responder (fica para conferir)", () => {
+  const st = comEntradas();
+  comRelogio(H(DEZ11, 16), () => S.conferir(st, wj(st), 200));
+  comRelogio(H(DEZ11, 18), () => EN.confirmar(st, DEZ11, "ej", 200, { refletido: "incerto" }));
+  invalidate(st);
+  const e = EN.entradasDaSemana({ fontes: [] }, st, DEZ11, H(DEZ11, 19)).find((x) => x.id === "ej");
+  eq([e.situacao, e.conferir], ["recebido", true]);
+  perto(S.saldoAtual(st, wj(st), H(DEZ11, 19)), 200);
+});
 t("F3 · confirmação pela conciliação usa a data do depósito: depósito antes da conferência não soma de novo", () => {
   const st = comEntradas();
   comRelogio(H(DEZ11, 16), () => S.conferir(st, wj(st), 200));
@@ -217,41 +232,44 @@ t("F3 · confirmação pela conciliação usa a data do depósito: depósito ant
 });
 t("F3 · entrada dividida entre bancos confirmada depois de conferir um deles: só a parte já refletida não soma", () => {
   const st = comEntradas(); setCiclo({ tipo: "semanal", diaSemana: 5 });
-  const div = st.config.entradas.find((e) => e.id === "div"); div.tipo = "variavel"; // confirmação manual
+  // Correção do cenário (FC-001.2): antes a entrada virava "variável" para ser confirmada à mão, mas
+  // variável não tem divisão entre contas, e o salário fixo do cenário caía sozinho no Banco C.
+  // Com a regra nova (fc001), o fixo também é confirmado à mão e a divisão vale. Expectativa igual.
+  st.fc001 = { desde: "2026-12-01" };
   comRelogio(H(DEZ11, 16), () => S.conferir(st, wj(st), 100));
   comRelogio(H(DEZ11, 18), () => EN.confirmar(st, DEZ11, "div", 400, { refletido: { wj: "sim", bc: "nao" } }));
   invalidate(st);
   perto(S.saldoAtual(st, wj(st), H(DEZ11, 19)), 100, "Wise J (já refletida)");
   perto(S.saldoAtual(st, bc(st), H(DEZ11, 19)), 300, "Banco C (300 ainda não estavam na conferência)");
-}, { conhecido: "FC-001.2" });
+});
 
 // =====================================================================
 // F6 — previsão não é dinheiro recebido
 // =====================================================================
 const dia = (st, agora) => EN.entradasDaSemana({ fontes: [] }, st, DEZ11, agora).find((x) => x.id === "ops");
 t("F6 · salário fixo no dia, sem confirmação nem depósito → aguardando (não recebido) e fora do saldo", () => {
-  const st = comEntradas(); st.config.fc001Desde = "2026-12-01";
+  const st = comEntradas(); st.fc001 = { desde: "2026-12-01" };
   const e = dia(st, H(DEZ11, 15));
   eq([e.confirmado, e.situacao], [false, "aguardando"]);
   invalidate(st); perto(S.saldoAtual(st, bc(st), H(DEZ11, 15)), 0);
-}, { conhecido: "FC-001.2" });
+});
 t("F6 · recebido antes do dia (antecipado) e confirmado → recebido, entra no saldo", () => {
-  const st = comEntradas(); st.config.fc001Desde = "2026-12-01";
+  const st = comEntradas(); st.fc001 = { desde: "2026-12-01" };
   EN.confirmar(st, DEZ11, "ops", 1100, H("2026-12-09", 15));
   const e = dia(st, H("2026-12-09", 16));
   eq([e.confirmado, e.situacao], [true, "recebido"]);
-}, { conhecido: "FC-001.2" });
+});
 t("F6 · atrasado (dia passou, nada caiu) → continua aguardando", () => {
-  const st = comEntradas(); st.config.fc001Desde = "2026-12-01";
+  const st = comEntradas(); st.fc001 = { desde: "2026-12-01" };
   eq(dia(st, H("2026-12-16", 15)).situacao, "aguardando");
-}, { conhecido: "FC-001.2" });
+});
 t("F6 · parte recebida (700 de 1.100) → parcialmente recebido", () => {
-  const st = comEntradas(); st.config.fc001Desde = "2026-12-01";
+  const st = comEntradas(); st.fc001 = { desde: "2026-12-01" };
   EN.confirmar(st, DEZ11, "ops", 700, H(DEZ11, 15));
   eq(dia(st, H(DEZ11, 16)).situacao, "parcial");
-}, { conhecido: "FC-001.2" });
+});
 t("F6 · compatibilidade: ciclo ANTES da virada (fc001Desde) continua com a regra antiga (fixo cai às 6h)", () => {
-  const st = comEntradas(); st.config.fc001Desde = "2027-01-01";
+  const st = comEntradas(); st.fc001 = { desde: "2027-01-01" };
   eq(dia(st, H(DEZ11, 15)).confirmado, true);
 });
 

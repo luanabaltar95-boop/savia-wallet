@@ -42,11 +42,19 @@ export function dataNaSemana(entrada, payday) {
 // Momento em que o dinheiro conta como "caiu" (fixo: 6h do dia)
 const tsDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6).getTime();
 
+// FC-001 (F6): a partir do ciclo state.fc001.desde (gravado uma vez: o próximo ciclo depois da
+// publicação), entrada fixa NÃO vira recebida sozinha no dia — só confirmada (por mim ou pela
+// conciliação). Ciclos antes disso continuam com a regra antiga (o fixo caía às 6h do dia).
+export const regraNova = (state, iso) => !!(state.fc001 && state.fc001.desde && iso >= state.fc001.desde);
+
 // Como cada entrada fica na semana
+//   situacao  previsto (antes do dia) · aguardando (o dia chegou, nada confirmado) ·
+//             parcial (fixo: recebi menos que o previsto, sem marcar como valor final) · recebido
 export function entradasDaSemana(seed, state, iso, agora = Date.now()) {
   const r = state.renda[iso] || {};
   const reg = r.entradas || {};
   const pri = contaPrincipal(state);
+  const nova = regraNova(state, iso);
   return lista(state).map((e) => {
     const data = dataNaSemana(e, iso);
     const ts = tsDoDia(data);
@@ -56,14 +64,22 @@ export function entradasDaSemana(seed, state, iso, agora = Date.now()) {
     const daCalc = fonte ? r2(liquidoFonte(state, fonte, iso)) : 0;
     const previsto = e.tipo === "fixo" ? n(e.valor) : daCalc > 0 ? daCalc : n(e.valor);
     const valor = x.valor != null && x.valor !== "" ? n(x.valor) : previsto;
-    const confirmado = e.tipo === "fixo" ? (x.confirmado !== false && agora >= ts) : !!x.confirmado;
-    // Para onde vai: divisão (fixo) e o resto na conta da entrada
+    const confirmado = e.tipo === "fixo" && !nova ? (x.confirmado !== false && agora >= ts) : !!x.confirmado;
+    const situacao = confirmado
+      ? (e.tipo === "fixo" && nova && valor < previsto - 0.005 && !x.final ? "parcial" : "recebido")
+      : agora >= ts ? "aguardando" : "previsto";
+    const quando = confirmado && x.ts ? x.ts : ts;
+    // Para onde vai: divisão (fixo) e o resto na conta da entrada. Cada parte pode ter a sua hora
+    // (x.tsPartes: confirmação depois de conferir o saldo de uma das contas); null = incerta.
     const conta = e.conta || pri;
     const partes = [];
     let fora = 0;
-    (e.tipo === "fixo" ? e.divisao || [] : []).forEach((d) => { if (d.conta && n(d.valor) > 0 && d.conta !== conta) { partes.push({ conta: d.conta, valor: n(d.valor) }); fora += n(d.valor); } });
-    partes.unshift({ conta, valor: r2(valor - fora) });
-    return { ...e, iso, data: toISO(data), ts: confirmado && x.ts ? x.ts : ts, previsto, valor, confirmado, mudou: x.valor != null && x.valor !== "", partes, pendente: e.tipo === "variavel" && !confirmado && agora >= ts };
+    const tsParte = (c) => (x.tsPartes && Object.prototype.hasOwnProperty.call(x.tsPartes, c) ? x.tsPartes[c] : undefined);
+    const parte = (c, v) => { const t = tsParte(c); return { conta: c, valor: v, ...(t === null ? { incerto: true } : t != null ? { ts: t } : {}) }; };
+    (e.tipo === "fixo" ? e.divisao || [] : []).forEach((d) => { if (d.conta && n(d.valor) > 0 && d.conta !== conta) { partes.push(parte(d.conta, n(d.valor))); fora += n(d.valor); } });
+    partes.unshift(parte(conta, r2(valor - fora)));
+    return { ...e, iso, data: toISO(data), ts: quando, previsto, valor, confirmado, situacao, regraNova: nova, mudou: x.valor != null && x.valor !== "", partes,
+      pendente: (e.tipo === "variavel" || nova) && !confirmado && agora >= ts, conferir: !!x.conferir };
   });
 }
 
@@ -95,9 +111,44 @@ function setReg(state, iso, id, campos) {
   const r = state.renda[iso] || {};
   state.renda[iso] = { ...r, entradas: { ...(r.entradas || {}), [id]: { ...((r.entradas || {})[id] || {}), ...campos } } };
 }
-// ts: quando o dinheiro entrou. Confirmação manual = agora; pela conciliação = data do depósito no banco.
-export const confirmar = (state, iso, id, valor, ts = Date.now()) => setReg(state, iso, id, { valor, confirmado: true, ts });
-export const desconfirmar = (state, iso, id) => setReg(state, iso, id, { confirmado: false, ts: null });
+// Confirmar que recebi (FC-001, F3). ts = quando o dinheiro entrou:
+//   confirmar(state, iso, id, valor, ts)        número = hora conhecida (data do depósito, conciliação): grava
+//   confirmar(state, iso, id, valor, opcoes?)   confirmação da pessoa:
+//     · sem "Atualizar saldo" da(s) conta(s) de destino neste ciclo até agora → grava (agora ou opcoes.quando)
+//     · com conferência no meio e sem resposta → { perguntar: true, conferencias } e NADA muda
+//     · opcoes.refletido "sim" (já aparece no saldo informado) → entrou antes da conferência: não soma de novo
+//                         "nao" (entrou depois do saldo informado) → soma agora
+//                         "incerto" → recebida, mas não soma no saldo até eu responder (fica para conferir)
+//       Entrada dividida: opcoes.refletido pode ser por conta: { contaA: "sim", contaB: "nao" }.
+// O valor previsto continua guardado (previsto ↔ recebido ligados pela mesma entrada).
+export function confirmar(state, iso, id, valor, ts) {
+  if (typeof ts === "number") { setReg(state, iso, id, { valor, confirmado: true, ts }); return true; }
+  const o = ts || {};
+  const agora = o.agora ?? Date.now();
+  const e = lista(state).find((x) => x.id === id);
+  const pri = contaPrincipal(state);
+  const contas = e ? [e.conta || pri, ...(e.tipo === "fixo" ? (e.divisao || []).map((d) => d.conta).filter(Boolean) : [])] : [pri];
+  const inicio = fromISO(toISO(pagamentoAnterior(fromISO(iso)))).getTime();
+  const ultimaDe = (c) => (state.conferencias || []).filter((x) => x && x.banco === c && Number(x.ts) > inicio && Number(x.ts) <= agora).sort((a, b) => a.ts - b.ts).pop();
+  const confs = Object.fromEntries([...new Set(contas)].map((c) => [c, ultimaDe(c)]).filter(([, cf]) => cf));
+  const quando = o.quando ?? agora;
+  if (!Object.keys(confs).length) { setReg(state, iso, id, { valor, confirmado: true, ts: quando, registradoEm: agora }); return true; }
+  if (!o.refletido) return { perguntar: true, conferencias: Object.entries(confs).map(([conta, cf]) => ({ conta, id: cf.id, ts: cf.ts, valor: cf.real })) };
+  const resp = (c) => (typeof o.refletido === "object" ? o.refletido[c] : o.refletido);
+  const tsPartes = {}, refletido = {};
+  let incerto = false;
+  Object.entries(confs).forEach(([c, cf]) => {
+    const r = resp(c) || "incerto";
+    refletido[cf.id] = r;
+    if (r === "sim") tsPartes[c] = cf.ts - 1;
+    else if (r === "nao") tsPartes[c] = quando;
+    else { tsPartes[c] = null; incerto = true; }
+  });
+  const conhecidos = Object.values(tsPartes).filter((t) => t != null);
+  setReg(state, iso, id, { valor, confirmado: true, ts: conhecidos.length ? Math.min(...conhecidos) : quando, registradoEm: agora, tsPartes, refletido, ...(incerto ? { conferir: true } : {}) });
+  return { aplicado: true, conferir: incerto };
+}
+export const desconfirmar = (state, iso, id) => setReg(state, iso, id, { confirmado: false, ts: null, tsPartes: null, refletido: null, conferir: null });
 export const mudarValor = (state, iso, id, valor) => setReg(state, iso, id, { valor });
 export const voltarPadrao = (state, iso, id) => {
   const r = state.renda[iso] || {};

@@ -19,7 +19,7 @@ import { iniciar, mudou } from "./core/sync.js";
 import { getSeed } from "./core/config.js";
 import { setSimbolo } from "./core/format.js";
 import { prepararSimbolos, atualizarMercado } from "./core/cambio.js";
-import { setCiclo, semanaAberta, toISO } from "./core/calendar.js";
+import { setCiclo, semanaAberta, toISO, pagamentoSeguinte } from "./core/calendar.js";
 import { dataTexto } from "./components/ui.js";
 import { renderAjustes } from "./pages/ajustes.js";
 import { renderHome } from "./pages/home.js";
@@ -129,6 +129,12 @@ function render(opts = {}) {
     ctx.cicloAtual = assinatura;
   }
   if (!ctx.payday) ctx.payday = semanaAberta(ctx.state);
+  // FC-001 (F6): entrada fixa só vira recebida quando confirmada, a partir do PRÓXIMO ciclo depois
+  // de a carteira abrir com esta versão. Gravado uma vez (reexecutável); ciclos anteriores não mudam.
+  if (ctx.userId && ctx.pronta === ctx.userId && !(ctx.state.fc001 && ctx.state.fc001.desde)) {
+    ctx.state.fc001 = { desde: toISO(pagamentoSeguinte(semanaAberta(ctx.state))), em: Date.now() };
+    ctx.persist();
+  }
   renderNav(nav, page);
   // Página atual no <main> (o CSS usa para as colunas no desktop)
   main.dataset.pagina = `${page}${ctx.sub ? `/${ctx.sub}` : ""}`;

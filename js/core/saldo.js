@@ -40,8 +40,9 @@ export function movimentos(state, contaId, desde = 0, agora = Date.now()) {
   for (let k = 0; p <= fim && k < 120; k++, p = pagamentoSeguinte(p)) {
     const iso = toISO(p);
     if (!usaEntradas(state, iso)) continue;
+    // Cada parte conta na hora em que caiu naquela conta (FC-001, F3); parte incerta não soma até eu responder
     entradasDaSemana(seed, state, iso, agora).filter((e) => e.confirmado).forEach((e) =>
-      e.partes.filter((x) => daConta(x.conta)).forEach((x) => add(e.ts, x.valor, e.nome, "entrada", { iso, entrada: e.id })));
+      e.partes.filter((x) => daConta(x.conta) && !x.incerto).forEach((x) => add(x.ts ?? e.ts, x.valor, e.nome, "entrada", { iso, entrada: e.id })));
   }
   // Entradas avulsas lançadas na Hoje
   Object.entries(state.renda || {}).forEach(([iso, r]) => ((r && r.avulsas) || []).forEach((a) => {
@@ -111,10 +112,22 @@ export function previstoNaConta(state, contaId, agora = Date.now()) {
 // Atualizar saldo: o saldo real vira a nova base e a data fica registrada.
 // A diferença para o que a Savia calculava vai só para o histórico (state.conferencias):
 // não cria gasto, taxa nem ajuste no orçamento da semana. Taxa de verdade = gasto registrado.
-export function conferir(state, b, real) {
+// FC-001 (F1): opcoes.refletidos = pagamentos processando desta conta que JÁ aparecem nesse saldo
+// ([{ iso, id }]) → confirmados como saídos antes da conferência (não descontam de novo);
+// opcoes.naoRefletidos → continuam processando (a resposta fica guardada para essa conferência);
+// opcoes.incertos → marcados para conferir. Sem opções: igual a antes.
+export function conferir(state, b, real, opcoes = {}) {
   const calc = saldoAtual(state, b);
   const agora = Date.now();
-  state.conferencias = [...(state.conferencias || []), { id: "cf-" + agora.toString(36), banco: b.id, calculado: calc, real: r2(real), diferenca: calc == null ? null : r2(calc - real), ts: agora, data: toISO(new Date()) }].slice(-200);
+  const cf = { id: "cf-" + agora.toString(36), banco: b.id, calculado: calc, real: r2(real), diferenca: calc == null ? null : r2(calc - real), ts: agora, data: toISO(new Date()) };
+  state.conferencias = [...(state.conferencias || []), cf].slice(-200);
+  const marcar = (lista, f) => (lista || []).forEach(({ iso, id }) => {
+    const p = ((state.pagos || {})[iso] || {})[id];
+    if (p && typeof p === "object" && p.agendado === true) state.pagos[iso] = { ...state.pagos[iso], [id]: f(p) };
+  });
+  marcar(opcoes.refletidos, (p) => { const { conferir: _c, ...x } = p; return { ...x, agendado: false, saiuEm: agora - 1, refletido: { ...(p.refletido || {}), [cf.id]: "sim" } }; });
+  marcar(opcoes.naoRefletidos, (p) => ({ ...p, refletido: { ...(p.refletido || {}), [cf.id]: "nao" } }));
+  marcar(opcoes.incertos, (p) => ({ ...p, conferir: true }));
   if (b.id === CONTA && (state.saldoConta || !(state.bancos || []).some((x) => x.id === CONTA))) state.saldoConta = { banco: b.banco, valor: real, em: agora };
   if ((state.bancos || []).some((x) => x.id === b.id)) state.bancos = state.bancos.map((x) => (x.id === b.id ? { ...x, saldo: real, saldoEm: agora } : x));
   return calc == null ? 0 : r2(calc - real);
