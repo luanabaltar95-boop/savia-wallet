@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-26 — Dividir: nova conta dividida e novo contato direto da página (branch `dividir-contatos`, sem merge)
+- Acertos e Contas mostram **Nova conta dividida** e **Novo contato** lado a lado.
+- **Nova conta dividida › Quando: "Só uma vez" (padrão) ou "Repete".** Só uma vez pergunta quem pagou e vira uma dívida com a parte de quem não pagou (40,21 → 20,10 + 20,11; os centavos não somem); não cria conta que se repete. Em outra moeda, converte pela cotação; sem cotação, não salva.
+- "Outra pessoa" com o nome de um contato que já existe reaproveita o contato (antes criava outro).
+- **Carteira nossa (estilo Splitwise):** tocar numa pessoa abre `/dividir/p-<id>` (ou `u-<userId>`): saldo ("Você deve para…"/"…te deve"), **+ Despesa** (o que foi, total, quem pagou, meio a meio / um deve tudo / valores, quando) e **Acertar**; lista com total, quem pagou e minha parte. Substitui a folha da pessoa e a "Nova dívida" ("Um deve tudo" faz esse papel). Regras em `js/core/despesas.js` (centavos inteiros); página em `js/pages/dividirCarteira.js`. Para contato vinculado, o detalhe vai em `dados` e aparece invertido do lado dela.
+- **Carteiras em grupo (ex.: "Viagem Orlando"):** em Acertos, "Minhas carteiras" + **Nova carteira** (nome, contatos marcados e/ou nomes novos). Página `/dividir/g-<id>`: participantes (entra gente a qualquer hora; sai quem não tem despesa), total, minha parte e meu saldo, **quem paga quem** (mínimo de transferências) com **Acertar**, **+ Despesa** (quem pagou — qualquer participante —, dividir com quem, partes iguais ou valores; marcar só quem pagou = não divide). Regras em `js/core/grupos.js` (centavos inteiros; o centavo que sobra fica com os outros, como na carteira com uma pessoa); página em `js/pages/dividirGrupo.js`. Por enquanto a carteira em grupo fica só na minha carteira (não aparece para os outros participantes) e o saldo dela não soma no saldo da pessoa em Acertos.
+- **Contatos (agenda):** nome ou @, e-mail opcional, vínculo opcional com uma conta conectada. Sem vínculo, o contato fica só na minha carteira e as divisões e dívidas são anotadas por aqui (como antes com "Outra pessoa"). Editar nome e e-mail na folha da pessoa.
+- Sem duplicar: mesmo nome (com ou sem @), mesmo e-mail ou mesma conta não viram dois contatos. Ids com sorteio (dois registros no mesmo milissegundo não colidem).
+- O e-mail **não** procura contas no navegador (regra de segurança: nada de @ ↔ e-mail no front). Vincular por e-mail precisa de uma função no servidor — proposta, não implementada.
+- Testes: `tests/contatos.test.mjs` (14), `tests/despesas.test.mjs` (9), `tests/grupos.test.mjs` (12), `tests/ui/dividir.test.py` (48); nenhuma migração.
+
 ## 2026-12-23 — PE-004.5: responsividade e componentes do Design System (branch `product-experience-004`, sem merge)
 - **Causa dos botões quebrados**: uma regra genérica `.mini { display: grid }` (lista de Receber) também pegava todo `.btn.mini` e empilhava ícone e texto. Renomeada para `.mini-lista`; botões padronizados em linha (inline-flex, ícone fixo à esquerda, altura de toque, sem cortar texto).
 - **Causa do "Como a Savia calculou" desmontado**: a seção reaproveitava as classes `.entra-det` e `.calc` de outros componentes. Agora é uma seção do componente novo.

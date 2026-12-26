@@ -75,7 +75,7 @@ async def dados(pg):
 AXE_JS = os.environ.get("AXE") or next((p for p in ["node_modules/axe-core/axe.min.js", "/tmp/axe/node_modules/axe-core/axe.min.js"] if os.path.exists(os.path.join(RAIZ, p) if not p.startswith("/") else p)), None)
 TELAS = [("evoluir", ""), ("evoluir/caminho", ""), ("planejar", ""), ("hoje", ""), ("hoje", "[data-abrir]"), ("hoje", ".add-menu.mini > summary"), ("hoje", ".add-menu.mini > summary >> .add-op[data-cadastro=pagar]"), ("hoje", "#sec-semana input[data-pago]"),
   ("contas/bancos", ""), ("contas/bancos", "[data-banco-menu]"), ("contas/gastos", ""), ("contas/gastos", "[data-gs-menu]"), ("contas/pagar", ""),
-  ("dividas", ""), ("dividas/cartoes", "[data-cartao-menu]"), ("dividas/outras", ""), ("dividir", ""), ("dividir", "[data-dv-abrir^=pagar]"),
+  ("dividas", ""), ("dividas/cartoes", "[data-cartao-menu]"), ("dividas/outras", ""), ("dividir", ""), ("dividir", "[data-dv-abrir^=pagar]"), ("dividir", "#dvc-abrir"), ("dividir", "#cg-nova"),
   ("dividir/contas", ""), ("dividir/receber", ""), ("planejar", ""), ("ajustes", ""), ("ajustes/contas", ""), ("ajustes/menu", ""),
   ("ajustes/financiamentos", ""), ("ajustes/cambio", ""), ("ajustes/seguranca", ""), ("ajustes/senha", ""), ("ajustes/objetivo", ""), ("ajustes/perfil", "")]
 

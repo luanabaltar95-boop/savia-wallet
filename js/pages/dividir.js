@@ -1,6 +1,7 @@
 // =========================================================
 // PÁGINA DIVIDIR
-//   + Adicionar conta (no topo): a conta pode ser com um @ ou só um nome
+//   Ações da página: Nova conta dividida e Novo contato (agenda: nome ou @,
+//   e-mail opcional, vínculo opcional com uma conta conectada)
 //   1. Contas divididas: todas, com Dividido / Paguei sozinha na semana
 //   2. Saldo em aberto: quanto cada pessoa me deve (ou eu devo),
 //      pagamentos (as duas pessoas registram), histórico e dívidas
@@ -10,17 +11,25 @@ import { backend } from "../core/backend.js";
 import { receberHtml, bindReceber } from "./receber.js";
 import { parte, salvarParte } from "../core/config.js";
 import { rede, carregarRede, aceitas, arroba } from "../core/rede.js";
-import { pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
+import { criarContato, editarContato } from "../core/contatos.js";
+import { calcularDespesa } from "../core/despesas.js";
+import { carteiraHtml, despesaFormHtml, chaveDaSub, linkCarteira, subDaCarteira } from "./dividirCarteira.js";
+import { ir } from "../core/rotas.js";
+import { gruposListaHtml, grupoHtml, grupoFolhaHtml, bindGrupos, grupoDaSub } from "./dividirGrupo.js";
+import { partesMeioAMeio, chaveDe, pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
 import { toISO, fromISO, nextPayday, pagamentoAnterior } from "../core/calendar.js";
 import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, segmented, escolhas, esc, toast } from "../components/ui.js";
 import { ICO } from "../components/icones.js";
-import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/cambio.js";
+import { MOEDAS, moedaBase, emOutraMoeda, converter, converterItens, fmtMoeda } from "../core/cambio.js";
 import { periodoNav, bindWeekNav } from "../components/weekNav.js";
 
 const FREQ = [{ id: "semanal", label: "Semanal" }, { id: "mensal", label: "Mensal" }, { id: "trimestral", label: "A cada 3 meses" }];
+const QUANDO = [{ id: "unica", label: "Só uma vez" }, { id: "repete", label: "Repete" }];
+const PAGOU = [{ id: "eu", label: "Eu paguei" }, { id: "outra", label: "A outra pessoa pagou" }];
 const FREQ_TXT = { semanal: "por semana", mensal: "por mês", trimestral: "a cada 3 meses" };
-const novoId = (p) => p + Date.now().toString(36);
+// Hora + sorteio: dois registros no mesmo milissegundo não ganham o mesmo id
+const novoId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const ui = (ctx) => (ctx.dv ||= {});
 const btnRemover = (attr, val, txt = "remover") => `<button class="link danger" ${attr}="${esc(val)}">${txt}</button>`;
 
@@ -42,6 +51,9 @@ export function renderDividir(root, ctx) {
   const naSemana = (data) => data > ini && data <= fim;
   const hoje = toISO(new Date());
   const lista = cartoes(ctx);
+  const chaveRota = chaveDaSub(ctx.sub);
+  const cardRota = chaveRota ? lista.find((c) => c.chave === chaveRota) : null;
+  const grupoRota = grupoDaSub(ctx.sub);
   const nomeDe = (pessoaId) => (pessoas(state).find((p) => p.id === pessoaId) || {}).nome;
 
   // Quem pode entrar numa conta: minhas pessoas, conexões ainda não usadas, ou um nome novo
@@ -62,24 +74,30 @@ export function renderDividir(root, ctx) {
     </section>`;
   const abas = `<nav class="segmentado" aria-label="Partes de Dividir">${ABAS.map((x) => `<a href="/dividir/${x.id === "acertos" ? "" : x.id}" class="${x.id === aba ? "on" : ""}" ${x.id === aba ? 'aria-current="page"' : ""}>${x.label}</a>`).join("")}</nav>`;
 
+  // ---- Ações da página (iguais em Acertos e Contas) ----
+  const acoesPg = `<div class="dv-acoes-pg">
+      <button class="btn primary" type="button" id="dvn-abrir">${ICO.mais} Nova conta dividida</button>
+      <button class="btn" type="button" id="dvc-abrir">${ICO.mais} Novo contato</button>
+    </div>`;
+
   // ---- Acertos: uma linha por pessoa, ação certa para a direção ----
   const pessoaLinha = ({ card, saldo }) => {
     const k = card.chave;
     const txt = saldo > 0.004 ? `Te deve ${money(saldo, true)}` : saldo < -0.004 ? `Você deve ${money(-saldo, true)}` : "Tudo certo";
     return `<li class="dv-p">
-      <button type="button" class="dv-p-info" data-dv-abrir="pessoa|${esc(k)}" aria-haspopup="dialog">
+      <a class="dv-p-info" href="${linkCarteira(k)}">
         <span class="bk-ava" style="--c:${saldo < -0.004 ? "var(--amber)" : "var(--green)"}" aria-hidden="true">${inicial(card.nome)}</span>
         <span class="bk-txt"><b>${esc(card.nome)}</b><small class="${saldo < -0.004 ? "deve" : saldo > 0.004 ? "recebe" : ""}">${txt}</small></span>
-      </button>
+      </a>
       <div class="dv-p-acoes">
         ${saldo > 0.004 ? `<button type="button" class="btn mini primary" data-dv-abrir="pagar|${esc(k)}|recebi">Recebi</button>` : saldo < -0.004 ? `<button type="button" class="btn mini primary" data-dv-abrir="pagar|${esc(k)}|paguei">Paguei</button>` : ""}
-        <button type="button" class="btn mini" data-dv-abrir="divida|${esc(k)}">Nova dívida</button>
+        <button type="button" class="btn mini" data-dv-abrir="despesa|${esc(k)}">${ICO.mais} Despesa</button>
       </div>
     </li>`;
   };
-  const acertos = !lista.length ? `<section class="card vazio"><p>Quando eu dividir contas ou anotar uma dívida com alguém, aparece aqui quem deve para quem.</p></section>`
+  const acertos = (!lista.length ? `<section class="card vazio"><p>Quando eu dividir contas ou anotar uma dívida com alguém, aparece aqui quem deve para quem.</p></section>`
     : `<section class="card dv-lista" aria-label="Pessoas"><ul class="dv-ps">${[...devo, ...meDevem].map(pessoaLinha).join("") || `<li class="hint dv-vazio">Ninguém deve nada agora ✓</li>`}</ul>
-      ${quites.length ? `<details class="dv-quites2"><summary>Em dia · ${quites.length}</summary><ul class="dv-ps">${quites.map(pessoaLinha).join("")}</ul></details>` : ""}</section>`;
+      ${quites.length ? `<details class="dv-quites2"><summary>Em dia · ${quites.length}</summary><ul class="dv-ps">${quites.map(pessoaLinha).join("")}</ul></details>` : ""}</section>`) + acoesPg + gruposListaHtml(state);
 
   // ---- Contas: semana, agrupadas por pessoa ----
   const minhas = contasDivididas(ctx);
@@ -118,12 +136,12 @@ export function renderDividir(root, ctx) {
         <ul class="dv-cs">${cs.map(linhaConta).join("")}</ul></section>`).join("")}
     ${delasGrupos.map((g) => `<section class="card dv-grupo2" aria-label="De ${esc(g.nome)}"><h2 class="dv-g-tit">De ${esc(g.nome)} <span>· ${g.n} ${g.n === 1 ? "conta" : "contas"}</span></h2><ul class="dv-cs">${g.html}</ul></section>`).join("")}
     ${!minhas.length && !delasGrupos.length ? `<section class="card vazio"><p>Nenhuma conta dividida ainda.</p></section>` : ""}
-    <button class="btn primary block" type="button" id="dvn-abrir">${ICO.mais} Nova conta dividida</button>`;
+    ${acoesPg}`;
 
   // ---- Folhas ----
   const cardDe = (k) => lista.find((c) => c.chave === k);
-  let folha = "";
-  if (v.pagar && cardDe(v.pagar)) {
+  let folha = grupoFolhaHtml(state, v, casca, hoje);
+  if (folha) { /* folha de carteira em grupo */ } else if (v.pagar && cardDe(v.pagar)) {
     const card = cardDe(v.pagar), k = card.chave, saldo = extrato(ctx, card).saldo;
     const dir = v.dir || (saldo < 0 ? "paguei" : "recebi");
     folha = casca("dv-sh-pagar", `Pagamento · ${esc(card.nome)}`, `<form class="dv-form" data-dv-pagar="${esc(k)}" novalidate>
@@ -134,41 +152,9 @@ export function renderDividir(root, ctx) {
         </div>
         <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
       </form>`);
-  } else if (v.divida && cardDe(v.divida)) {
-    const card = cardDe(v.divida), k = card.chave;
-    folha = casca("dv-sh-divida", `Nova dívida com ${esc(card.nome)}`, `<form class="dv-form" data-dv-divida="${esc(k)}" novalidate>
-        ${segmented({ name: "tipo", label: "Quem deve", options: [{ id: "me_deve", label: `${card.nome} me deve` }, { id: "eu_devo", label: "Eu devo" }], value: "me_deve" })}
-        <div class="fields stack">
-          ${field({ id: `ddn-${k}`, name: "nome", label: "O que é", type: "text" })}
-          ${field({ id: `ddv-${k}`, name: "valor", label: "Valor", prefix: simbolo(), placeholder: "0,00" })}
-        </div>
-        <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Adicionar</button></div>
-      </form>`);
-  } else if (v.pessoa && cardDe(v.pessoa)) {
-    const card = cardDe(v.pessoa), k = card.chave;
-    const { mov, saldo } = extrato(ctx, card);
-    const hist = mov.filter((m) => m.valor !== 0).slice(0, 40).map((m) => `<li class="reg">
-        <span class="reg-dia">${m.data ? shortDate(fromISO(m.data)) : ""}</span>
-        <span class="reg-info">${esc(m.desc)}</span>
-        <span class="reg-val ${m.tipo === "pagamento" ? "ok" : ""}">${m.valor > 0 ? "+" : "−"}${money(Math.abs(m.valor), true)}</span>
-        <span>${m.tipo === "pagamento" && m.meu ? `<button class="link danger" data-dv-rmpg='${esc(JSON.stringify(m.ref))}'>apagar</button>` : ""}</span></li>`).join("");
-    const dividas = mov.filter((m) => m.tipo === "divida").map((m) => `<li class="share">
-        <div><div class="name">${esc(m.desc)}</div><div class="hint">${m.valor > 0 ? "me deve" : "eu devo"} ${money(Math.abs(m.valor), true)}</div></div>
-        ${m.ref.local || m.meu ? `<button class="link danger" data-dv-rmdiv='${esc(JSON.stringify(m.ref))}'>remover</button>` : ""}</li>`).join("");
-    const vincular = card.pessoa && !card.userId && livres.length ? `<form class="dv-link" data-dv-vincular="${esc(card.pessoa.id)}">
-        ${select({ id: `dvl-${k}`, label: "Vincular a um @", options: livres.map((c) => ({ id: c.outro, label: `@${c.usuario}` })), value: livres[0].outro })}
-        <button class="btn" type="submit">Vincular</button></form>` : "";
-    folha = casca("dv-sh-pessoa", esc(card.nome), `
-      <p class="bk-sheet-saldo"><span>${saldo > 0.004 ? "Te deve" : saldo < -0.004 ? "Você deve" : "Saldo"}</span><b class="num">${Math.abs(saldo) > 0.004 ? money(Math.abs(saldo), true) : "tudo certo"}</b></p>
-      <div class="dv-p-acoes largo">
-        ${saldo > 0.004 ? `<button type="button" class="btn primary" data-dv-abrir="pagar|${esc(k)}|recebi">Recebi</button>` : saldo < -0.004 ? `<button type="button" class="btn primary" data-dv-abrir="pagar|${esc(k)}|paguei">Paguei</button>` : ""}
-        <button type="button" class="btn" data-dv-abrir="divida|${esc(k)}">Nova dívida</button>
-      </div>
-      ${dividas ? `<h3 class="dv-h3">Dívidas anotadas</h3><ul class="shares">${dividas}</ul>` : ""}
-      <details class="mais-det" ${v.hist === k ? "open" : ""} data-dv-det="hist|${esc(k)}"><summary>Histórico</summary>
-        ${hist ? `<ul class="regs">${hist}</ul>` : `<p class="hint">Nada ainda.</p>`}</details>
-      ${vincular}
-      ${card.pessoa ? `<p class="dv-perigo">${btnRemover("data-dv-rmpessoa", card.pessoa.id, `Remover ${esc(card.nome)}`)}</p>` : ""}`);
+  } else if (v.despesa && cardDe(v.despesa)) {
+    const card = cardDe(v.despesa);
+    folha = casca("dv-sh-despesa", `Despesa com ${esc(card.nome)}`, despesaFormHtml(card, hoje));
   } else if (v.conta) {
     const c = minhas.find((x) => x.id === v.conta);
     if (c) {
@@ -194,6 +180,16 @@ export function renderDividir(root, ctx) {
           : `<div class="folha-acoes"><button class="btn" type="button" data-dv-edit="${esc(c.id)}">Editar valor</button></div>
              <p class="dv-perigo">${btnRemover("data-dv-rmconta", `${c.origem}|${c.id}`, "Remover esta conta dividida")}</p>`}`);
     }
+  } else if (v.contato) {
+    folha = casca("dv-sh-contato", "Novo contato", `<form id="dv-contato" class="dv-form" novalidate autocomplete="off">
+        <div class="fields stack">
+          ${field({ id: "dvc-nome", name: "nome", label: "Nome ou @", type: "text", placeholder: "Ex.: Ana ou @ana", attrs: 'autocapitalize="none" autocorrect="off" spellcheck="false"' })}
+          ${field({ id: "dvc-email", name: "email", label: "E-mail (opcional)", type: "email", placeholder: "nome@email.com", attrs: 'autocapitalize="none" spellcheck="false"' })}
+          ${livres.length ? select({ id: "dvc-conta", label: "Já usa o Savia? (opcional)", options: [{ id: "", label: "Não vincular agora" }, ...livres.map((c) => ({ id: c.outro, label: `@${c.usuario}` }))], value: "" }) : ""}
+        </div>
+        <p class="hint">Sem vínculo, o contato fica só na minha agenda e eu anoto as divisões e dívidas por aqui. O e-mail fica guardado só na minha carteira.</p>
+        <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Adicionar</button></div>
+      </form>`);
   } else if (v.nova) {
     const val = Number(v.novaValor) || 0;
     folha = casca("dv-sh-nova", "Nova conta dividida", `<form id="dv-nova" novalidate>
@@ -205,27 +201,32 @@ export function renderDividir(root, ctx) {
             ${field({ id: "dvn-valor", name: "valor", label: "Valor total", placeholder: "0,00", attrs: 'inputmode="decimal"' })}
             ${select({ id: "dvn-moeda", label: "Moeda", options: MOEDAS, value: moedaBase(state) })}
           </div>
-          ${escolhas({ name: "freq", label: "Repete", value: "semanal", cls: "seg3", options: FREQ })}
+          ${escolhas({ name: "quando", label: "Quando", value: "unica", cls: "seg2", options: QUANDO })}
+          <div id="dvn-unica">${escolhas({ name: "pagou", label: "Quem pagou", value: "eu", cls: "seg2", options: PAGOU })}</div>
+          <div id="dvn-repete" hidden>${escolhas({ name: "freq", label: "Repete", value: "semanal", cls: "seg3", options: FREQ })}</div>
         </div>
         <div class="dv-divisao" aria-live="polite">
           <p class="dv-div-tit">Divisão 50/50</p>
           <div class="dv-div-barra" aria-hidden="true"><span></span><span></span></div>
-          <p class="dv-div-partes"><span>Minha parte <b class="num" id="dvn-minha">${money(val / 2, true)}</b></span><span>Outra pessoa <b class="num" id="dvn-outra">${money(val / 2, true)}</b></span></p>
+          <p class="dv-div-partes"><span>Minha parte <b class="num" id="dvn-minha">${money(partesMeioAMeio(val).minha, true)}</b></span><span>Outra pessoa <b class="num" id="dvn-outra">${money(partesMeioAMeio(val).outra, true)}</b></span></p>
+          <p class="dv-div-saldo" id="dvn-saldo"></p>
         </div>
         <details class="mais-det"><summary>Mais opções</summary>
-          <div class="fields stack">${field({ id: "dvn-desde", name: "desde", label: "A partir de", type: "date", value: hoje })}</div>
+          <div class="fields stack">${field({ id: "dvn-desde", name: "desde", label: "Data", type: "date", value: hoje })}</div>
         </details>
         <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Adicionar</button></div>
       </form>`);
   }
 
   const corpo = aba === "contas" ? contas : aba === "receber" ? receberHtml(ctx) : acertos;
+  // Carteira nossa (uma pessoa): página própria, sem o resumo e as abas
+  const pagina = grupoRota ? grupoHtml(state, grupoRota, v) : cardRota ? carteiraHtml(ctx, cardRota, { livres, btnRemover, contatoHtml: (c) => contatoHtml(c, v.editarContato === c.pessoa.id) })
+    : chaveRota ? `<a class="link cn-voltar" href="/dividir/">← Dividir</a><p class="hint">${r.carregado ? "Não encontrei essa pessoa." : "Carregando…"}</p>`
+    : `${resumo}${abas}${corpo}`;
   root.innerHTML = `
     <header class="page-head"><h1>Dividir</h1></header>
-    ${!r.carregado ? `<p class="hint">Carregando…</p>` : ""}
-    ${resumo}
-    ${abas}
-    ${corpo}
+    ${!r.carregado && !chaveRota && !grupoRota ? `<p class="hint">Carregando…</p>` : ""}
+    ${pagina}
     ${folha}
     ${syncNote(ctx)}
   `;
@@ -233,6 +234,7 @@ export function renderDividir(root, ctx) {
   bindReceber(root, ctx);
   bindWeekNav(root, ctx);
   bindDividir(root, ctx, lista);
+  bindGrupos(root, ctx, { salvar: () => { ctx.persist(); ctx.rerender(); }, fechar: () => { for (const k of ["pagar", "despesa", "editar", "conta", "dir", "editarContato", "cgPart", "cgDespesa"]) v[k] = null; v.nova = v.contato = v.cgNova = v.cgRenomear = false; }, grupoAtual: grupoRota });
   publicarLivros(ctx);
 }
 
@@ -241,7 +243,7 @@ function bindDividir(root, ctx, lista) {
   const v = ui(ctx);
   const cardDe = (k) => lista.find((c) => c.chave === k);
   const salvar = () => { ctx.persist(); ctx.rerender(); };
-  const fechar = () => { v.pagar = v.divida = v.editar = v.pessoa = v.conta = v.dir = null; v.nova = false; };
+  const fechar = () => { v.pagar = v.despesa = v.editar = v.conta = v.dir = v.editarContato = null; v.nova = v.contato = v.cgNova = v.cgRenomear = false; v.cgPart = v.cgDespesa = null; };
   // Folhas: fechar com ✕, Cancelar, fundo ou Esc; o foco volta para quem abriu
   const sh = root.querySelector(".sheet-backdrop .sheet");
   if (sh) {
@@ -264,24 +266,67 @@ function bindDividir(root, ctx, lista) {
     const con = quem.startsWith("u:") ? aceitas(ctx).find((c) => c.outro === quem.slice(2)) : null;
     const nome = con ? `@${con.usuario}` : (nomeNovo || "").trim();
     if (!nome) return null;
+    const chave = (n) => String(n || "").trim().replace(/^@+/, "").toLowerCase();
+    const ja = pessoas(state).find((p) => (con ? p.userId === con.outro : !p.userId && chave(p.nome) === chave(nome)));
+    if (ja) return ja;
     const p = { id: novoId("pe-"), nome, inicio: toISO(new Date()), ...(con ? { userId: con.outro } : {}) };
     state.pessoas = [...pessoas(state), p];
     return p;
   };
 
+  // Dívida com uma pessoa: vinculada vai para o Supabase; só na agenda fica na carteira
+  // `info` (opcional): total, quem pagou, como dividiu e minha parte — para mostrar na carteira
+  async function anotarDivida(card, { tipo, nome, valor, data, info }) {
+    const det = info ? { total: info.total, pagou: info.pagou, divisao: info.divisao, minha: info.minha } : {};
+    if (card.userId) {
+      await backend.compartilhar({ com: card.userId, tipo, nome, valor, freq: "unica", pagamentos: [], dados: { ...det, data } });
+      fechar(); await carregarRede(ctx, true);
+    } else {
+      state.dividasP = [...(state.dividasP || []), { id: novoId("dv-"), pessoa: card.pessoa.id, tipo, nome, valor, data, ...det }];
+      fechar(); salvar();
+    }
+  }
+
   const abrir = root.querySelector("#dvn-abrir");
   if (abrir) abrir.onclick = () => { fechar(); v.nova = true; v.volta = "#dvn-abrir"; ctx.rerender(); };
+  const abrirC = root.querySelector("#dvc-abrir");
+  if (abrirC) abrirC.onclick = () => { fechar(); v.contato = true; v.volta = "#dvc-abrir"; ctx.rerender(); };
+  const fc = root.querySelector("#dv-contato");
+  if (fc) fc.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const userId = fc.querySelector("#dvc-conta")?.value || null;
+    const con = userId ? aceitas(ctx).find((c) => c.outro === userId) : null;
+    const nome = fc.nome.value.trim() || (con ? `@${con.usuario}` : "");
+    const r = criarContato(state, { nome, email: fc.email.value, userId }, { id: novoId("pe-"), hoje: toISO(new Date()) });
+    if (r.erro) return toast(r.erro);
+    fechar(); ctx.persist(); toast("Contato adicionado ✓");
+    ir(`dividir/${subDaCarteira(chaveDe(r.pessoa))}`);
+  });
+  root.querySelectorAll("[data-dv-ct-edit]").forEach((b) => (b.onclick = () => { v.editarContato = b.dataset.dvCtEdit; ctx.rerender(); }));
+  root.querySelectorAll("[data-dv-ct-cancel]").forEach((b) => (b.onclick = () => { v.editarContato = null; ctx.rerender(); }));
+  root.querySelectorAll("[data-dv-ct-form]").forEach((f) => f.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const r = editarContato(state, f.dataset.dvCtForm, { nome: f.nome ? f.nome.value : undefined, email: f.email.value });
+    if (r.erro) return toast(r.erro);
+    v.editarContato = null; salvar(); toast("Salvo ✓");
+  }));
   const fn = root.querySelector("#dv-nova");
   if (fn) {
     const quem = fn.querySelector("#dvn-quem"), campoNome = fn.querySelector("#dvn-pessoa").closest(".field");
     const mostrarNome = () => { campoNome.hidden = quem.value !== "novo"; };
     quem.addEventListener("change", mostrarNome); mostrarNome();
-    fn.valor.addEventListener("input", () => {
-      const val = Number(fn.valor.value.replace(",", ".")) || 0;
-      fn.querySelector("#dvn-minha").textContent = money(val / 2, true); fn.querySelector("#dvn-outra").textContent = money(val / 2, true);
-    });
+    const atualizar = () => {
+      const val = Number(fn.valor.value.replace(",", ".")) || 0, pt = partesMeioAMeio(val);
+      const unica = fn.querySelector('input[name="quando"]:checked')?.value !== "repete";
+      fn.querySelector("#dvn-minha").textContent = money(pt.minha, true); fn.querySelector("#dvn-outra").textContent = money(pt.outra, true);
+      fn.querySelector("#dvn-unica").hidden = !unica; fn.querySelector("#dvn-repete").hidden = unica;
+      fn.querySelector("#dvn-desde").closest(".field").querySelector(".lbl").textContent = unica ? "Data" : "A partir de";
+      const d = calcularDespesa({ total: val, pagou: fn.querySelector('input[name="pagou"]:checked')?.value, divisao: "meio" });
+      fn.querySelector("#dvn-saldo").textContent = !unica || !val || d.erro ? "" : d.tipo === "me_deve" ? `A outra pessoa me deve ${money(d.valor, true)}` : `Eu devo ${money(d.valor, true)}`;
+    };
+    fn.addEventListener("input", atualizar); fn.addEventListener("change", atualizar); atualizar();
   }
-  if (fn) fn.addEventListener("submit", (e) => {
+  if (fn) fn.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nome = fn.nome.value.trim(), valor = Number(fn.valor.value.replace(",", ".")), desde = fn.desde.value || toISO(new Date());
     const freq = (fn.querySelector('input[name="freq"]:checked') || {}).value || "semanal";
@@ -289,6 +334,17 @@ function bindDividir(root, ctx, lista) {
     const p = pessoaDe(fn.querySelector("#dvn-quem").value, fn.pessoa.value);
     if (!p) return toast("Escreva o nome da pessoa");
     const m = comMoeda(fn.querySelector("#dvn-moeda").value, valor);
+    if (fn.querySelector('input[name="quando"]:checked')?.value !== "repete") {
+      // Só uma vez: vira uma dívida com a parte de quem não pagou (na moeda da carteira)
+      const [base] = converterItens(state, [{ valor, ...m }]);
+      if (base.semCotacao) return toast("Sem cotação dessa moeda agora — tente em dólar ou mais tarde");
+      const d = calcularDespesa({ total: base.valor, pagou: fn.querySelector('input[name="pagou"]:checked')?.value, divisao: "meio" });
+      if (d.erro) return toast(d.erro);
+      const card = p.userId ? { userId: p.userId, pessoa: p } : { pessoa: p };
+      try { await anotarDivida(card, { tipo: d.tipo, valor: d.valor, nome, data: desde, info: d }); toast("Salvo ✓"); }
+      catch (err) { toast(err.message || "Não consegui salvar"); }
+      return;
+    }
     if (freq === "semanal") salvarParte(state, "semanais", [...parte(state, "semanais"), { id: novoId("u-"), nome, ...m, grupo: "vida", compartilhado: true, pessoa: p.id, desde }]);
     else salvarParte(state, "compartilhadas", [...parte(state, "compartilhadas"), { id: novoId("c-"), nome, ...m, freq, pessoa: p.id, desde }]);
     v.nova = false;
@@ -362,22 +418,28 @@ function bindDividir(root, ctx, lista) {
     try { await apagarPagamento(ctx, JSON.parse(b.dataset.dvRmpg)); ctx.rerender(); } catch { toast("Não consegui apagar"); }
   }));
 
-  root.querySelectorAll("[data-dv-divida]").forEach((f) => f.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const card = cardDe(f.dataset.dvDivida);
-    const nome = f.nome.value.trim(), valor = Number(f.valor.value);
-    const tipo = f.querySelector('input[name="tipo"]:checked').value;
-    if (!nome || !(valor > 0)) return;
-    try {
-      if (card.userId) {
-        await backend.compartilhar({ com: card.userId, tipo, nome, valor, freq: "unica", pagamentos: [], dados: {} });
-        fechar(); await carregarRede(ctx, true);
-      } else {
-        state.dividasP = [...(state.dividasP || []), { id: novoId("dv-"), pessoa: card.pessoa.id, tipo, nome, valor, data: toISO(new Date()) }];
-        fechar(); salvar();
-      }
-    } catch (err) { toast(err.message || "Não consegui salvar"); }
-  }));
+  // + Despesa (carteira nossa): total, quem pagou, como dividir
+  const fd = root.querySelector("#cn-form");
+  if (fd) {
+    const num = (x) => Number(String(x || "").replace(",", "."));
+    const ler = () => ({ total: num(fd.total.value), pagou: fd.querySelector('input[name="pagou"]:checked')?.value, divisao: fd.querySelector('input[name="divisao"]:checked')?.value, minha: num(fd.minha.value) });
+    const nomeDela = cardDe(fd.dataset.dvDespesa)?.nome || "";
+    const atualizar = () => {
+      const e = ler(); fd.querySelector("#cnf-exato").hidden = e.divisao !== "exato";
+      const d = e.total > 0 ? calcularDespesa(e) : null;
+      fd.querySelector("#cnf-saldo").textContent = !d || d.erro ? "" : d.tipo === "me_deve" ? `${nomeDela} me deve ${money(d.valor, true)}` : `Eu devo ${money(d.valor, true)} para ${nomeDela}`;
+    };
+    fd.addEventListener("input", atualizar); fd.addEventListener("change", atualizar); atualizar();
+    fd.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nome = fd.nome.value.trim();
+      if (!nome) return toast("Escreva o que foi");
+      const d = calcularDespesa(ler());
+      if (d.erro) return toast(d.erro);
+      try { await anotarDivida(cardDe(fd.dataset.dvDespesa), { tipo: d.tipo, valor: d.valor, nome, data: fd.data.value || toISO(new Date()), info: d }); toast("Despesa salva ✓"); }
+      catch (err) { toast(err.message || "Não consegui salvar"); }
+    });
+  }
   root.querySelectorAll("[data-dv-rmdiv]").forEach((b) => (b.onclick = async () => {
     if (!confirma(b)) return;
     const ref = JSON.parse(b.dataset.dvRmdiv);
@@ -406,6 +468,22 @@ function bindDividir(root, ctx, lista) {
   root.querySelectorAll("[data-dv-rmpessoa]").forEach((b) => (b.onclick = () => {
     if (!confirma(b)) return;
     state.pessoas = pessoas(state).filter((p) => p.id !== b.dataset.dvRmpessoa);
-    fechar(); salvar();
+    fechar(); ctx.persist(); ir("dividir/");
   }));
+}
+
+// Bloco do contato dentro da folha da pessoa: e-mail e editar
+function contatoHtml(card, editando) {
+  const p = card.pessoa;
+  if (editando) return `<form class="dv-form dv-ct-form" data-dv-ct-form="${esc(p.id)}" novalidate autocomplete="off">
+      <div class="fields stack">
+        ${p.userId ? "" : field({ id: `dvce-n-${p.id}`, name: "nome", label: "Nome ou @", type: "text", value: p.nome, attrs: 'autocapitalize="none" autocorrect="off" spellcheck="false"' })}
+        ${field({ id: `dvce-e-${p.id}`, name: "email", label: "E-mail (opcional)", type: "email", value: p.email || "", placeholder: "nome@email.com", attrs: 'autocapitalize="none" spellcheck="false"' })}
+      </div>
+      <div class="folha-acoes"><button class="btn" type="button" data-dv-ct-cancel>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
+    </form>`;
+  return `<div class="dv-ct">
+      <p class="dv-ct-info"><span>${p.userId ? "Vinculado a uma conta do Savia" : "Só na minha agenda"}</span>${p.email ? `<small>${esc(p.email)}</small>` : ""}</p>
+      <button type="button" class="link" data-dv-ct-edit="${esc(p.id)}">Editar contato</button>
+    </div>`;
 }
