@@ -340,14 +340,28 @@ t("H2 · 'Já tinha pago' num aparelho × 'processando' no outro → um estado v
   const Bx = structuredClone(base); Bx.updatedAt = 3; Bx.pagos[DEZ11].x = EP.registroDePagamento({ modo: "processando", valor: 100, banco: "bc", nome: "X" }, H("2026-12-12", 15, 5));
   const p = mesclar(base, A, Bx).dados.pagos[DEZ11].x;
   sim(!(p.anterior && p.agendado), `registro misturado: ${JSON.stringify(p)}`);
-}, { conhecido: "FC-001.2" });
+});
 t("H2 · confirmação pela conciliação (data do banco) × toque 'Saiu da conta' no outro aparelho → vale a evidência do banco", () => {
   const base = base2(); base.pagos[DEZ11].x = EP.registroDePagamento({ modo: "processando", valor: 100, banco: "bc", nome: "X" }, H("2026-12-12", 15));
   const A = structuredClone(base); EP.confirmarSaida(A, DEZ11, "x", H("2026-12-13", 10));
   const Bx = structuredClone(base); EP.aplicarTransacao(Bx, { iso: DEZ11, id: "x", banco: "bc" }, { chave: "plaid:cx1:1", valor: -100, data: "2026-12-12", pendente: false });
   const p = mesclar(base, A, Bx).dados.pagos[DEZ11].x;
   eq(p.saiuEm, Date.parse("2026-12-12T12:00:00Z"), "saiuEm do banco");
-}, { conhecido: "FC-001.2" });
+});
+t("H2 · um aparelho confirma a saída, o outro corrige o valor → estado do que confirmou + valor corrigido", () => {
+  const base = base2(); base.pagos[DEZ11].x = EP.registroDePagamento({ modo: "processando", valor: 100, banco: "bc", nome: "X" }, H("2026-12-12", 15));
+  const A = structuredClone(base); EP.confirmarSaida(A, DEZ11, "x", H("2026-12-13", 10));
+  const Bx = structuredClone(base); Bx.pagos[DEZ11].x = { ...Bx.pagos[DEZ11].x, valor: 120 };
+  const r = mesclar(base, A, Bx); const p = r.dados.pagos[DEZ11].x;
+  eq([p.valor, p.agendado, p.saiuEm], [120, false, H("2026-12-13", 10)]); eq(r.conflitos, []);
+});
+t("H2 · os dois confirmam sem banco: vale o registro mais novo, inteiro (data e estado do mesmo lado)", () => {
+  const base = base2();
+  const A = structuredClone(base); A.pagos[DEZ11].x = EP.registroDePagamento({ modo: "agora", valor: 50, banco: "bc", nome: "X", data: "2026-12-12" }, H("2026-12-12", 15));
+  const Bx = structuredClone(base); Bx.pagos[DEZ11].x = EP.registroDePagamento({ modo: "anterior", valor: 50, banco: "bc", nome: "X", data: "2026-12-08" }, H("2026-12-12", 16));
+  const p = mesclar(base, A, Bx).dados.pagos[DEZ11].x;
+  eq([p.anterior, p.data], [true, "2026-12-08"]);
+});
 t("H2 · dois aparelhos com pagamentos diferentes no mesmo ciclo: os dois ficam (mesclagem por id)", () => {
   const base = base2();
   const A = structuredClone(base); A.pagos[DEZ11].a = EP.registroDePagamento({ valor: 10, banco: "bc", nome: "A" }, H("2026-12-12", 15));
