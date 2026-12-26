@@ -15,7 +15,9 @@
 // =========================================================
 import { parte, salvarParte } from "../core/config.js";
 import { tipo, ehDinheiro } from "./tipos.js";
-import { saldoAtual, base as baseSaldo } from "../core/saldo.js";
+// FC-001 (F7): o Evoluir lê o mesmo saldo de referência da Hoje e de Contas
+import { saldoDeReferencia } from "../financeiro/conta.js";
+const temSaldo = (state, b) => saldoDeReferencia(state, b) != null;
 import { poupanca } from "../core/destino.js";
 
 const n = (v) => Number(v) || 0;
@@ -92,7 +94,7 @@ export function guardarPorSemana(state) {
     let valor = g.semanal;
     if (g.alvo > 0) {
       const conta = (state.bancos || []).find((b) => b.id === g.conta) || poupanca(state);
-      const tem = baseSaldo(state, conta) ? Math.max(0, n(saldoAtual(state, conta))) : 0;
+      const tem = temSaldo(state, conta) ? Math.max(0, n(saldoDeReferencia(state, conta))) : 0;
       const livre = Math.max(0, tem - (usado[conta.id] || 0));
       const meu = Math.min(livre, g.alvo);
       usado[conta.id] = (usado[conta.id] || 0) + meu;

@@ -13,20 +13,14 @@ import { money, numero } from "../core/format.js";
 import { ICO_SEC } from "../components/icones.js";
 import { gatinho } from "../components/mascote.js";
 import { esc } from "../components/ui.js";
-import { contaLigada } from "../integracao/painel.js";
+import { extDe } from "../financeiro/fonteBanco.js";
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const dinheiro = (v) => (v == null ? `<span class="num">—</span>` : `<span class="num">${v < 0 ? "−" : ""}${money(Math.abs(v), true)}</span>`);
 
-// Saldo do banco conectado ligado a este banco da carteira (se já carregou)
-export function extDoBanco(ctx, bancoId) {
-  const d = ctx.bank && ctx.bank.dados;
-  if (!d || !d.contas) return null;
-  const c = contaLigada(d.contas, "banco", bancoId);
-  if (!c) return null;
-  const cx = (d.conexoes || []).find((x) => x.id === c.conexao);
-  return { disponivel: c.saldoDisponivel ?? null, atual: c.saldoAtual ?? null, em: c.saldoEm || c.saldoObtidoEm || (cx && cx.ultimaSync) || null, dataDoBanco: !!c.saldoEm };
-}
+// Saldo do banco conectado ligado a este banco da carteira (se já carregou). FC-001: mesma fonte
+// das outras páginas (financeiro/fonteBanco.extDe), com os movimentos da conta para evidência.
+export const extDoBanco = (ctx, bancoId) => extDe(ctx.bank && ctx.bank.dados, bancoId);
 
 // Valores do último resumo mostrado: a barra e o número animam a partir deles (só visual)
 let ultimo = null;

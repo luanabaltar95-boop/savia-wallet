@@ -6,6 +6,7 @@ import { definirFuso, fusoDe } from "./core/fuso.js";
 import { retornoPendente, lerRetorno } from "./core/retornoLink.js";
 import { SEED } from "./config/seed.js";
 import { vazioState } from "./core/store.js";
+import { vincularBanco } from "./financeiro/fonteBanco.js";
 import { renderHoje } from "./pages/hoje.js";
 import { renderEmBreve } from "./pages/emBreve.js";
 import { renderDividas } from "./pages/dividas.js";
@@ -110,6 +111,7 @@ function render(opts = {}) {
   definirFuso(fusoDe(ctx.state)); // fuso financeiro da pessoa ("que dia é hoje")
   setSimbolo(prepararSimbolos(ctx.state)); // código (USD, BRL…) quando há mais de uma moeda
   ctx.seed = getSeed(ctx.state);
+  vincularBanco(ctx.state, ctx.bank && ctx.bank.dados); // FC-001: toda página lê o mesmo saldo do banco
   atualizarMercado(ctx);
   // Contas no dia do pagamento (ciclo "11 a 17"): vale a partir do ciclo aberto quando a
   // carteira abre pela primeira vez com esta versão; semanas anteriores continuam como eram.

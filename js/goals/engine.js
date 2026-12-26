@@ -12,7 +12,10 @@
 // =========================================================
 import { money } from "../core/format.js";
 import { toISO, fromISO, addDays } from "../core/calendar.js";
-import { saldoAtual, base as baseSaldo } from "../core/saldo.js";
+import { base as baseSaldo } from "../core/saldo.js";
+// FC-001 (F7): o Evoluir lê o mesmo saldo de referência da Hoje e de Contas
+import { saldoDeReferencia } from "../financeiro/conta.js";
+const temSaldo = (state, b) => saldoDeReferencia(state, b) != null;
 import { poupanca } from "../core/destino.js";
 import { parte } from "../core/config.js";
 import { cotacao, moedaBase } from "../core/cambio.js";
@@ -89,14 +92,14 @@ function avaliarDinheiro(seed, state, g, disponivel, hoje) {
   let atual, fonteAtual = "confirmado", alvo = n(g.alvo), fonteAlvo = "informado";
   if (g.tipo === "patrimonio") {
     // O que tenho (saldo das contas) menos o que devo (cartões e dívidas)
-    const ativos = (state.bancos || []).reduce((a, b) => a + Math.max(0, n(saldoAtual(state, b))), 0);
+    const ativos = (state.bancos || []).reduce((a, b) => a + Math.max(0, n(saldoDeReferencia(state, b))), 0);
     const passivos = seed.cartoes.reduce((a, c) => a + n(c.saldo), 0) + seed.outras.reduce((a, o) => a + n(o.saldo), 0);
     atual = r2(ativos - passivos);
-    if ((state.bancos || []).some((b) => !baseSaldo(state, b))) fonteAtual = "estimativa";
+    if ((state.bancos || []).some((b) => !temSaldo(state, b))) fonteAtual = "estimativa";
   } else {
     const chave = conta.id;
-    const s = baseSaldo(state, conta) ? Math.max(0, n(saldoAtual(state, conta))) : 0;
-    if (!baseSaldo(state, conta)) fonteAtual = "pendente";
+    const s = temSaldo(state, conta) ? Math.max(0, n(saldoDeReferencia(state, conta))) : 0;
+    if (!temSaldo(state, conta)) fonteAtual = "pendente";
     // Conta corrente: o saldo também é o dinheiro das contas do dia a dia.
     // Contar tudo como do objetivo seria contar o mesmo dinheiro duas vezes.
     else if (conta.tipo && conta.tipo !== "savings") fonteAtual = "estimativa";

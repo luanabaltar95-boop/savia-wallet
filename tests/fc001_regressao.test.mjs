@@ -75,18 +75,18 @@ t("F1 · pagamento MANUAL processando e o disponível da Plaid já mostra a pend
   const st = carteira(); processando(st);
   const p = prot(st, { ext: ext(900, T_REG + 3600e3), agora: T_REG + 3700e3, transacoes: [tx("p1", -600, "2026-12-12", { pendente: true })] });
   perto(p.livre, 900, "disponível");
-}, { conhecido: "FC-001.2" });
+});
 t("F1 · banco DEBITOU (transação confirmada no banco, ainda não conciliada) → banco 900 · comprometido 0 · disponível 900", () => {
   const st = carteira(); processando(st);
   const p = prot(st, { ext: ext(900, T_REG + 86400e3), agora: T_REG + 86500e3, transacoes: [tx("c1", -600, "2026-12-13")] });
   perto(p.base.valor, 900); perto(p.vaiSair, 0, "comprometido"); perto(p.livre, 900, "disponível");
-}, { conhecido: "FC-001.2" });
+});
 t("F1 · saldo mudou SEM transação que prove o débito: não presume, marca para conferir", () => {
   const st = carteira(); processando(st);
   const p = prot(st, { ext: ext(900, T_REG + 86400e3), agora: T_REG + 86500e3, transacoes: [] });
   sim(Array.isArray(p.incertos) && p.incertos.some((x) => x.item === "cartao"), "o pagamento aparece em incertos");
   sim(p.base.estado !== "ok" || p.qualidade === "estimado", "o disponível é estimado, não certo");
-}, { conhecido: "FC-001.2" });
+});
 t("F1 · 'Atualizar saldo' 900 respondendo 'Sim, já aparece' → disponível 900 e o pagamento confirmado", () => {
   const st = carteira(); processando(st);
   comRelogio(T_REG + 86400e3, () => S.conferir(st, bc(st), 900, { refletidos: [{ iso: DEZ11, id: "cartao" }] }));
@@ -103,7 +103,7 @@ t("F1 · dois processando (600 + 250), o banco debitou só os 600 → disponíve
   const st = carteira(); processando(st); processando(st, "outra", 250, T_REG + 60e3);
   const p = prot(st, { ext: ext(900, T_REG + 86400e3), agora: T_REG + 86500e3, transacoes: [tx("c1", -600, "2026-12-13")] });
   perto(p.livre, 650);
-}, { conhecido: "FC-001.2" });
+});
 t("F1 · pagamento parcial (300 de 600) processando → comprometido 300, disponível 1.200", () => {
   const st = carteira(); processando(st, "cartao", 300);
   st.pagos[DEZ11].cartao.quitado = false;
@@ -264,7 +264,7 @@ t("F7 · com o banco conectado mais confiável, Contas mostra o mesmo saldo de r
   const hoje = P.baseDaConta(st, bc(st), e, T_REG + 86500e3).valor;
   const contas = B.saldoBanco(st, bc(st), { ext: e, agora: T_REG + 86500e3 });
   eq(contas, hoje);
-}, { conhecido: "FC-001.2" });
+});
 
 // =====================================================================
 // F4 — falta num banco não é coberta pela sobra de outro
@@ -289,7 +289,7 @@ t("F4 · depois de registrar: falta de 300 no Banco C aparece e o total não com
   const d = P.disponivelParaUsar(st, { week: buildWeek(getSeed(st), st, fromISO(DEZ11)), agora: H("2026-12-12", 15) });
   eq((d.faltas || []).map((f) => [f.id, f.falta]), [["bc", 300]], "faltas por banco");
   perto(d.disponivel, 800, "disponível = só o que sobra onde sobra (500 + 300)");
-}, { conhecido: "FC-001.2" });
+});
 
 // =====================================================================
 // H1 — saldo da Plaid sem hora do banco não passa por cima de um manual mais confiável
@@ -299,7 +299,7 @@ t("H1 · conferido à mão às 15h; Plaid entrega às 16h um saldo SEM hora do b
   comRelogio(H("2026-12-12", 15), () => S.conferir(st, bc(st), 1500));
   const b = P.baseDaConta(st, bc(st), ext(1350, H("2026-12-12", 16)), H("2026-12-12", 16, 30));
   sim(b.fonte === "savia" || b.confirmar === true, `fonte ${b.fonte}, confirmar ${b.confirmar}`);
-}, { conhecido: "FC-001.2" });
+});
 t("H1 · Plaid com a hora do próprio banco, mais nova que a conferência → banco vale", () => {
   const st = carteira();
   comRelogio(H("2026-12-12", 15), () => S.conferir(st, bc(st), 1500));

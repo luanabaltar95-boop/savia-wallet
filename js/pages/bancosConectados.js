@@ -13,7 +13,7 @@
 import { esc, toast, menuLinha } from "../components/ui.js";
 import { money } from "../core/format.js";
 import { parte, saldoAtual as saldoDoCartao } from "../core/config.js";
-import { saldoBanco, salvarSaldo } from "../core/bancos.js";
+import { saldoCalculado, salvarSaldo } from "../core/bancos.js";
 import { ICO } from "../components/icones.js";
 import { disponivel, demonstracao, servico, podeTerBancos, verificarLiberacao } from "../integracao/servico.js";
 import { AMBIENTE } from "../config/ambiente.js";
@@ -94,7 +94,7 @@ const quandoSaldo = (sit, cx) => (sit && sit.quando ? haQuanto(sit.quando) : haQ
 export function blocoSaldoBanco(ctx, banco) {
   const d = est(ctx).dados;
   if (!d) return "";
-  const s = saldoComBanco(d.contas, banco.id, saldoBanco(ctx.state, banco));
+  const s = saldoComBanco(d.contas, banco.id, saldoCalculado(ctx.state, banco));
   if (!s.ext) return "";
   const cx = d.conexoes.find((c) => c.id === s.ext.conexao);
   const sit = situacaoDoSaldo(comHora(s.ext, cx));
