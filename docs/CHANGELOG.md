@@ -2,6 +2,8 @@
 
 ## 2026-12-26 — Dividir: nova conta dividida e novo contato direto da página (branch `dividir-contatos`, sem merge)
 - Acertos e Contas mostram **Nova conta dividida** e **Novo contato** lado a lado.
+- **Nova conta dividida › Quando: "Só uma vez" (padrão) ou "Repete".** Só uma vez pergunta quem pagou e vira uma dívida com a parte de quem não pagou (40,21 → 20,10 + 20,11; os centavos não somem); não cria conta que se repete. Em outra moeda, converte pela cotação; sem cotação, não salva.
+- "Outra pessoa" com o nome de um contato que já existe reaproveita o contato (antes criava outro).
 - **Contatos (agenda):** nome ou @, e-mail opcional, vínculo opcional com uma conta conectada. Sem vínculo, o contato fica só na minha carteira e as divisões e dívidas são anotadas por aqui (como antes com "Outra pessoa"). Editar nome e e-mail na folha da pessoa.
 - Sem duplicar: mesmo nome (com ou sem @), mesmo e-mail ou mesma conta não viram dois contatos. Ids com sorteio (dois registros no mesmo milissegundo não colidem).
 - O e-mail **não** procura contas no navegador (regra de segurança: nada de @ ↔ e-mail no front). Vincular por e-mail precisa de uma função no servidor — proposta, não implementada.

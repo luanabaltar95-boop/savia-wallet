@@ -160,7 +160,7 @@ async def main():
             check(await pg.locator("#dvn-pessoa").is_hidden(), "nome da pessoa só aparece em 'Outra pessoa'")
             await pg.fill("#dvn-nome", "TESTE-AGUA"); await pg.fill("#dvn-valor", "80"); await pg.wait_for_timeout(100)
             check("$40,00" in await pg.locator("#dvn-minha").inner_text(), "mostra a parte de cada um (50/50)")
-            await pg.click("label:has(input[name=freq][value=mensal])"); await pg.click("#dv-nova button[type=submit]"); await pg.wait_for_timeout(400)
+            await pg.click("label:has(input[name=quando][value=repete])"); await pg.click("label:has(input[name=freq][value=mensal])"); await pg.click("#dv-nova button[type=submit]"); await pg.wait_for_timeout(400)
             nova = [x for x in (await dados(pg))["config"]["compartilhadas"] if x["nome"] == "TESTE-AGUA"]
             check(len(nova) == 1 and nova[0]["valor"] == 80 and nova[0]["freq"] == "mensal" and nova[0]["pessoa"] == "pe-l", "nova conta dividida salva com pessoa, valor e frequência")
             await ir(pg, "dividir/receber")

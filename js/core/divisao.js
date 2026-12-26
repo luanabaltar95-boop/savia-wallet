@@ -185,3 +185,18 @@ export async function apagarPagamento(ctx, ref) {
   await backend.atualizarCompartilhado(row.id, { pagamentos: (row.pagamentos || []).filter((p) => p.id !== ref.pid) });
   await carregarRede(ctx, true);
 }
+
+// ---- Divisão de uma vez só (FC: dez/2026) ----
+// Uma conta que não se repete vira uma dívida com a parte da outra pessoa.
+// Os centavos não somem: minha parte = metade arredondada para baixo; a outra
+// pessoa fica com o resto (40,21 → 20,10 + 20,11).
+export function partesMeioAMeio(total) {
+  const c = Math.round(Number(total) * 100);
+  const minha = Math.floor(c / 2);
+  return { minha: minha / 100, outra: (c - minha) / 100 };
+}
+// pagou: "eu" (a outra pessoa me deve a parte dela) ou "outra" (eu devo a minha)
+export function dividaDeUmaVez(total, pagou) {
+  const { minha, outra } = partesMeioAMeio(total);
+  return pagou === "outra" ? { tipo: "eu_devo", valor: minha } : { tipo: "me_deve", valor: outra };
+}

@@ -12,15 +12,17 @@ import { receberHtml, bindReceber } from "./receber.js";
 import { parte, salvarParte } from "../core/config.js";
 import { rede, carregarRede, aceitas, arroba } from "../core/rede.js";
 import { criarContato, editarContato } from "../core/contatos.js";
-import { chaveDe, pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
+import { dividaDeUmaVez, partesMeioAMeio, chaveDe, pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
 import { toISO, fromISO, nextPayday, pagamentoAnterior } from "../core/calendar.js";
 import { money, shortDate, simbolo } from "../core/format.js";
 import { field, select, segmented, escolhas, esc, toast } from "../components/ui.js";
 import { ICO } from "../components/icones.js";
-import { MOEDAS, moedaBase, emOutraMoeda, converter, fmtMoeda } from "../core/cambio.js";
+import { MOEDAS, moedaBase, emOutraMoeda, converter, converterItens, fmtMoeda } from "../core/cambio.js";
 import { periodoNav, bindWeekNav } from "../components/weekNav.js";
 
 const FREQ = [{ id: "semanal", label: "Semanal" }, { id: "mensal", label: "Mensal" }, { id: "trimestral", label: "A cada 3 meses" }];
+const QUANDO = [{ id: "unica", label: "Só uma vez" }, { id: "repete", label: "Repete" }];
+const PAGOU = [{ id: "eu", label: "Eu paguei" }, { id: "outra", label: "A outra pessoa pagou" }];
 const FREQ_TXT = { semanal: "por semana", mensal: "por mês", trimestral: "a cada 3 meses" };
 // Hora + sorteio: dois registros no mesmo milissegundo não ganham o mesmo id
 const novoId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -225,15 +227,18 @@ export function renderDividir(root, ctx) {
             ${field({ id: "dvn-valor", name: "valor", label: "Valor total", placeholder: "0,00", attrs: 'inputmode="decimal"' })}
             ${select({ id: "dvn-moeda", label: "Moeda", options: MOEDAS, value: moedaBase(state) })}
           </div>
-          ${escolhas({ name: "freq", label: "Repete", value: "semanal", cls: "seg3", options: FREQ })}
+          ${escolhas({ name: "quando", label: "Quando", value: "unica", cls: "seg2", options: QUANDO })}
+          <div id="dvn-unica">${escolhas({ name: "pagou", label: "Quem pagou", value: "eu", cls: "seg2", options: PAGOU })}</div>
+          <div id="dvn-repete" hidden>${escolhas({ name: "freq", label: "Repete", value: "semanal", cls: "seg3", options: FREQ })}</div>
         </div>
         <div class="dv-divisao" aria-live="polite">
           <p class="dv-div-tit">Divisão 50/50</p>
           <div class="dv-div-barra" aria-hidden="true"><span></span><span></span></div>
-          <p class="dv-div-partes"><span>Minha parte <b class="num" id="dvn-minha">${money(val / 2, true)}</b></span><span>Outra pessoa <b class="num" id="dvn-outra">${money(val / 2, true)}</b></span></p>
+          <p class="dv-div-partes"><span>Minha parte <b class="num" id="dvn-minha">${money(partesMeioAMeio(val).minha, true)}</b></span><span>Outra pessoa <b class="num" id="dvn-outra">${money(partesMeioAMeio(val).outra, true)}</b></span></p>
+          <p class="dv-div-saldo" id="dvn-saldo"></p>
         </div>
         <details class="mais-det"><summary>Mais opções</summary>
-          <div class="fields stack">${field({ id: "dvn-desde", name: "desde", label: "A partir de", type: "date", value: hoje })}</div>
+          <div class="fields stack">${field({ id: "dvn-desde", name: "desde", label: "Data", type: "date", value: hoje })}</div>
         </details>
         <div class="folha-acoes"><button class="btn" type="button" data-dv-fechar>Cancelar</button><button class="btn primary" type="submit">Adicionar</button></div>
       </form>`);
@@ -284,10 +289,24 @@ function bindDividir(root, ctx, lista) {
     const con = quem.startsWith("u:") ? aceitas(ctx).find((c) => c.outro === quem.slice(2)) : null;
     const nome = con ? `@${con.usuario}` : (nomeNovo || "").trim();
     if (!nome) return null;
+    const chave = (n) => String(n || "").trim().replace(/^@+/, "").toLowerCase();
+    const ja = pessoas(state).find((p) => (con ? p.userId === con.outro : !p.userId && chave(p.nome) === chave(nome)));
+    if (ja) return ja;
     const p = { id: novoId("pe-"), nome, inicio: toISO(new Date()), ...(con ? { userId: con.outro } : {}) };
     state.pessoas = [...pessoas(state), p];
     return p;
   };
+
+  // Dívida com uma pessoa: vinculada vai para o Supabase; só na agenda fica na carteira
+  async function anotarDivida(card, { tipo, nome, valor, data }) {
+    if (card.userId) {
+      await backend.compartilhar({ com: card.userId, tipo, nome, valor, freq: "unica", pagamentos: [], dados: {} });
+      fechar(); await carregarRede(ctx, true);
+    } else {
+      state.dividasP = [...(state.dividasP || []), { id: novoId("dv-"), pessoa: card.pessoa.id, tipo, nome, valor, data }];
+      fechar(); salvar();
+    }
+  }
 
   const abrir = root.querySelector("#dvn-abrir");
   if (abrir) abrir.onclick = () => { fechar(); v.nova = true; v.volta = "#dvn-abrir"; ctx.rerender(); };
@@ -317,12 +336,18 @@ function bindDividir(root, ctx, lista) {
     const quem = fn.querySelector("#dvn-quem"), campoNome = fn.querySelector("#dvn-pessoa").closest(".field");
     const mostrarNome = () => { campoNome.hidden = quem.value !== "novo"; };
     quem.addEventListener("change", mostrarNome); mostrarNome();
-    fn.valor.addEventListener("input", () => {
-      const val = Number(fn.valor.value.replace(",", ".")) || 0;
-      fn.querySelector("#dvn-minha").textContent = money(val / 2, true); fn.querySelector("#dvn-outra").textContent = money(val / 2, true);
-    });
+    const atualizar = () => {
+      const val = Number(fn.valor.value.replace(",", ".")) || 0, pt = partesMeioAMeio(val);
+      const unica = fn.querySelector('input[name="quando"]:checked')?.value !== "repete";
+      fn.querySelector("#dvn-minha").textContent = money(pt.minha, true); fn.querySelector("#dvn-outra").textContent = money(pt.outra, true);
+      fn.querySelector("#dvn-unica").hidden = !unica; fn.querySelector("#dvn-repete").hidden = unica;
+      fn.querySelector("#dvn-desde").closest(".field").querySelector(".lbl").textContent = unica ? "Data" : "A partir de";
+      const d = dividaDeUmaVez(val, fn.querySelector('input[name="pagou"]:checked')?.value);
+      fn.querySelector("#dvn-saldo").textContent = !unica || !val ? "" : d.tipo === "me_deve" ? `A outra pessoa me deve ${money(d.valor, true)}` : `Eu devo ${money(d.valor, true)}`;
+    };
+    fn.addEventListener("input", atualizar); fn.addEventListener("change", atualizar); atualizar();
   }
-  if (fn) fn.addEventListener("submit", (e) => {
+  if (fn) fn.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nome = fn.nome.value.trim(), valor = Number(fn.valor.value.replace(",", ".")), desde = fn.desde.value || toISO(new Date());
     const freq = (fn.querySelector('input[name="freq"]:checked') || {}).value || "semanal";
@@ -330,6 +355,16 @@ function bindDividir(root, ctx, lista) {
     const p = pessoaDe(fn.querySelector("#dvn-quem").value, fn.pessoa.value);
     if (!p) return toast("Escreva o nome da pessoa");
     const m = comMoeda(fn.querySelector("#dvn-moeda").value, valor);
+    if (fn.querySelector('input[name="quando"]:checked')?.value !== "repete") {
+      // Só uma vez: vira uma dívida com a parte de quem não pagou (na moeda da carteira)
+      const [base] = converterItens(state, [{ valor, ...m }]);
+      if (base.semCotacao) return toast("Sem cotação dessa moeda agora — tente em dólar ou mais tarde");
+      const d = dividaDeUmaVez(base.valor, fn.querySelector('input[name="pagou"]:checked')?.value);
+      const card = p.userId ? { userId: p.userId, pessoa: p } : { pessoa: p };
+      try { await anotarDivida(card, { ...d, nome, data: desde }); toast("Salvo ✓"); }
+      catch (err) { toast(err.message || "Não consegui salvar"); }
+      return;
+    }
     if (freq === "semanal") salvarParte(state, "semanais", [...parte(state, "semanais"), { id: novoId("u-"), nome, ...m, grupo: "vida", compartilhado: true, pessoa: p.id, desde }]);
     else salvarParte(state, "compartilhadas", [...parte(state, "compartilhadas"), { id: novoId("c-"), nome, ...m, freq, pessoa: p.id, desde }]);
     v.nova = false;
@@ -409,15 +444,8 @@ function bindDividir(root, ctx, lista) {
     const nome = f.nome.value.trim(), valor = Number(f.valor.value);
     const tipo = f.querySelector('input[name="tipo"]:checked').value;
     if (!nome || !(valor > 0)) return;
-    try {
-      if (card.userId) {
-        await backend.compartilhar({ com: card.userId, tipo, nome, valor, freq: "unica", pagamentos: [], dados: {} });
-        fechar(); await carregarRede(ctx, true);
-      } else {
-        state.dividasP = [...(state.dividasP || []), { id: novoId("dv-"), pessoa: card.pessoa.id, tipo, nome, valor, data: toISO(new Date()) }];
-        fechar(); salvar();
-      }
-    } catch (err) { toast(err.message || "Não consegui salvar"); }
+    try { await anotarDivida(card, { tipo, nome, valor, data: toISO(new Date()) }); }
+    catch (err) { toast(err.message || "Não consegui salvar"); }
   }));
   root.querySelectorAll("[data-dv-rmdiv]").forEach((b) => (b.onclick = async () => {
     if (!confirma(b)) return;

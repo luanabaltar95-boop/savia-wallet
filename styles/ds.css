@@ -309,6 +309,8 @@ div.dv-c-info { cursor: default; }
 .dv-div-barra span + span { background: var(--lilac); }
 .dv-div-partes { display: flex; justify-content: space-between; margin: 6px 0 0; font-size: var(--t-xs); color: var(--ink-2); }
 .dv-div-partes b { color: var(--ink); font-size: var(--t-sm); }
+.dv-div-saldo { margin: var(--s2) 0 0; font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
+.dv-div-saldo:empty { display: none; }
 .rcb-lista { list-style: none; margin: 0; padding: 0; }
 .rcb { display: grid; gap: 4px; padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .rcb-topo { display: flex; justify-content: space-between; gap: var(--s3); }
