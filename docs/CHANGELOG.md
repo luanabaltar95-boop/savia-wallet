@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26 — Dividir: nova conta dividida e novo contato direto da página (branch `dividir-contatos`, sem merge)
+- Acertos e Contas mostram **Nova conta dividida** e **Novo contato** lado a lado.
+- **Contatos (agenda):** nome ou @, e-mail opcional, vínculo opcional com uma conta conectada. Sem vínculo, o contato fica só na minha carteira e as divisões e dívidas são anotadas por aqui (como antes com "Outra pessoa"). Editar nome e e-mail na folha da pessoa.
+- Sem duplicar: mesmo nome (com ou sem @), mesmo e-mail ou mesma conta não viram dois contatos. Ids com sorteio (dois registros no mesmo milissegundo não colidem).
+- O e-mail **não** procura contas no navegador (regra de segurança: nada de @ ↔ e-mail no front). Vincular por e-mail precisa de uma função no servidor — proposta, não implementada.
+- Testes: `tests/contatos.test.mjs` (14), `tests/ui/dividir.test.py` (19); nenhuma migração.
+
 ## 2026-12-23 — PE-004.5: responsividade e componentes do Design System (branch `product-experience-004`, sem merge)
 - **Causa dos botões quebrados**: uma regra genérica `.mini { display: grid }` (lista de Receber) também pegava todo `.btn.mini` e empilhava ícone e texto. Renomeada para `.mini-lista`; botões padronizados em linha (inline-flex, ícone fixo à esquerda, altura de toque, sem cortar texto).
 - **Causa do "Como a Savia calculou" desmontado**: a seção reaproveitava as classes `.entra-det` e `.calc` de outros componentes. Agora é uma seção do componente novo.

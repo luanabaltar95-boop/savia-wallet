@@ -294,6 +294,13 @@ div.dv-c-info { cursor: default; }
 .dv-sheet-topo h2 { margin: 0; font-size: var(--t-lg); }
 .dv-h3 { margin: var(--s3) 0 0; font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); }
 .dv-perigo { margin: var(--s4) 0 0; text-align: center; }
+/* Ações da página Dividir e contato na folha da pessoa */
+.dv-acoes-pg { display: flex; gap: var(--s2); flex-wrap: wrap; margin: var(--s3) 0 var(--s2); }
+.dv-acoes-pg .btn { flex: 1 1 10rem; }
+.dv-ct { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: var(--s3) 0 0; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.dv-ct-info { margin: 0; display: grid; gap: 2px; font-size: var(--t-sm); color: var(--ink-2); min-width: 0; }
+.dv-ct-info small { color: var(--ink-3); overflow-wrap: anywhere; }
+.dv-ct-form { margin-top: var(--s3); }
 .dv-valor-moeda { display: grid; grid-template-columns: 1fr 140px; gap: var(--s2); }
 .dv-divisao { margin-top: var(--s3); padding: var(--s3); border-radius: var(--r-md); background: var(--surface-2); }
 .dv-div-tit { margin: 0 0 6px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
