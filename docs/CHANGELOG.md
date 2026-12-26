@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-26 — Endereço com barra no fim (ex.: `/dividir/`) não dá mais "Página não encontrada" ao recarregar
+- `vercel.json`: reescrita para `/<página>/`. O app já tratava a barra; só o servidor respondia 404 ao abrir ou recarregar o endereço direto.
+
 ## 2026-12-26 — Dividir: nova conta dividida e novo contato direto da página (branch `dividir-contatos`, sem merge)
 - Acertos e Contas mostram **Nova conta dividida** e **Novo contato** lado a lado.
 - **Nova conta dividida › Quando: "Só uma vez" (padrão) ou "Repete".** Só uma vez pergunta quem pagou e vira uma dívida com a parte de quem não pagou (40,21 → 20,10 + 20,11; os centavos não somem); não cria conta que se repete. Em outra moeda, converte pela cotação; sem cotação, não salva.
