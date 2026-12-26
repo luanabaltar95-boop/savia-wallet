@@ -6,9 +6,9 @@ Branch `financial-core-001`, a partir de `main` em `85a96ba`. Base: `docs/FINANC
 
 | Etapa | O que é | Situação |
 |---|---|---|
-| FC-001.1 | Arquitetura e contrato | **Feita**: este documento |
-| FC-001.2 | Correção de integridade | Aguarda aprovação |
-| FC-001.3 | Validação e diagnóstico | Depois da FC-001.2 |
+| FC-001.1 | Arquitetura e contrato | Feita (25/12) |
+| FC-001.2 | Correção de integridade + F5 | **Feita (25–26/12)**, em PR de rascunho, sem merge e sem publicação |
+| FC-001.3 | Validação e diagnóstico das carteiras existentes | Aguarda aprovação |
 
 **Regras desta etapa:**
 - Só dados fictícios e ambiente de desenvolvimento.
@@ -330,7 +330,163 @@ Aguarda a sua escolha antes de qualquer mudança estrutural (item 9 do pedido).
 
 ---
 
-## Arquivos que a FC-001.2 vai modificar
+---
+
+## FC-001.2 — o que foi implementado
+
+Aprovada em 25/12/2026, com as decisões:
+
+| Decisão | Escolha |
+|---|---|
+| Nova regra de recebimentos | Próximo ciclo depois da publicação |
+| F5 | Incluído nesta etapa, em módulo e commit separados |
+| Dados reais | Não alterar |
+| Publicação | Só depois da validação |
+
+Seis commits na branch: camada central (1/4), datas e perguntas (2/4), mesclagem (3/4), telas (4/4) e F5.
+
+### Arquitetura implementada (`js/financeiro/`)
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `fonteBanco.js` | Dados da Plaid ligados ao estado aberto (`vincularBanco`, `WeakMap` por estado). `app.js` vincula a cada desenho; Hoje, Contas, Planejar e Evoluir leem o mesmo saldo do banco sem passar `ctx`. `extDe` traz também os movimentos da conta, para servirem de evidência |
+| `evidencia.js` | Mesma régua da conciliação (US$ 1 ou 1 %, janela de −3/+10 dias). `debitoQueMostra`: a transação ligada vale primeiro; uma transação explica um pagamento só |
+| `referencia.js` | Banco × conferido com confiança `alta`/`media`/`baixa` e motivos (H1) |
+| `conta.js` | Dinheiro por conta: comprometido só sem evidência (F1), `incertos`, `falta`, `qualidade`; total sem compensar faltas (F4); `saldoDeReferencia` (F7). `core/protecao.js` só reexporta os mesmos nomes |
+| `orcamento.js` | F5: orçamento × gastos |
+| `index.js` | Ponto de entrada da camada |
+
+Mudanças em `core/`:
+- `estadoPagamento.confirmarSaida`: opções sim/não/incerto, pergunta quando há conferência no meio, e o número continua sendo data conhecida.
+- `saldo.conferir(…, { refletidos, naoRefletidos, incertos })`; entradas por parte com a hora de cada uma.
+- `entradas`: `situacao`, `confirmar` com opções, `regraNova` (`state.fc001.desde`), confirmação antecipada.
+- `caixa.dinheiroDaSemana.gastos` (F5).
+- `bancos.saldoBanco` passou a ser a referência; o calculado ficou em `saldoCalculado`.
+- `mesclar`: estado do pagamento como bloco (H2).
+- Objetivos: `goals/*` leem `saldoDeReferencia`.
+
+Telas:
+- `components/perguntaSaldo.js` ("Esse pagamento/entrada já aparece no saldo que você informou?").
+- `components/conferirSaldo.js`: ao atualizar o saldo, quais pagamentos em curso já aparecem.
+- Hoje: avisos por banco (falta + sugestão de transferência sem executar; incertos com "Já saiu"/"Ainda não"); toast de falta depois de registrar.
+- Entradas: "confirmar", "parcial".
+- Bancos: texto do "Atualizar agora".
+- Planejar: mostra a falta por banco.
+- Gastos: quanto resta de cada orçamento.
+- Ajustes: "Gastos que usam este orçamento".
+- Estilos novos em `styles/savia-componentes.css`.
+
+### Definições e fórmulas (sem sobreposição)
+
+| Conceito | Fórmula | Onde |
+|---|---|---|
+| **Previsto** | Soma das entradas do ciclo (o que deve entrar) | `entradasDaSemana` / `rendaEfetiva` |
+| **Recebido** | Previsto − a receber. A receber = entradas não confirmadas (a partir de `fc001.desde`, inclusive o fixo) | `dinheiroDaSemana.recebido` |
+| **Saldo bancário** | Referência da conta: banco (com hora do banco ou com evidência de ser mais novo) ou conferido + movimentos registrados depois | `referenciaDaConta` |
+| **Processando** | Pagamentos `agendado:true` da conta que a referência **não** mostra (evidência do banco). Sem evidência: continua aqui e, se o saldo caiu sem explicação, vira incerto | `protecaoDaConta.vaiSair` / `incertos` |
+| **Reservado** | Reserva da conta (`bancos[].reserva`) + débitos automáticos do ciclo ainda não registrados (por banco). No ciclo: `pagos[..].reserva` | `protecaoDaConta.reserva`/`auto` · `dinheiroDaSemana.reservado` |
+| **Restante do recebimento** | Recebido (ou previsto, antes de cair) − já pago − processando/agendado − reservado − **gastos do ciclo no débito ainda não em "já pago"** | `numerosDoCiclo.resta` |
+| **Livre após planejamento** | Previsto − comprometido − planejado (`ciclo.distribuicao`) − **excedentes do orçamento no débito** − **gastos fora do plano no débito** (incluindo a parte de outras pessoas, até voltar) | `livreAposPlanejamento` |
+| **Disponível por banco** | Referência − processando − automáticos − reserva (pode ser < 0 = **falta**). O total soma só o que sobra; faltas à parte | `protecaoDaConta.livre` / `disponivelParaUsar` |
+
+Por que não há desconto duplo:
+- Um pagamento processando conta como comprometido **ou** como já refletido no saldo, nunca as duas coisas.
+- Um gasto no débito dentro do orçamento já estava no "planejado". Ele sai do restante do recebimento, mas **não** do livre.
+- Um orçamento marcado como usado e os gastos da mesma categoria: vale o **maior** dos dois.
+- Compra no cartão é dívida do cartão; o pagamento da fatura é o que sai do caixa.
+
+### Comparativo antes × depois (`node tests/auditoria/fc001_antes_depois.mjs`)
+
+| # | Cenário | Antes | Depois | Esperado |
+|---|---|---|---|---|
+| F1 | 1.500 − 600 processando; o banco já debitou e a transação chegou (Plaid 900) | 300 (auditoria R5-4a) | 900 | 900 |
+| F1 | Mesmo saldo 900, mas SEM transação que prove o débito | 300, sem aviso | 300 protegido · incerto: "O pagamento de Cartão já saiu do banco?" | proteger e perguntar |
+| F1 | 'Atualizar saldo' = 900 com o pagamento processando | 300 | 900 ("Já aparece") | 900 |
+| F2 | Conferi 900 e depois toquei 'Saiu da conta' | 300 | 900 (perguntou: true; "Sim") | 900 |
+| F3 | Saldo 0 → caiu 200 → atualizei 200 → confirmei a entrada | 400 | 200 ("Sim, já aparece") | 200 |
+| F6 | Salário fixo no dia, sem confirmação nem depósito (saldo) | 1100 | 0 (aguardando) | 0 |
+| F7 | Banco conectado (1.200, com hora do banco): Contas × Hoje | Contas 1500 · Hoje 1200 | Contas 1200 · Hoje 1200 | iguais |
+| F4 | 100 + 500 + 300, pagamento de 400 pelo Banco C | 500 (falta escondida) | 800 · falta 300 no Banco C | falta 300 visível |
+| H1 | Conferi 1.500 às 15h; Plaid sem hora às 16h mostra 1.350 | 1350 (banco vencia) | 1500 (savia, confira: true) | conferência |
+| F5 | Recebi 1.100 e gastei 45 no débito (fora do plano): restante do recebimento | 1100 | 1055 | 1055 |
+
+### Resultado por correção
+
+| # | Situação | Como |
+|---|---|---|
+| F1 | ✅ | Evidência do banco (transação confirmada para saldo atual; pendente ou confirmada para saldo disponível); resposta "Já aparece" ao conferir; sem prova, protege e pergunta |
+| F2 | ✅ | `confirmarSaida` pergunta quando há conferência entre o registro e agora; a resposta define `saiuEm` |
+| F3 | ✅ | `confirmar` faz a mesma pergunta, por conta em entradas divididas; "Não tenho certeza" não soma |
+| F4 | ✅ | `faltas` por banco; o total não compensa; aviso antes (folha) e depois (toast + Hoje + Planejar), com sugestão de transferência sem executar |
+| F6 | ✅ | `situacao` previsto/aguardando/parcial/recebido; fixo só confirmado a partir de `fc001.desde` |
+| F7 | ✅ | Contas (`saldoBanco`), Evoluir (`goals`), Planejar e Hoje usam `referenciaDaConta` |
+| H1 | ✅ | Saldo do banco sem hora só vence com evidência (24 h depois, movimento de dia posterior ou registro vindo da integração depois da conferência) |
+| H2 | ✅ | O estado do pagamento vem inteiro de um lado; a evidência do banco vence |
+| F5 | ✅ | `orcamento.js`; exemplo obrigatório 1.500/1.000/100/400 → gasto 30 mantém 400; gasto 130 → 370 |
+
+### Mudanças de regra (documentadas e justificadas)
+1. **Resposta "Não" para entrada** quer dizer "entrou depois do saldo informado": a entrada é recebida e soma uma vez.
+   - A FC-001.1 esperava "aguardando" para esse caso. Mas a pergunta só aparece quando *eu* confirmo que recebi, então "aguardando" contradizia a ação.
+   - A dúvida continua coberta por "Não tenho certeza", que não soma.
+   - Teste ajustado, com o motivo no próprio teste.
+2. **H1 + evidência da integração.** O teste antigo `protecao.test.mjs` #2 (pendente vinda do banco) continua valendo sem mudar a expectativa: um registro criado pela integração depois da conferência conta como evidência de dado mais novo.
+3. **Total do Disponível = soma do que sobra.** Antes, uma conta negativa era subtraída do total.
+4. **Cenários de teste (não expectativas).**
+   - Onde a data de corte fica guardada: `state.fc001.desde`, no mesmo padrão de `state.cicloContas`.
+   - O cenário da entrada dividida: com a regra nova, em vez de transformar a entrada em "variável", que não tem divisão.
+
+### Testes executados (26/12/2026, relógio controlado)
+
+| Suíte | Resultado |
+|---|---|
+| Lógica anterior (24 arquivos) | **359 ok**, 0 falhas |
+| `fc001_regressao` | **40 ok**: os 22 conhecidos resolvidos + os 15 que já passavam + 3 novos (H2 e "Não tenho certeza") |
+| `f5_orcamento` | **12 ok**: exemplo obrigatório, 130, fora do plano, cartão, fatura, dividido, reembolso, alterar/apagar, usado + gasto, compatibilidade |
+| `financeiro` | **11 ok**: processando em bancos diferentes, falta em dois bancos, saldos desatualizados, entrada dividida, atrasada, consistência Hoje/Contas/Planejar/Evoluir, **carteira fictícia de 26 ciclos** (saldo = livro-caixa independente, centavo por centavo; ciclos antigos intactos; foto em menos de 50 ms) |
+| UI anteriores | hoje 36 · pe004_hoje 106 · pe003 37 · pagamentos 32 · saldo 18 · b5 17 · b51 17 · fase3 40 · fase4 31 · fase5 31 · redesign 29 · rotas 44 · pe004_nav 99 · acessibilidade 62: todas ok |
+| UI `fc001` (nova) | **19 ok**: conferir com processando, pergunta do saldo, fechar sem mudar nada, falta por banco, regra nova das entradas, 320/390 px |
+
+**Pendentes:**
+- Funções do servidor (Deno) e RLS: o servidor não mudou e não há Deno nem Supabase local aqui.
+- `producao_indisponivel`: a rede deste ambiente bloqueia o domínio simulado.
+- Safari real.
+
+### Impactos previstos nas carteiras existentes (sem ler nem alterar dados)
+- **Ao abrir a nova versão,** grava-se uma vez `state.fc001 = { desde: <próximo ciclo> }`.
+  - É o único dado novo, aditivo e reexecutável.
+  - Apagar o campo volta à regra antiga.
+  - Ciclos até lá, e todas as semanas fechadas, não mudam.
+- **A partir de `fc001.desde`:**
+  - o salário fixo aparece como "aguardando" até ser confirmado (pela conciliação, quando o depósito chega, ou à mão);
+  - gastos no débito passam a reduzir o restante do recebimento.
+- **Contas e Evoluir** passam a mostrar o mesmo saldo da Hoje. Onde o banco conectado é mais confiável que a conferência, o número de Contas muda. O "Calculado pela Savia" continua visível em Bancos.
+- **Conta conectada sem hora do banco** (o caso do Citibank): se houver um "Atualizar saldo" recente e nenhum sinal de que a Plaid tem dado mais novo, a referência passa a ser o saldo conferido, com "confira".
+- **Pagamentos processando que o banco já debitou:** deixam de ser descontados de novo assim que a transação chega nos movimentos.
+- **Duplicações antigas** (F2, F3 já gravados) **não são corrigidas**. Elas ficam para o diagnóstico da FC-001.3.
+
+### Migrações
+Nenhuma migração SQL. Nenhum registro existente é reescrito. Os campos novos são todos opcionais:
+- `fc001`;
+- `refletido`;
+- `conferir`;
+- `tsPartes`;
+- `registradoEm` em entradas;
+- `categoriaGasto`;
+- `minhaParte`.
+
+Uma versão antiga do app ignora esses campos e preserva os que não conhece ao regravar com `{...p}`.
+
+### Riscos restantes
+1. **Aparelho com a versão antiga** depois da publicação: ainda confirma pela hora do toque. A mesclagem prefere a evidência do banco, mas uma confirmação antiga sem banco vale como antes.
+2. **Saldo da Plaid sem hora:** o critério de 24 h é conservador, mas não é prova. A tela mostra "confira" com os dois valores.
+3. **Evidência por valor e data** (sem ligação explícita): dois pagamentos iguais no mesmo dia podem trocar de transação entre si. O total fica certo; o nome no "incerto" pode ser o outro.
+4. **F5:**
+   - `minhaParte` ainda não tem campo na tela de gasto (o motor já aceita);
+   - a página Gastos mantém o agrupamento antigo de período;
+   - um gasto parcial em duas categorias precisa ser lançado como dois gastos.
+5. **Ainda fora:** F8 (transferência já registrada × outra ponta no banco), F9 (moeda por conta) e F10 (foto da semana fechada). Ficam para a FC-002.
+
+## Arquivos que a FC-001.2 modificou (plano da FC-001.1)
 
 | Arquivo | Mudança |
 |---|---|
@@ -368,6 +524,5 @@ Aguarda a sua escolha antes de qualquer mudança estrutural (item 9 do pedido).
 7. **F5**: ligar categorias a orçamentos depende da sua escolha. Até lá, a FC-001.2 não mexe no "Resta".
 
 ## O que aguarda aprovação
-- **FC-001.2** com esta arquitetura e este contrato.
-- **`fc001Desde`** no próximo ciclo depois da publicação.
-- **F5**: a proposta acima. Implementar na FC-001.2, ou só depois?
+- Revisar o PR de rascunho da FC-001.2 (sem merge).
+- Autorizar a **FC-001.3**: validação integrada e diagnóstico somente leitura das carteiras existentes (duplicações antigas de F2 e F3, processando já refletidos, conflitos banco × manual, transferências suspeitas), com motivo e confiança. Nenhuma correção automática.

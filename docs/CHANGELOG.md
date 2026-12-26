@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-26 — FC-001.2: integridade financeira + F5 (branch `financial-core-001`, PR de rascunho, sem merge)
+- **Camada financeira central** (`js/financeiro/`): referência de saldo com confiança (H1), processando só sai com evidência (F1), falta por banco sem compensar (F4), o mesmo saldo em Hoje, Contas, Planejar e Evoluir (F7).
+- **Data da operação × hora do toque** (F2, F3): "Esse pagamento/entrada já aparece no saldo que você informou?" — sim, não ou não tenho certeza; sem resposta nada muda.
+- **Previsão não é recebido** (F6): entrada fixa só recebida quando confirmada, a partir do próximo ciclo (`state.fc001.desde`).
+- **Mesclagem** (H2): o estado do pagamento vem inteiro de um aparelho; a evidência do banco vence.
+- **F5**: orçamento × gastos (o que ainda existe × o que já tem destino), cartão e fatura sem duplicar, gasto dividido e reembolso.
+- **Telas**: pergunta do saldo, conferir com pagamentos em curso, avisos por banco, "Atualizar agora" explica o limite da Plaid.
+- **Testes**: 359 antigos + 63 novos de lógica, 14 suítes de UI + `fc001` (19); carteira fictícia de 26 ciclos.
+- Nenhuma migração SQL; nenhum dado real alterado; nada publicado.
+
 ## 2026-12-25 — FC-001.1: arquitetura e contrato do Financial Core (branch `financial-core-001`, sem merge)
 - **`docs/FINANCIAL_CORE_001.md`**: fonte central (`js/financeiro/`, proposta), contrato da foto financeira, modelo de datas (operação, registro, banco, conciliação, refletido), regra de "refletido na referência", critérios de confiabilidade do saldo da Plaid (H1), falta por banco (F4), mesclagem de pagamentos (H2), proposta para gastos × restante do ciclo (F5), arquivos da FC-001.2 e riscos.
 - **`tests/fc001_regressao.test.mjs`**: 37 casos com relógio controlado; 15 passam e 22 ficam `CONHECIDO` até a FC-001.2 (F1, F2, F3, F4, F6, F7, H1, H2).
