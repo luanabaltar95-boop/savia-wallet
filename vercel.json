@@ -47,6 +47,10 @@
       "destination": "/"
     },
     {
+      "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|evoluir|ajustes|extra|objetivos|perfil)/",
+      "destination": "/"
+    },
+    {
       "source": "/:pagina(home|hoje|contas|dividir|dividas|planejar|evoluir|ajustes|extra)/:sub([^/.]+)",
       "destination": "/"
     },
