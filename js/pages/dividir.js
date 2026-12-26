@@ -15,6 +15,7 @@ import { criarContato, editarContato } from "../core/contatos.js";
 import { calcularDespesa } from "../core/despesas.js";
 import { carteiraHtml, despesaFormHtml, chaveDaSub, linkCarteira, subDaCarteira } from "./dividirCarteira.js";
 import { ir } from "../core/rotas.js";
+import { gruposListaHtml, grupoHtml, grupoFolhaHtml, bindGrupos, grupoDaSub } from "./dividirGrupo.js";
 import { partesMeioAMeio, chaveDe, pessoas, cartoes, extrato, contasDivididas, ocorrencias, publicarLivros, registrarPagamento, apagarPagamento } from "../core/divisao.js";
 import { toISO, fromISO, nextPayday, pagamentoAnterior } from "../core/calendar.js";
 import { money, shortDate, simbolo } from "../core/format.js";
@@ -52,6 +53,7 @@ export function renderDividir(root, ctx) {
   const lista = cartoes(ctx);
   const chaveRota = chaveDaSub(ctx.sub);
   const cardRota = chaveRota ? lista.find((c) => c.chave === chaveRota) : null;
+  const grupoRota = grupoDaSub(ctx.sub);
   const nomeDe = (pessoaId) => (pessoas(state).find((p) => p.id === pessoaId) || {}).nome;
 
   // Quem pode entrar numa conta: minhas pessoas, conexões ainda não usadas, ou um nome novo
@@ -95,7 +97,7 @@ export function renderDividir(root, ctx) {
   };
   const acertos = (!lista.length ? `<section class="card vazio"><p>Quando eu dividir contas ou anotar uma dívida com alguém, aparece aqui quem deve para quem.</p></section>`
     : `<section class="card dv-lista" aria-label="Pessoas"><ul class="dv-ps">${[...devo, ...meDevem].map(pessoaLinha).join("") || `<li class="hint dv-vazio">Ninguém deve nada agora ✓</li>`}</ul>
-      ${quites.length ? `<details class="dv-quites2"><summary>Em dia · ${quites.length}</summary><ul class="dv-ps">${quites.map(pessoaLinha).join("")}</ul></details>` : ""}</section>`) + acoesPg;
+      ${quites.length ? `<details class="dv-quites2"><summary>Em dia · ${quites.length}</summary><ul class="dv-ps">${quites.map(pessoaLinha).join("")}</ul></details>` : ""}</section>`) + acoesPg + gruposListaHtml(state);
 
   // ---- Contas: semana, agrupadas por pessoa ----
   const minhas = contasDivididas(ctx);
@@ -138,8 +140,8 @@ export function renderDividir(root, ctx) {
 
   // ---- Folhas ----
   const cardDe = (k) => lista.find((c) => c.chave === k);
-  let folha = "";
-  if (v.pagar && cardDe(v.pagar)) {
+  let folha = grupoFolhaHtml(state, v, casca, hoje);
+  if (folha) { /* folha de carteira em grupo */ } else if (v.pagar && cardDe(v.pagar)) {
     const card = cardDe(v.pagar), k = card.chave, saldo = extrato(ctx, card).saldo;
     const dir = v.dir || (saldo < 0 ? "paguei" : "recebi");
     folha = casca("dv-sh-pagar", `Pagamento · ${esc(card.nome)}`, `<form class="dv-form" data-dv-pagar="${esc(k)}" novalidate>
@@ -218,12 +220,12 @@ export function renderDividir(root, ctx) {
 
   const corpo = aba === "contas" ? contas : aba === "receber" ? receberHtml(ctx) : acertos;
   // Carteira nossa (uma pessoa): página própria, sem o resumo e as abas
-  const pagina = cardRota ? carteiraHtml(ctx, cardRota, { livres, btnRemover, contatoHtml: (c) => contatoHtml(c, v.editarContato === c.pessoa.id) })
+  const pagina = grupoRota ? grupoHtml(state, grupoRota, v) : cardRota ? carteiraHtml(ctx, cardRota, { livres, btnRemover, contatoHtml: (c) => contatoHtml(c, v.editarContato === c.pessoa.id) })
     : chaveRota ? `<a class="link cn-voltar" href="/dividir/">← Dividir</a><p class="hint">${r.carregado ? "Não encontrei essa pessoa." : "Carregando…"}</p>`
     : `${resumo}${abas}${corpo}`;
   root.innerHTML = `
     <header class="page-head"><h1>Dividir</h1></header>
-    ${!r.carregado && !chaveRota ? `<p class="hint">Carregando…</p>` : ""}
+    ${!r.carregado && !chaveRota && !grupoRota ? `<p class="hint">Carregando…</p>` : ""}
     ${pagina}
     ${folha}
     ${syncNote(ctx)}
@@ -232,6 +234,7 @@ export function renderDividir(root, ctx) {
   bindReceber(root, ctx);
   bindWeekNav(root, ctx);
   bindDividir(root, ctx, lista);
+  bindGrupos(root, ctx, { salvar: () => { ctx.persist(); ctx.rerender(); }, fechar: () => { for (const k of ["pagar", "despesa", "editar", "conta", "dir", "editarContato", "cgPart", "cgDespesa"]) v[k] = null; v.nova = v.contato = v.cgNova = v.cgRenomear = false; }, grupoAtual: grupoRota });
   publicarLivros(ctx);
 }
 
@@ -240,7 +243,7 @@ function bindDividir(root, ctx, lista) {
   const v = ui(ctx);
   const cardDe = (k) => lista.find((c) => c.chave === k);
   const salvar = () => { ctx.persist(); ctx.rerender(); };
-  const fechar = () => { v.pagar = v.despesa = v.editar = v.conta = v.dir = v.editarContato = null; v.nova = v.contato = false; };
+  const fechar = () => { v.pagar = v.despesa = v.editar = v.conta = v.dir = v.editarContato = null; v.nova = v.contato = v.cgNova = v.cgRenomear = false; v.cgPart = v.cgDespesa = null; };
   // Folhas: fechar com ✕, Cancelar, fundo ou Esc; o foco volta para quem abriu
   const sh = root.querySelector(".sheet-backdrop .sheet");
   if (sh) {
