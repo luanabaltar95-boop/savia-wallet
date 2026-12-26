@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-25 — Auditoria do Financial Core (branch `auditoria-financial-core`, só documentação)
+- **`docs/FINANCIAL_CORE_AUDIT.md`**: mapa da arquitetura financeira, fluxo do dinheiro, inventário (completo, parcial, não integrado, ausente), cálculos duplicados, problemas de integridade, limitações da Plaid, testes e recomendações por prioridade. Fatos, hipóteses e recomendações separados, com arquivo e função.
+- **`tests/auditoria/financial_core.repro.mjs`**: reproduções com dados fictícios (29 passos, 9 problemas). Não faz parte da suíte e não grava nada.
+- Nenhum código do app, dado real, permissão ou publicação foi alterado.
+
 ## 2026-12-23 — PE-004.5: responsividade e componentes do Design System (branch `product-experience-004`, sem merge)
 - **Causa dos botões quebrados**: uma regra genérica `.mini { display: grid }` (lista de Receber) também pegava todo `.btn.mini` e empilhava ícone e texto. Renomeada para `.mini-lista`; botões padronizados em linha (inline-flex, ícone fixo à esquerda, altura de toque, sem cortar texto).
 - **Causa do "Como a Savia calculou" desmontado**: a seção reaproveitava as classes `.entra-det` e `.calc` de outros componentes. Agora é uma seção do componente novo.
