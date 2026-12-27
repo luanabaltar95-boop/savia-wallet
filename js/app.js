@@ -33,7 +33,7 @@ import { renderLink } from "./pages/linkEmail.js";
 import { renderConta } from "./pages/conta.js";
 import { linkDe } from "./core/link.js";
 import { abrirCadastro, desenharCadastro } from "./pages/cadastros.js";
-import { rotaAtual, migrarHash, ir, tituloDe, rotaDe, rotaDoHash } from "./core/rotas.js";
+import { rotaAtual, migrarHash, ir, voltar, tituloDe, rotaDe, rotaDoHash } from "./core/rotas.js";
 
 // Link antigo com # (#hoje, #ajustes/ciclo): vira /hoje, /ajustes/ganhos (os tokens de e-mail já saíram da URL)
 migrarHash();
@@ -178,9 +178,22 @@ document.addEventListener("click", (e) => {
   if (a) ctx.openSec = a.dataset.abrirSec;
 }, true);
 // Trocou de página (link, voltar/avançar, ir()): redesenha do topo
-const navegou = () => { render(); window.scrollTo(0, 0); };
+// Voltar/avançar do navegador (e gesto do iOS): volta para a rolagem guardada naquela tela
+const navegou = (e) => {
+  render();
+  const y = (e && e.type === "popstate" && e.state && Number(e.state.y)) || 0;
+  window.scrollTo(0, y);
+  if (y) requestAnimationFrame(() => window.scrollTo(0, y)); // conteúdo que termina de desenhar depois
+};
 window.addEventListener("popstate", navegou);
 window.addEventListener("savia:rota", navegou);
+// Botão de voltar do cabeçalho: data-voltar="<rota de destino seguro>"
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-voltar]");
+  if (!b) return;
+  e.preventDefault();
+  voltar(b.dataset.voltar);
+});
 window.addEventListener("hashchange", () => {
   // Link de e-mail colado nesta mesma aba (só o # mudou): recarrega para ser
   // capturado e limpo antes do roteamento, como numa abertura normal
@@ -205,7 +218,7 @@ document.addEventListener("click", (e) => {
   }
   if (rota === null) return;
   e.preventDefault();
-  ir(rota);
+  ir(rota, { substituir: a.hasAttribute("data-substituir") });
 });
 
 // Botões de qualquer página que abrem um cadastro: data-cadastro="gasto|pagar|banco|cartao"

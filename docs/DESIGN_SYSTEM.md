@@ -95,3 +95,11 @@ Fonte única: `styles/savia-componentes.css` (carregado depois de `ds.css`). As 
 - Nomes e títulos quebram entre palavras (`overflow-wrap: break-word`, hifenização pt-BR); não usar `overflow-wrap: anywhere` em nomes (quebrava "Processa|ndo").
 - Cartões com `container-type: inline-size` (resumo, checklist, grupo de seções) empilham pelo espaço real do cartão (`@container (max-width: 230px)`), o que cobre telas estreitas **e** fonte ampliada. Não colocar `container-type` em elementos com filhos `position: fixed`.
 - Classes curtas e genéricas (`.mini`, `.calc`, `.sec`) colidem com modificadores: componentes usam prefixo (`.mini-lista`, `.secao-*`, `.lf-*`). Foi uma regra `.mini { display: grid }` que empilhava ícone e texto em todos os `.btn.mini`.
+
+## Dividir (DIV-002.1)
+- **Cabeçalho de detalhe** (`components/cabecalho.js`): seta de voltar à esquerda, título com o nome, ações (⚙) à direita; o perfil continua no canto. Nenhum link sublinhado como botão.
+- **Ação principal por contexto** (`.dv-fab`): um botão verde fixo acima da navegação ("Adicionar despesa").
+- **Lista compacta** (`.cg-item`): ícone/avatar (`.cg-ic`, tons green/lilac/amber/terra/neutro) · nome e linha curta · estado à direita (`.cg-st` deve/recebe/ok) · chevron. Em ≤ 360 px o estado desce para baixo do nome.
+- **Histórico por data** (`.dv-dia` + `.dv-mov`): usa a linha de deslizar padrão (`data-dz`); à direita só o valor que importa para mim e uma palavra de responsabilidade.
+- **Cadastro rápido** (`.fd`): valor grande, descrição com ícone, linhas Pago por / Dividir com / Divisão, partes, data e moeda em chips, "＋ Mais detalhes".
+- Cores: **terracota** (`--terra-ink`) para o que devo; **verde** (`--green-ink`) para o que tenho a receber.

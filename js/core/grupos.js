@@ -8,6 +8,9 @@
 //   Quem pagou recebe crédito; cada um em `entre` fica com a sua parte.
 //   Despesa com `entre` = só quem pagou não cria dívida (gasto que não divide).
 //   Centavos inteiros: as partes sempre somam o total.
+//   DIV-002.1: ícone do grupo (`icone`), categoria/banco/observação na despesa
+//   (só informação: não mexem em saldo de banco nem orçamento) e edição que
+//   preserva o id (saldos são recalculados porque derivam das despesas).
 // =========================================================
 export const EU = "eu";
 const cent = (v) => Math.round(Number(v) * 100);
@@ -16,15 +19,26 @@ export const grupos = (state) => lista(state, "grupos");
 export const grupoPorId = (state, id) => grupos(state).find((g) => g.id === id) || null;
 export const membros = (g) => [EU, ...(g?.participantes || [])];
 
-export function criarGrupo(state, { nome, participantes = [] }, { id, hoje }) {
+export function criarGrupo(state, { nome, participantes = [], icone = "" }, { id, hoje }) {
   const n = String(nome || "").trim();
   if (!n) return { erro: "Dê um nome para a carteira" };
   if (grupos(state).some((g) => g.nome.trim().toLowerCase() === n.toLowerCase())) return { erro: "Já tenho uma carteira com esse nome" };
   if (grupos(state).some((g) => g.id === id)) return { erro: "Não consegui criar, tente de novo" };
-  const g = { id, nome: n, participantes: [...new Set(participantes.filter((p) => p && p !== EU))], criado: hoje };
+  const g = { id, nome: n, participantes: [...new Set(participantes.filter((p) => p && p !== EU))], criado: hoje, ...(icone ? { icone } : {}) };
   state.grupos = [...grupos(state), g];
   return { grupo: g };
 }
+
+// Nome e ícone do grupo
+export function editarGrupo(state, id, { nome, icone }) {
+  const r = renomearGrupo(state, id, nome);
+  if (r.erro) return r;
+  state.grupos = grupos(state).map((g) => (g.id === id ? { ...g, ...(icone !== undefined ? { icone } : {}) } : g));
+  return { ok: true };
+}
+
+// Apagar só grupo sem nenhum registro: nada some do histórico financeiro em silêncio
+export const podeApagarGrupo = (state, id) => !despesasDo(state, id).length && !acertosDo(state, id).length;
 
 export function renomearGrupo(state, id, nome) {
   const n = String(nome || "").trim();
@@ -75,7 +89,8 @@ export function partesDa({ total, entre, divisao = "igual", partes = {} }) {
   return { partes: out, total: t };
 }
 
-export function novaDespesaGrupo(state, { grupo, nome, total, data, pagou, entre, divisao, partes }, { id }) {
+// Valida e monta uma despesa (usada para criar e para editar)
+function montarDespesa(state, { grupo, nome, total, data, pagou, entre, divisao, partes, cat, conta, nota }) {
   const g = grupoPorId(state, grupo);
   if (!g) return { erro: "Carteira não encontrada" };
   const n = String(nome || "").trim();
@@ -87,9 +102,41 @@ export function novaDespesaGrupo(state, { grupo, nome, total, data, pagou, entre
   const ordenado = m.filter((p) => quem.includes(p));
   const r = partesDa({ total, entre: ordenado, divisao, partes });
   if (r.erro) return r;
-  const d = { id, grupo, nome: n, total: r.total / 100, data, pagou, entre: ordenado, ...(divisao === "valores" ? { partes: Object.fromEntries(Object.entries(r.partes).map(([k, c]) => [k, c / 100])) } : {}) };
+  const extra = {};
+  if (cat) extra.cat = String(cat);
+  if (conta) extra.conta = String(conta);
+  if (String(nota || "").trim()) extra.nota = String(nota).trim().slice(0, 500);
+  return { d: { grupo, nome: n, total: r.total / 100, data, pagou, entre: ordenado, ...(divisao === "valores" ? { partes: Object.fromEntries(Object.entries(r.partes).map(([k, c]) => [k, c / 100])) } : {}), ...extra } };
+}
+
+export function novaDespesaGrupo(state, dados, { id }) {
+  const r = montarDespesa(state, dados);
+  if (r.erro) return r;
+  const d = { id, ...r.d };
   state.despesasGrupo = [...lista(state, "despesasGrupo"), d];
   return { despesa: d };
+}
+
+// Edita sem apagar: mesmo id, mesma posição; acertos já feitos continuam valendo
+export function editarDespesaGrupo(state, id, dados, { agora = Date.now() } = {}) {
+  const atual = lista(state, "despesasGrupo").find((d) => d.id === id);
+  if (!atual) return { erro: "Despesa não encontrada" };
+  const r = montarDespesa(state, { ...dados, grupo: atual.grupo });
+  if (r.erro) return r;
+  const d = { id, ...r.d, editadoEm: agora };
+  state.despesasGrupo = lista(state, "despesasGrupo").map((x) => (x.id === id ? d : x));
+  return { despesa: d };
+}
+
+// Partes de uma despesa salva (em reais) e o efeito dela no meu saldo
+export function detalheDespesa(d) {
+  const { partes } = partesDa({ total: d.total, entre: d.entre, divisao: d.partes ? "valores" : "igual", partes: d.partes || {} });
+  const p = Object.fromEntries(Object.entries(partes || {}).map(([k, c]) => [k, c / 100]));
+  const minha = p[EU] || 0;
+  const efeito = Math.round(((d.pagou === EU ? Number(d.total) : 0) - minha) * 100) / 100;
+  const envolve = d.pagou === EU || d.entre.includes(EU);
+  const soMinha = d.pagou === EU && d.entre.length === 1 && d.entre[0] === EU;
+  return { partes: p, minha, efeito, envolve, soMinha, naoDivide: d.entre.length === 1 && d.entre[0] === d.pagou };
 }
 
 // Quanto cada um está "na frente" (+ recebe) ou "atrás" (− deve), em centavos
@@ -120,14 +167,29 @@ export function quemPagaQuem(saldos) {
   return out;
 }
 
-// Gasto meu na carteira (a minha parte de tudo) e total da carteira
+// Por participante: quanto pagou, quanto consumiu (partes) e saldo, em reais
+export function porParticipante(state, id) {
+  const g = grupoPorId(state, id); if (!g) return [];
+  const pagou = {}, parte = {};
+  for (const d of despesasDo(state, id)) {
+    const { partes } = partesDa({ total: d.total, entre: d.entre, divisao: d.partes ? "valores" : "igual", partes: d.partes || {} });
+    if (!partes) continue;
+    pagou[d.pagou] = (pagou[d.pagou] || 0) + cent(d.total);
+    for (const [p, c] of Object.entries(partes)) parte[p] = (parte[p] || 0) + c;
+  }
+  const s = saldosDoGrupo(state, id);
+  return membros(g).map((p) => ({ id: p, pagou: (pagou[p] || 0) / 100, parte: (parte[p] || 0) / 100, saldo: (s[p] || 0) / 100 }));
+}
+
+// Gasto meu na carteira (a minha parte de tudo), quanto paguei e total da carteira
 export function resumoDoGrupo(state, id) {
-  let total = 0, minha = 0;
+  let total = 0, minha = 0, paguei = 0;
   for (const d of despesasDo(state, id)) {
     total += cent(d.total);
+    if (d.pagou === EU) paguei += cent(d.total);
     const { partes } = partesDa({ total: d.total, entre: d.entre, divisao: d.partes ? "valores" : "igual", partes: d.partes || {} });
     minha += (partes && partes[EU]) || 0;
   }
   const saldos = saldosDoGrupo(state, id);
-  return { total: total / 100, minha: minha / 100, meuSaldo: (saldos[EU] || 0) / 100, saldos, transferencias: quemPagaQuem(saldos) };
+  return { total: total / 100, minha: minha / 100, paguei: paguei / 100, meuSaldo: (saldos[EU] || 0) / 100, saldos, transferencias: quemPagaQuem(saldos) };
 }
