@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26 — SAVIA DIVIDIR 001: auditoria (só documentação)
+- `docs/DIVIDIR_AUDIT_001.md`: arquitetura, entidades, regras de cálculo, navegação, integridade, UX, Financial Core (publicado e PR #34), colaboração, testes, comparativo com o Splitwise e recomendações.
+- Reprodução: `tests/auditoria/dividir_001.repro.mjs` e `tests/auditoria/dividir_001_telas.py` (dados fictícios; não alteram o app).
+- Nenhuma mudança de código do app, banco ou dados.
+
 ## 2026-12-26 — Dividir: nova conta dividida e novo contato direto da página (branch `dividir-contatos`, sem merge)
 - Acertos e Contas mostram **Nova conta dividida** e **Novo contato** lado a lado.
 - **Nova conta dividida › Quando: "Só uma vez" (padrão) ou "Repete".** Só uma vez pergunta quem pagou e vira uma dívida com a parte de quem não pagou (40,21 → 20,10 + 20,11; os centavos não somem); não cria conta que se repete. Em outra moeda, converte pela cotação; sem cotação, não salva.
