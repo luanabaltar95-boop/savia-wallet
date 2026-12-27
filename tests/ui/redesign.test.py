@@ -114,7 +114,7 @@ async def main():
             c = await contexto(b); pg = await entrar(c, "carla")
             check("USD " in await pg.locator("main").inner_text(), "duas moedas: valores com código (USD)")
             await ir(pg, "dividir"); t = await pg.locator("main").inner_text()
-            check(t.index("Você deve") < t.index("Te devem") < t.index("Acertos") and "A receber" in t, "Dividir: você deve | te devem e as abas Acertos, Contas, A receber")
+            check(t.index("Você deve") < t.index("Te devem") < t.index("Grupos") < t.index("Pessoas") < t.index("Atividades"), "Dividir: você deve | te devem e as abas Grupos, Pessoas, Atividades")
             await ir(pg, "planejar"); await pg.fill("#nome", "Presente"); await pg.fill("#valor", "300"); await pg.click("#pedido button[type=submit]"); await pg.wait_for_timeout(2500)
             t = await pg.locator(".pl-res").inner_text() if await pg.locator(".pl-res").count() else ""
             check(any(x in t for x in ["Cabe no seu plano", "Melhor esperar um pouco", "Vamos proteger suas contas", "Ainda preciso de algumas informações"]) and "Ver os detalhes" in t, "Planejar uma compra: resposta em um dos quatro estados, com os detalhes à mão")

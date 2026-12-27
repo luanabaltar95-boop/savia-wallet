@@ -61,10 +61,28 @@ export function migrarHash() {
 export const rotaAtual = () => rotaDe(location.pathname);
 
 // Navega dentro do app (sem recarregar). Mantém ?mock e afins.
+//   Antes de ir, guarda a rolagem da tela atual no histórico (volta para o mesmo lugar).
+//   Entradas criadas aqui ficam marcadas como `interno`: o botão de voltar do cabeçalho
+//   usa history.back() só quando há uma origem dentro do app (DIV-002.1).
+//   substituir: troca o endereço sem criar entrada (abas, destino seguro).
 export function ir(rota, { substituir = false } = {}) {
   const url = caminhoDe(rota) + location.search;
-  if (url !== location.pathname + location.search) history[substituir ? "replaceState" : "pushState"](null, "", url);
+  if (url !== location.pathname + location.search) {
+    const st = history.state || {};
+    if (substituir) history.replaceState({ interno: !!st.interno }, "", url);
+    else {
+      try { history.replaceState({ ...st, y: window.scrollY || 0 }, ""); } catch { /* sem history */ }
+      history.pushState({ interno: true }, "", url);
+    }
+  }
   window.dispatchEvent(new CustomEvent("savia:rota"));
+}
+
+// Voltar do cabeçalho: volta no histórico quando vim de dentro do app; aberto por link
+// direto (sem origem interna), vai para um destino seguro sem empilhar histórico.
+export function voltar(destino) {
+  if ((history.state || {}).interno && history.length > 1) history.back();
+  else ir(destino || "hoje", { substituir: true });
 }
 
 export const caminhoDoModo = (modo) => `/${MODO_PATH[modo] || "login"}`;

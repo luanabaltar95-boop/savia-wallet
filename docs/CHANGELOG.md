@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26 — DIV-002.1: Dividir com Grupos · Pessoas · Atividades (branch `savia-dividir-002`, sem merge)
+- Novo início: resumo que inclui os grupos (item a item, sem compensar), abas Grupos/Pessoas/Atividades, "Adicionar despesa" único por contexto.
+- Cabeçalho de detalhe com seta de voltar (sem "← Dividir"), título com o nome, ⚙; voltar pelo histórico quando a origem é interna, destino seguro em link direto; rolagem restaurada; abas sem empilhar histórico.
+- Grupos com ícone; página do grupo com saldo em destaque, Acertar (parcial), Despesas/Saldos/Resumo; histórico por data; deslizar para Editar/Excluir; Excluir com Desfazer; apagar só grupo vazio.
+- Cadastro rápido único (grupo e pessoa): valor em destaque, padrões editáveis, prévia, "Mais detalhes" com categoria, banco/cartão e observação (só informação).
+- Edição (protótipo) preserva o id e recalcula; pessoa: saldo direto + grupos em comum; remover contato com histórico bloqueado.
+- Detalhes em `docs/DIVIDIR_002.md`. Sem migração; nada muda em banco, orçamento ou Hoje.
+
 ## 2026-12-26 — Dividir: nova conta dividida e novo contato direto da página (branch `dividir-contatos`, sem merge)
 - Acertos e Contas mostram **Nova conta dividida** e **Novo contato** lado a lado.
 - **Nova conta dividida › Quando: "Só uma vez" (padrão) ou "Repete".** Só uma vez pergunta quem pagou e vira uma dívida com a parte de quem não pagou (40,21 → 20,10 + 20,11; os centavos não somem); não cria conta que se repete. Em outra moeda, converte pela cotação; sem cotação, não salva.

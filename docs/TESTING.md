@@ -3,8 +3,8 @@
 ## 1. Regras (Node 18+, sem instalar nada)
 ```
 node tests/contatos.test.mjs   # contatos de Dividir (14)
-node tests/despesas.test.mjs   # despesa com uma pessoa (9)
-node tests/grupos.test.mjs   # carteiras em grupo (12)
+node tests/despesas.test.mjs   # despesa com uma pessoa e formulário único (16)
+node tests/grupos.test.mjs   # grupos, edição e detalhe (19)
 node tests/goals.test.mjs      # Goal Engine, planejamento unificado, jornada, migração (23 cenários)
 node tests/ambiente.test.mjs   # matriz de ambientes (17 casos)
 node tests/saldoConferencia.test.mjs   # atualizar saldo não é despesa (6)
@@ -116,7 +116,7 @@ Produção (só leitura): `supabase/verificacao/auditoria_producao_b6.sql` (roda
 
 ## 11b2. PE-003 na Hoje (modo demonstração)
 ```
-python3 tests/ui/dividir.test.py  # Dividir: contatos, carteira nossa e carteiras em grupo (48)
+python3 tests/ui/dividir.test.py  # DIV-002.1: início, grupo, pessoa, cadastro, edição, deslizar, voltar, larguras (56)
 python3 tests/ui/b5.test.py      # B5: Conferir movimentos em demonstração (17); capturas em /tmp/b5
 python3 tests/ui/pe003.test.py   # atenção recolhida, Organizar entre ciclos, processando, devolvido, semana fechada, 320/390/desktop (36); capturas em /tmp/pe003
 ```

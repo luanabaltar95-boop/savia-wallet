@@ -33,3 +33,30 @@ export function resumoDespesa(info, nome, fmt) {
   const quem = info.pagou === "outra" ? `${nome} pagou` : "eu paguei";
   return `Total ${fmt(info.total)} · ${quem} · minha parte ${fmt(info.minha)}`;
 }
+
+// ---- DIV-002.1: o mesmo formulário de grupo usado com uma pessoa ----
+// Participantes do formulário: "eu" e "outra". Converte para calcularDespesa:
+//   eu e a outra → meio a meio (igual) ou valores (minha parte digitada)
+//   só a outra   → ela fica com tudo (só faz sentido se eu paguei)
+//   só eu        → eu fico com tudo (só faz sentido se ela pagou)
+export function despesaDoFormulario({ total, pagou, entre = [], divisao = "igual", partes = {} }) {
+  const tem = (p) => entre.includes(p);
+  if (!entre.length) return { erro: "Escolha com quem dividir" };
+  if (tem("eu") && tem("outra")) {
+    return divisao === "valores"
+      ? calcularDespesa({ total, pagou, divisao: "exato", minha: partes.eu })
+      : calcularDespesa({ total, pagou, divisao: "meio" });
+  }
+  if (tem("outra") && pagou !== "eu") return { erro: "Assim ninguém deve nada — confira quem pagou e com quem dividir" };
+  if (tem("eu") && pagou !== "outra") return { erro: "Assim ninguém deve nada — é um gasto só seu" };
+  return calcularDespesa({ total, pagou, divisao: "tudo" });
+}
+
+// Volta do registro salvo para o formulário (editar)
+export function formularioDaDespesa(d) {
+  const total = Number(d.total) > 0 ? Number(d.total) : Number(d.valor);
+  const pagou = d.pagou || (d.tipo === "me_deve" ? "eu" : "outra");
+  if (d.divisao === "tudo" || (!d.divisao && !(Number(d.total) > 0))) return { total, pagou, entre: [pagou === "eu" ? "outra" : "eu"], divisao: "igual", partes: {} };
+  if (d.divisao === "exato") return { total, pagou, entre: ["eu", "outra"], divisao: "valores", partes: { eu: Number(d.minha), outra: Math.round((total - Number(d.minha)) * 100) / 100 } };
+  return { total, pagou, entre: ["eu", "outra"], divisao: "igual", partes: {} };
+}
