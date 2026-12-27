@@ -35,6 +35,7 @@ async def dados(pg):
     return await pg.evaluate("(() => { const M = JSON.parse(localStorage.getItem('savia-wallet-mock')); return M.dados[M.sessao]; })()")
 async def foto(pg, nome, sel=None, full=False):
     os.makedirs(CAP, exist_ok=True)
+    await pg.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
     if sel: await pg.locator(sel).first.screenshot(path=f"{CAP}/{nome}.png")
     else: await pg.screenshot(path=f"{CAP}/{nome}.png", full_page=full)
 caminho = lambda pg: pg.evaluate("location.pathname")
