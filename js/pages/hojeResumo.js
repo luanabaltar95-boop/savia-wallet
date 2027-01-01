@@ -1,7 +1,7 @@
 // =========================================================
 // HOJE — resumo do ciclo (PE-004.3). Um cartão só:
 //   · antes de cair o pagamento: o PREVISTO e a data
-//   · depois: o que RESTA do que caiu (recebido − já pago − processando/agendado − reservado)
+//   · depois: o que RESTA do previsto (recebido + a receber − já pago − processando/agendado − reservado)
 //   · linha compacta: Recebido · Já pago · Processando · Resta (cada pagamento atualiza na hora)
 //   · barra: pago | em curso | resta
 //   · uma linha do banco: "Livre nos bancos" (core/protecao) — outro número, nunca somado
@@ -36,7 +36,10 @@ const pct = (v, base) => (base > 0 ? `${Math.max(0, Math.min(100, (v / base) * 1
 export function numerosDoCiclo(din) {
   const emCurso = r2(din.agendado + din.reservado);
   const antes = din.recebido <= 0.005 && din.aReceber > 0.005;
-  const base = antes ? din.previsto : din.recebido;
+  // Planeja pelo previsto (recebido + a receber): enquanto nem todas as contas estão conectadas,
+  // a Savia não vê quando cada entrada cai, então o plano respeita o que foi lançado como previsão.
+  // O que ainda não caiu aparece à parte ("+X a receber"); o saldo dos bancos continua sendo o real.
+  const base = Math.max(din.previsto, din.recebido);
   const resta = r2(base - din.saiu - emCurso);
   return { antes, base: r2(base), jaPago: din.saiu, emCurso, processando: din.agendado, reservado: din.reservado, resta, recebido: din.recebido, aReceber: din.aReceber, previsto: din.previsto };
 }
@@ -48,7 +51,7 @@ export function numerosDoCiclo(din) {
 export function resumoCicloHtml({ din, payday, aPagar = 0, rotCurso = "", ciclo = "", contas = { n: 0, feitas: 0 }, urgente = null, entradas = "" }) {
   const c = numerosDoCiclo(din);
   const destaque = c.antes ? c.previsto : c.resta;
-  const lbl = c.antes ? `Previsto · cai em ${esc(payday)}` : "Resta do pagamento";
+  const lbl = c.antes ? `Previsto · cai em ${esc(payday)}` : c.aReceber > 0.005 ? "Resta do previsto" : "Resta do pagamento";
   const valor = `${destaque < 0 ? "−" : ""}${money(Math.abs(destaque), true)}`;
   const comprometido = r2(c.jaPago + c.emCurso);
   const prog = c.base > 0 ? Math.max(0, Math.min(1, comprometido / c.base)) : 0;
@@ -76,7 +79,7 @@ export function resumoCicloHtml({ din, payday, aPagar = 0, rotCurso = "", ciclo 
           <i class="pago" style="--w:${pct(c.jaPago, c.base)};--de:${ultimo ? ultimo.pago : pct(c.jaPago, c.base)}"></i><i class="curso" style="--w:${pct(c.emCurso, c.base)};--de:${ultimo ? ultimo.curso : pct(c.emCurso, c.base)}"></i></div>
         <p class="cr-contas"><span id="cr-contas"><b class="num">${contas.feitas}</b> de <b class="num">${contas.n}</b> ${contas.n === 1 ? "conta paga" : "contas pagas"}</span>${c.processando > 0.005 ? `<span class="cr-curso">${ICO_SEC.processando}<span class="num">${numero(c.processando)}</span> ${esc((rotCurso || "processando").toLowerCase())}</span>` : ""}${c.reservado > 0.005 ? `<span class="cr-curso">${numero(c.reservado)} reservado</span>` : ""}</p>
       </div>
-      ${passou ? `<p class="cr-risco">Passou ${money(-c.resta, true)} do ${c.antes ? "previsto" : "que caiu"}.</p>` : faltaContas ? `<p class="cr-risco">Contas abertas somam ${money(aPagar, true)}: faltam ${money(faltaContas, true)}.</p>` : ""}
+      ${passou ? `<p class="cr-risco">Passou ${money(-c.resta, true)} do ${c.antes || c.aReceber > 0.005 ? "previsto" : "que caiu"}.</p>` : faltaContas ? `<p class="cr-risco">Contas abertas somam ${money(aPagar, true)}: faltam ${money(faltaContas, true)}.</p>` : ""}
       ${urgente ? `<button type="button" class="cr-urgente" id="cr-urgente"><b>${esc(urgente.nome)}</b> ${esc(urgente.quando)} · falta ${money(urgente.falta, true)}${urgente.mais ? ` · +${urgente.mais}` : ""}</button>` : ""}
       ${entradas}
     </section>
