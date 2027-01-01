@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01 — Semana pela previsão (branch `semana-pela-previsao`, sem merge)
+- **Resumo da Hoje usa o previsto (ADR-042):** "Resta" = recebido + a receber − já pago − em curso. Antes, depois que a primeira entrada caía, o resta contava só o que já tinha caído e as extras lançadas como previsão ficavam de fora ("faltam …" falso). Enquanto há algo a receber o rótulo é "Resta do previsto"; com tudo recebido volta a "Resta do pagamento". "+X a receber" continua visível; "Disponível nos bancos" continua sendo o saldo real.
+- **Pagas antes deste ciclo:** conta quitada com "já tinha pago" e data anterior ao início do ciclo sai de "Pagas" e vai para uma dobra própria, recolhida ("Já estavam pagas; não saem do dinheiro deste ciclo."). Não muda números (já não entrava em "Já pago").
+- Inclui "Ainda não caiu" para entrada fixa (PR #39).
+- Testes: `tests/resumoCiclo.test.mjs` (10; expectativa de "recebido em parte" mudou com a regra, ver ADR-042), `tests/ui/pagas_antes.test.py` (11). Sem migração; nenhum dado real alterado.
+
 ## 2026-12-26 — DIV-002.1: Dividir com Grupos · Pessoas · Atividades (branch `savia-dividir-002`, sem merge)
 - Novo início: resumo que inclui os grupos (item a item, sem compensar), abas Grupos/Pessoas/Atividades, "Adicionar despesa" único por contexto.
 - Cabeçalho de detalhe com seta de voltar (sem "← Dividir"), título com o nome, ⚙; voltar pelo histórico quando a origem é interna, destino seguro em link direto; rolagem restaurada; abas sem empilhar histórico.

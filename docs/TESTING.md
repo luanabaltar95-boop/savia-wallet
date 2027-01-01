@@ -142,6 +142,7 @@ python3 tests/ui/pagamentos.test.py   # 30: prioridade do cartão, revisar plano
 ## 11e. Hoje simples
 ```
 python3 tests/ui/hoje.test.py   # 28: topo de entradas, lista única, dobras fechadas, incluir com falta exata, desfazer, parcial, agendado, troca de semana, 320–1280 px
+python3 tests/ui/pagas_antes.test.py   # 11: ADR-042 — quitadas antes do ciclo em dobra própria, Pagas/Já pago só do ciclo, 320/1280 px
 ```
 
 ## 12. Função `entrar` em produção (você roda, do seu computador)

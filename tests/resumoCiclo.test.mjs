@@ -43,9 +43,14 @@ t("depois de cair: destaque é o que resta do recebido", () => {
   const c = numerosDoCiclo({ previsto: 1550, aReceber: 0, recebido: 1550, saiu: 107.38, agendado: 200, reservado: 0 });
   eq([c.antes, c.resta], [false, 1242.62]);
 });
-t("recebido em parte: resta conta só o que caiu; o resto fica 'a receber'", () => {
+// Regra mudou (ADR-042): o plano usa o previsto; antes, resta contava só o que caiu (450).
+t("recebido em parte: resta usa o previsto; o que falta cair fica 'a receber'", () => {
   const c = numerosDoCiclo({ previsto: 1000, aReceber: 400, recebido: 600, saiu: 100, agendado: 0, reservado: 50 });
-  eq([c.antes, c.resta, c.aReceber], [false, 450, 400]);
+  eq([c.antes, c.base, c.resta, c.aReceber], [false, 1000, 850, 400]);
+});
+t("previsto cobre as contas: semana fecha em zero mesmo com extras a receber", () => {
+  const c = numerosDoCiclo({ previsto: 900, aReceber: 400, recebido: 500, saiu: 350.5, agendado: 0, reservado: 0 });
+  eq([c.base, c.resta], [900, 549.5]);
 });
 t("passar do que caiu fica negativo (não esconde)", () => {
   eq(numerosDoCiclo({ previsto: 500, aReceber: 0, recebido: 500, saiu: 520, agendado: 0, reservado: 0 }).resta, -20);

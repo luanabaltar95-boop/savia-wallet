@@ -322,7 +322,13 @@ export function renderHoje(root, ctx) {
   const ehRecem = (e) => !e.comp && recem && e.item.id === recem;
   const abertas = entradas.filter((e) => ehRecem(e) || (!feitaDe(e) && !emProc(e)));
   const processandoL = pendentes.filter((e) => emProc(e) && !ehRecem(e));
-  const feitasL = feitas.filter((e) => !ehRecem(e));
+  // Quitadas antes do ciclo ("já tinha pago" com data anterior ao início): não saem deste dinheiro,
+  // então ficam numa lista própria, recolhida, e não misturam com as pagas do ciclo.
+  const inicioISO = toISO(dias[0]);
+  const quitadaAntes = (e) => { if (e.comp) return false; const p = pagos[e.item.id]; return !!(p && typeof p === "object" && p.anterior && p.data && p.data < inicioISO); };
+  const feitasTodas = feitas.filter((e) => !ehRecem(e));
+  const feitasL = feitasTodas.filter((e) => !quitadaAntes(e));
+  const antesL = feitasTodas.filter(quitadaAntes);
   // Contas do ciclo resolvidas (pagas, processando ou quitadas antes) — "8 de 17 contas pagas"
   const nContas = entradas.length, nResolvidas = entradas.filter((e) => feitaDe(e) || emProc(e)).length;
   // Mensagens curtas que variam (sem repetir em seguida); todas pagas = conquista do ciclo
@@ -426,6 +432,8 @@ export function renderHoje(root, ctx) {
     `<ul class="pl-lista ct-lista">${processandoL.map((e) => linha(e, false)).join("")}</ul>`, "proc-card", "processando", "", "lilas") : "";
   const pagasHtml = feitasL.length ? dobra("pagas", "Pagas", nContasTxt(feitasL.length), numero(r2(feitasL.reduce((a, e) => a + (e.comp ? e.partes.reduce((s, p) => s + valorDe(p), 0) : valorDe(e.item)), 0))),
     `<ul class="pl-lista ct-lista">${feitasL.map((e) => linha(e, false)).join("")}</ul>`, "", "pagas") : "";
+  const antesHtml = antesL.length ? dobra("pagas-antes", "Pagas antes deste ciclo", nContasTxt(antesL.length), numero(r2(antesL.reduce((a, e) => a + valorDe(e.item), 0))),
+    `<p class="secao-nota">Já estavam pagas; não saem do dinheiro deste ciclo.</p><ul class="pl-lista ct-lista">${antesL.map((e) => linha(e, false)).join("")}</ul>`, "", "pagas") : "";
   const atrasadasHtml = dobra("atrasadas", "Pendências anteriores", atrasados.length ? nContasTxt(atrasados.length) : "em dia ✓", atrasados.length ? numero(totalAtr) : "",
     atrasados.length ? `<p class="secao-nota">Incluir põe no plano, mesmo que falte dinheiro.</p><ul class="lf-lista">${atrasados.map(linhaAtrasada).join("")}</ul>` : `<p class="secao-nota">Nenhuma conta atrasada.</p>`, `sec-atrasadas ${atrasados.length ? "tem-pend" : ""}`, "anteriores", "", atrasados.length ? "atencao" : "");
   const futurasF = fora.filter((f) => f.tipo === "futura");
@@ -442,6 +450,7 @@ export function renderHoje(root, ctx) {
     ${prioHtml}
     ${procHtml}
     ${pagasHtml}
+    ${antesHtml}
     ${atrasadasHtml}
     ${ficaHtml}
     ${calcHtml}
