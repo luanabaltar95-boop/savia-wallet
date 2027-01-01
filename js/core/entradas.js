@@ -40,6 +40,8 @@ export function dataNaSemana(entrada, payday) {
 }
 
 // Momento em que o dinheiro conta como "caiu" (fixo: 6h do dia)
+//   Fixo marcado "Ainda não caiu" (confirmado: false) não conta como recebido
+//   e fica pendente até eu confirmar.
 const tsDoDia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6).getTime();
 
 // Como cada entrada fica na semana
@@ -63,7 +65,7 @@ export function entradasDaSemana(seed, state, iso, agora = Date.now()) {
     let fora = 0;
     (e.tipo === "fixo" ? e.divisao || [] : []).forEach((d) => { if (d.conta && n(d.valor) > 0 && d.conta !== conta) { partes.push({ conta: d.conta, valor: n(d.valor) }); fora += n(d.valor); } });
     partes.unshift({ conta, valor: r2(valor - fora) });
-    return { ...e, iso, data: toISO(data), ts: confirmado && x.ts ? x.ts : ts, previsto, valor, confirmado, mudou: x.valor != null && x.valor !== "", partes, pendente: e.tipo === "variavel" && !confirmado && agora >= ts };
+    return { ...e, iso, data: toISO(data), ts: confirmado && x.ts ? x.ts : ts, previsto, valor, confirmado, mudou: x.valor != null && x.valor !== "", partes, pendente: !confirmado && agora >= ts && (e.tipo === "variavel" || x.confirmado === false), aguardando: e.tipo === "fixo" && x.confirmado === false && agora >= ts };
   });
 }
 

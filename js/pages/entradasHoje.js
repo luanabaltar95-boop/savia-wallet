@@ -30,13 +30,13 @@ export function entradasLinhas(ctx, iso) {
   const lista = entradasDaSemana(seed, state, iso);
   const html = lista.map((e) => {
     const contas = e.partes.map((p) => nomeConta(state, p.conta)).join(" + ");
-    const st = e.confirmado ? "recebido" : e.pendente ? "confirmar" : "previsto";
+    const st = e.confirmado ? "recebido" : e.aguardando ? "ainda não caiu" : e.pendente ? "confirmar" : "previsto";
     return linhaRc({
       icone: e.tipo === "fixo" ? ICONE.salario : ICONE.extra,
       nome: e.nome,
       sub: `${esc(contas)} · ${dia(e.data)}${e.mudou ? " · só esta semana" : ""}`,
       valor: e.valor,
-      status: `<span class="rc-st ${st === "confirmar" ? "warn" : st === "previsto" ? "" : "ok"}">${st}</span>`,
+      status: `<span class="rc-st ${st === "confirmar" || st === "ainda não caiu" ? "warn" : st === "previsto" ? "" : "ok"}">${st}</span>`,
       acao: e.pendente ? `<button class="pill ok" type="button" data-ent-ok="${esc(e.id)}" data-valor="${e.valor}">Confirmar</button>` : "",
       menu: btnMenu(`data-ent-menu="${esc(e.id)}"`),
     });
@@ -66,6 +66,7 @@ export function entradasSheet(ctx, iso) {
         <button type="button" data-ent-edit="${esc(e.id)}">Editar valor desta semana</button>
         ${e.mudou && !(e.tipo === "variavel" && e.confirmado) ? `<button type="button" data-ent-padrao="${esc(e.id)}">Voltar ao padrão</button>` : ""}
         ${e.tipo === "variavel" && e.confirmado ? `<button type="button" data-ent-desfaz="${esc(e.id)}">Desfazer confirmação</button>` : ""}
+        ${e.tipo === "fixo" && e.confirmado ? `<button type="button" data-ent-desfaz="${esc(e.id)}">Ainda não caiu</button>` : ""}
         <a href="/ajustes" data-abrir-sec="ciclo">Configurar meu pagamento</a>
         <button type="button" class="neutro" data-sheet-fechar>Cancelar</button></div>`);
   }
